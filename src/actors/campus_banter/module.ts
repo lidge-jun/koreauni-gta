@@ -32,4 +32,5 @@ export function createCampusBanter(s: Services, options: CampusBanterOptions = {
   };
 }
 
-export const createModule: ModuleFactory = (s) => createCampusBanter(s);
+/** The game itself: all three sets of lines. */
+export const createModule: ModuleFactory = (s) => createCampusBanter(s, { edition: 3 });

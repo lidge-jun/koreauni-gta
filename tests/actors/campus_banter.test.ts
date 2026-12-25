@@ -946,3 +946,474 @@ test('37. rain, late nights and the morning have new lines of their own', () => 
   assert.ok(!fits(v2('late_break'), moment({ zone: 'central_plaza', night: 1, clockMinutes: 2 * 60, student: false })));
   assert.ok(!fits(v2('autumn_photo'), moment({ clear: false })) && fits(v2('autumn_photo'), moment({ clear: true })));
 });
+
+// ---- the third set: history panels, buskers, cat shelters, delivery riders, food trucks, and what the player has finished there
+
+import {
+  DELIVERIES_FROM, famesOf, LINES_ALL, LINES_V3, noSpots, OVERLAYS, readReputation, RUN_STARS, SPOT_RADIUS_M, SPOT_SITES, SPOTS, spotsNear, stageAt, STREAK_FROM,
+} from '../../src/actors/campus_banter/index.ts';
+import type { CampusSpot, FameId, NearSpots, Stage } from '../../src/actors/campus_banter/index.ts';
+import { BEST_STREAK_KEY, DELIVERY_ORDERS, DONE_KEY, PICKUP_HUBS } from '../../src/gameplay/anam_delivery_express/catalog.ts';
+import { ACE_TITLE, COMPLETE_KEY, COURSES, recordKey as runKey } from '../../src/gameplay/campus_running_club/catalog.ts';
+import { ALL_TIPPED, BUSK_FROM_MIN, BUSK_TO_MIN, BUSKING_SITES, isPerforming, TIP_WON, TIPPED_KEY } from '../../src/places/campus_busking/sites.ts';
+import { CATS } from '../../src/places/campus_cat_shelters/cats.ts';
+import { ALL_FED, COMPLETE_TITLE as CAT_TITLE, FED_KEY, SHELTER_SITES as CAT_SITES } from '../../src/places/campus_cat_shelters/sites.ts';
+import { ALL_VISITED, BOOTH_COUNT, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
+import { ALL_READ, HISTORY_SITES, READ_KEY as HISTORY_KEY } from '../../src/places/campus_history_walk/sites.ts';
+
+const at3 = (mark: CampusSpot, site: string): NearSpots => ({ ...noSpots(), [mark]: site });
+const v3 = (id: string): BanterLine => { const line = LINES_V3.find((l) => l.id === id); assert.ok(line, id); return line; };
+const placesOf = (line: BanterLine): readonly string[] => line.spot!.sites ?? SPOT_SITES[line.spot!.mark].map((s) => s.id);
+const ofSpot = (mark: CampusSpot): BanterLine[] => LINES_V3.filter((l) => l.spot?.mark === mark);
+/** Every half hour, dry and wet, with the buskers as they are then. */
+const ROUND_V3: readonly Partial<BanterMoment>[] = DAY_ROUND.map((now) => ({ ...now, stage: stageAt(now.clockMinutes!, { weather: now.rain ? 'rain' : 'clear', rain: now.rain ?? 0 }) }));
+
+const RUNS = Object.fromEntries(COURSES.map((c) => [runKey(c.id), c.goldS * 10]));
+/** The smallest save for every fame, and the fames that it brings. */
+const FAME_SAVES: readonly (readonly [string, Readonly<Record<string, number>>, readonly FameId[]])[] = [
+  ['six panels', { [HISTORY_KEY]: ALL_READ }, ['history_all']],
+  ['three stages', { [TIPPED_KEY]: ALL_TIPPED }, ['busking_all']],
+  ['five shelters', { [FED_KEY]: ALL_FED }, ['cats_all']],
+  ['three deliveries', { [DONE_KEY]: 3, [BEST_STREAK_KEY]: 1 }, ['courier']],
+  ['three in a row', { [DONE_KEY]: 3, [BEST_STREAK_KEY]: 3 }, ['courier', 'courier_streak']],
+  ['six booths', { [VISITED_KEY]: ALL_VISITED }, ['fair_all']],
+  ['nine stars', RUNS, ['running_ace']],
+];
+const FAMOUS: Readonly<Record<string, number>> = Object.assign({}, ...FAME_SAVES.map(([, p]) => p));
+const FAMES = [...new Set(FAME_SAVES.flatMap(([, , fames]) => fames))];
+const crowd = (r: Rig, n = 24): void => { for (let i = 0; i < n; i++) r.person(6 + (i % 11), (i % 7) * 1.6 - 4.8); };
+const lineOf = (id: string): BanterLine => { const line = LINES_ALL.find((l) => l.id === id); assert.ok(line, id); return line; };
+/** What is heard beside a place, by somebody who knows all three sets. */
+async function heardAt(mark: CampusSpot, site: string, sky: (r: Rig) => void, seconds = 60): Promise<BanterLine[]> {
+  const s = SPOT_SITES[mark].find((q) => q.id === site)!, r = await street({ gapS: [0.3, 0.4], edition: 3 }, [s.x, s.z + 9]);
+  sky(r);
+  crowd(r);
+  const heard = listen(r, seconds).map(lineOf);
+  r.mod.dispose();
+  return heard;
+}
+
+test('38. the third set comes on top: the 221 lines before it are the same to the letter', () => {
+  assert.equal(LINES.length, 221);
+  // Numbers and the highest title of the codex belong to other modules, which may change them. Everything else is as it was written.
+  const written = LINES.map((l) => ({ ...l, text: l.text.replaceAll(CODEX_RANKS.at(-1)!.title, '*').replace(/\d+(?:,\d+)*/g, '#') }));
+  assert.equal(createHash('sha256').update(JSON.stringify(written)).digest('hex'), 'db51caeea109d15074312b5ed5b8f568abd82a06cf8feba6c2433ccb71994d65');
+  assert.ok(LINES_V3.length >= 75, String(LINES_V3.length));
+  assert.deepEqual(LINES_ALL, [...LINES, ...LINES_V3]);
+  for (const l of LINES) assert.ok(l.spot === undefined && l.stage === undefined && l.fame === undefined, l.id);
+});
+
+test('39. every new line is one short Korean line, said by nobody before, with every name and number filled in', () => {
+  const plain = (text: string): string => text.replace(/[^가-힣0-9]/g, '');
+  assert.equal(new Set(LINES_ALL.map((l) => l.text)).size, LINES_ALL.length);
+  assert.equal(new Set(LINES_ALL.map((l) => plain(l.text))).size, LINES_ALL.length, 'also without spaces and signs');
+  assert.equal(new Set(LINES_ALL.map((l) => l.id)).size, LINES_ALL.length);
+  for (const { id, text } of LINES_V3) {
+    assert.ok([...text].length <= 18 && MAX_LINE_LENGTH === 18, text + ' has ' + [...text].length + ' characters');
+    assert.match(text, /^[가-힣0-9 ,.!?·]+$/, text);
+    assert.doesNotMatch(text, / {2}|^ | $/, text);
+    assert.doesNotMatch(id + text, /[{}$]|undefined|NaN|null|Infinity|\[object/, text);
+    assert.ok(sizeOf(text, 16).width < 330, text);
+  }
+});
+
+test('40. enough lines for every place and for every fame, and each has exactly one reason to be said', () => {
+  for (const [mark, least] of [['history_walk', 12], ['campus_busking', 12], ['cat_shelters', 12], ['delivery_hubs', 10], ['food_trucks', 9]] as const) assert.ok(ofSpot(mark).length >= least, mark + ' ' + ofSpot(mark).length);
+  assert.equal(SPOTS.length, 5);
+  assert.ok(LINES_V3.filter((l) => l.spot).length >= 55);
+  assert.ok(LINES_V3.filter((l) => l.fame).length >= 20);
+  for (const fame of FAMES) assert.ok(LINES_V3.filter((l) => l.fame === fame).length >= 3, fame);
+  for (const l of LINES_V3) assert.ok((l.spot === undefined) !== (l.fame === undefined) && !l.near && !l.deed, l.id);
+});
+
+test('41. the nineteen places are where their own modules put them, and count up to 22 m', () => {
+  const at = (list: readonly { id: string; x: number; z: number }[]): (string | number)[][] => list.map((s) => [s.id, s.x, s.z]);
+  assert.equal(SPOT_RADIUS_M, 22);
+  for (const [mark, list, n] of [['history_walk', HISTORY_SITES, 6], ['campus_busking', BUSKING_SITES, 3], ['cat_shelters', CAT_SITES, 5], ['food_trucks', TRUCK_SITES, 2]] as const) {
+    assert.deepEqual(at(SPOT_SITES[mark]), at(list), mark);
+    assert.equal(list.length, n, mark);
+  }
+  assert.deepEqual(at(SPOT_SITES.delivery_hubs), PICKUP_HUBS.map((q) => [q.id, q.at[0], q.at[1]]));
+  assert.equal(PICKUP_HUBS.length, 3);
+  // No coordinate is copied into the file, and no key of the save either.
+  for (const f of ['lines_v3.ts', 'fame.ts']) assert.doesNotMatch(read('src/actors/campus_banter/' + f), /-?\d+\.\d+|history\.read|busking\.tipped|catshelters\.|delivery\.|clubfair\.|runclub\./, f);
+
+  const out = noSpots();
+  for (const s of SPOTS.flatMap((mark) => SPOT_SITES[mark])) for (const [dx, dz] of [[0, 0], [7, -5], [SPOT_RADIUS_M, 0], [0, SPOT_RADIUS_M + 0.01], [-14, 14]] as const) {
+    const x = s.x + dx, z = s.z + dz;
+    assert.equal(spotsNear(x, z, out), out);
+    for (const mark of SPOTS) {
+      const gaps = SPOT_SITES[mark].map((q) => Math.hypot(q.x - x, q.z - z)), least = Math.min(...gaps), id = out[mark];
+      if (least > SPOT_RADIUS_M + 1e-6) assert.equal(id, null, mark);
+      else if (least < SPOT_RADIUS_M - 1e-6) assert.ok(id !== null && Math.abs(gaps[SPOT_SITES[mark].findIndex((q) => q.id === id)]! - least) < 1e-9, mark);
+    }
+  }
+  assert.deepEqual(spotsNear(9000, 9000, out), noSpots(), 'what was near before is forgotten');
+  for (const bad of BAD) for (const [x, z] of [[bad, 0], [0, bad]] as const) assert.deepEqual(spotsNear(x, z, out), noSpots());
+});
+
+test('42. a line is said beside its own places and nowhere else, and each can be heard at some hour', () => {
+  for (const line of LINES_V3.filter((l) => l.spot)) {
+    const { mark } = line.spot!, sites = placesOf(line);
+    const heard = (spots: NearSpots | undefined): boolean => ROUND_V3.some((now) => fits(line, moment({ ...now, spots })));
+    for (const id of sites) assert.ok(SPOT_SITES[mark].some((s) => s.id === id), line.id + ' ' + id);
+    for (const site of SPOT_SITES[mark]) assert.equal(heard(at3(mark, site.id)), sites.includes(site.id), line.id + ' at ' + site.id);
+    for (const other of SPOTS) if (other !== mark) assert.ok(!heard(at3(other, SPOT_SITES[other][0]!.id)), line.id + ' at ' + other);
+    assert.ok(!heard(noSpots()) && !heard(undefined), line.id);
+  }
+  // Each of the nineteen places has several lines in the afternoon, for students and for others.
+  for (const mark of SPOTS) for (const { id } of SPOT_SITES[mark]) for (const student of [true, false]) {
+    const now = moment({ ...by(16), spots: at3(mark, id), stage: 'playing', student });
+    assert.ok(LINES_V3.filter((l) => l.spot && fits(l, now)).length >= 5, id);
+  }
+});
+
+test('43. the years on the lips of people are those on the panels', () => {
+  for (const site of HISTORY_SITES) {
+    const own = ofSpot('history_walk').filter((l) => l.spot!.sites?.includes(site.id));
+    assert.ok(own.length >= 2, site.id);
+    for (const l of own) assert.deepEqual(l.spot!.sites, [site.id]);
+    // The four digits before 년 belong to this panel. The new wing of the hospital opened in 2023, as its card says.
+    for (const l of own) for (const [, y] of l.text.matchAll(/(\d{4})년/g)) assert.ok(site.year.startsWith(y!) || (site.id === 'science_med_campus' && y === '2023'), l.text);
+  }
+  for (const [id, year] of [['boseong_start', '1905년'], ['hall_year', '1934년'], ['university_year', '1946년'], ['goyeonjeon_year', '1965년'], ['science_year', '2006년']] as const) assert.ok(v3('history_walk.' + id).text.includes(year), id);
+  const stories = read('src/places/campus_history_walk/stories.ts');
+  for (const fact of ['이용익', '현상윤', '화강석', '사적', '3,000여 명', '2023년']) assert.ok(stories.includes(fact), fact);
+  assert.deepEqual(v3('history_walk.april_remember').spot!.sites, ['april18_1960']);
+  assert.ok(v3('history_walk.tour').text.includes(HISTORY_SITES.length + '곳'));
+});
+
+test('44. the buskers are praised while they play, from 15:00 to 23:30 without rain, and missed while they rest', () => {
+  const kinds = (clockMinutes: number, weather: 'clear' | 'cloudy' | 'rain', rain: number): (Stage | undefined)[] => {
+    const now = moment({ clockMinutes, rain, night: clockMinutes > 18 * 60 ? 1 : 0, spots: at3('campus_busking', BUSKING_SITES[1]!.id), stage: stageAt(clockMinutes, { weather, rain }) });
+    return [...new Set(ofSpot('campus_busking').filter((l) => fits(l, now)).map((l) => l.stage))];
+  };
+  assert.deepEqual([BUSK_FROM_MIN, BUSK_TO_MIN], [15 * 60, 23 * 60 + 30]);
+  for (const clock of [BUSK_FROM_MIN, 19 * 60, BUSK_TO_MIN]) {
+    assert.deepEqual(kinds(clock, 'clear', 0), ['playing'], String(clock));
+    assert.deepEqual(kinds(clock, 'cloudy', 0.24), ['playing'], String(clock));
+    assert.deepEqual(kinds(clock, 'rain', 1), ['resting'], String(clock));
+    assert.deepEqual(kinds(clock, 'clear', 0.25), ['resting'], 'the last drops');
+    // The buskers pack up with the first drops, before others speak of rain.
+    assert.deepEqual(kinds(clock, 'rain', 0), ['resting'], 'the first drops');
+  }
+  for (const clock of [0, 9 * 60, BUSK_FROM_MIN - 1, BUSK_TO_MIN + 1]) for (const rain of [0, 1]) assert.deepEqual(kinds(clock, rain ? 'rain' : 'clear', rain), [], String(clock));
+  // The same answer as the module that plays the music.
+  for (let clock = 0; clock < 1440; clock += 15) for (const rain of [0, 0.2, 0.25, 1]) for (const weather of ['clear', 'rain'] as const) {
+    assert.equal(stageAt(clock, { weather, rain }) === 'playing', isPerforming({ weather, rain, clockMinutes: clock }), [clock, rain, weather].join(' '));
+  }
+  for (const bad of BAD) assert.notEqual(stageAt(bad, { weather: 'clear', rain: 0 }), 'playing');
+  assert.ok(ofSpot('campus_busking').filter((l) => l.stage === 'playing').length >= 8 && ofSpot('campus_busking').filter((l) => l.stage === 'resting').length >= 3);
+  assert.ok(ofSpot('campus_busking').every((l) => l.stage !== undefined));
+  assert.ok(v3('campus_busking.tip').text.includes(TIP_WON.toLocaleString('ko-KR') + '원'));
+});
+
+test('45. each cat is talked about at its own shelter, by its own name', () => {
+  const names = CATS.map((c) => c.name);
+  for (const site of CAT_SITES) {
+    const own = ofSpot('cat_shelters').filter((l) => l.spot!.sites?.includes(site.id)), name = names[site.index]!;
+    assert.ok(own.length >= 2, site.id);
+    for (const l of own) {
+      assert.deepEqual(l.spot!.sites, [site.id]);
+      assert.ok(l.text.includes(name), l.text);
+    }
+  }
+  for (const l of ofSpot('cat_shelters').filter((q) => !q.spot!.sites)) for (const name of names) assert.ok(!l.text.includes(name), l.text);
+  assert.match(v3('cat_shelters.only_food').text, /사료만 줘야지/);
+  assert.ok(v3('cat_shelters.count').text.includes(CAT_SITES.length + '곳'));
+});
+
+test('46. at the pickup places people wait for what is cooked there at that hour', () => {
+  const orders = ofSpot('delivery_hubs').filter((l) => l.spot!.sites);
+  assert.equal(new Set(orders.flatMap((l) => l.spot!.sites!)).size, PICKUP_HUBS.length, 'each of the three has its own');
+  for (const l of orders) {
+    const order = DELIVERY_ORDERS.find((o) => 'delivery_hubs.' + o.id === l.id);
+    assert.ok(order, l.id);
+    assert.deepEqual(l.spot!.sites, [order.hubId]);
+    assert.deepEqual(l.hours, order.hours.map((q) => q * 60));
+    // Every word of the menu that the line names stands in the order.
+    assert.ok(order.menu.split(' ').filter((word) => l.text.includes(word)).length >= 2, l.text + ' for ' + order.menu);
+  }
+  const chicken = v3('delivery_hubs.anam_chicken'), spots = at3('delivery_hubs', 'hub_anam');
+  for (const [clock, ok] of [[16, false], [18, true], [1, true], [3, false]] as const) assert.equal(fits(chicken, moment({ clockMinutes: clock * 60, spots })), ok, String(clock));
+});
+
+test('47. the queue at the food trucks stands from 11 to 21, and each truck has lines of its own', () => {
+  for (const l of ofSpot('food_trucks')) for (const [clock, ok] of [[10 * 60 + 59, false], [11 * 60, true], [20 * 60 + 59, true], [21 * 60, false], [3 * 60, false]] as const) {
+    assert.equal(fits(l, moment({ clockMinutes: clock, spots: at3('food_trucks', placesOf(l)[0]!) })), ok, l.id + ' ' + clock);
+  }
+  for (const [name, zone] of [['민광', 'minju_plaza'], ['하스', 'hana_square']] as const) {
+    const own = ofSpot('food_trucks').filter((l) => l.text.includes(name));
+    assert.ok(own.length > 0, name);
+    for (const l of own) assert.deepEqual(l.spot!.sites, TRUCK_SITES.filter((s) => s.zone === zone).map((s) => s.id));
+  }
+  assert.ok(ofSpot('food_trucks').some((l) => l.text.includes('줄')) && ofSpot('food_trucks').some((l) => l.text.includes('냄새')));
+});
+
+test('48. every fame comes from its own keys in the save, and one step less is not enough', () => {
+  for (const [what, p, fames] of FAME_SAVES) assert.deepEqual([...famesOf(p)].sort(), [...fames].sort(), what);
+  assert.deepEqual([...famesOf(FAMOUS)].sort(), [...FAMES].sort());
+  assert.deepEqual([DELIVERIES_FROM, STREAK_FROM, RUN_STARS], [3, 3, 9]);
+  // Three in a row are known even when the number of all deliveries is lost.
+  assert.deepEqual([...famesOf({ [BEST_STREAK_KEY]: 3 })], ['courier', 'courier_streak']);
+  assert.ok(famesOf({ [DONE_KEY]: 250, [BEST_STREAK_KEY]: 40 }).has('courier_streak'));
+  for (const [key, all] of [[HISTORY_KEY, ALL_READ], [TIPPED_KEY, ALL_TIPPED], [FED_KEY, ALL_FED], [VISITED_KEY, ALL_VISITED]] as const) {
+    for (let bit = 1; bit <= all; bit <<= 1) assert.equal(famesOf({ [key]: all & ~bit }).size, 0, key + ' without ' + bit);
+  }
+  assert.equal(famesOf({ [DONE_KEY]: 2, [BEST_STREAK_KEY]: 2 }).size, 0);
+  for (const c of COURSES) {
+    assert.equal(famesOf({ ...RUNS, [runKey(c.id)]: c.goldS * 10 + 1 }).size, 0, c.id + ' a tenth too slow');
+    assert.equal(famesOf(Object.fromEntries(Object.entries(RUNS).filter(([k]) => k !== runKey(c.id)))).size, 0, c.id + ' never run');
+  }
+  assert.equal(famesOf({ [COMPLETE_KEY]: 1 }).size, 0, 'the stars count, and they stand in the records');
+});
+
+test('49. damaged values in the save make nobody famous and stop nothing', () => {
+  for (const bad of [NaN, Infinity, -Infinity, -1, -3, 0, '63', '3', '', null, undefined, true, {}, [], [63], 1e99, 2 ** 31, 2.5, -0]) {
+    // 2 ** 31 deliveries are many, but a number that the game could have counted.
+    const p = Object.fromEntries(Object.keys(FAMOUS).map((k) => [k, bad]));
+    const expected = bad === 2 ** 31 ? ['courier', 'courier_streak'] : [];
+    assert.deepEqual([...famesOf(p)], expected, String(bad));
+  }
+  for (const [key, all] of [[HISTORY_KEY, ALL_READ], [TIPPED_KEY, ALL_TIPPED], [FED_KEY, ALL_FED], [VISITED_KEY, ALL_VISITED]] as const) {
+    for (const bad of [all + 1, all * 2 + 1, all + 0.5, -all]) assert.equal(famesOf({ [key]: bad }).size, 0, key + ' ' + bad);
+  }
+  for (const progress of [null, undefined, 7, 'x', [], NaN]) assert.equal(famesOf(progress).size, 0, String(progress));
+  // One damaged value does not take the others with it.
+  assert.deepEqual([...famesOf({ ...FAMOUS, [HISTORY_KEY]: NaN, [DONE_KEY]: '3', [BEST_STREAK_KEY]: -3 })].sort(), ['busking_all', 'cats_all', 'fair_all', 'running_ace']);
+  const broken = new Proxy({}, { get: () => { throw new Error('broken'); } });
+  for (const answer of [() => { throw new Error('locked'); }, () => undefined, () => ({ status: 'corrupt' }), () => ({ status: 'ok' }), () => ({ status: 'ok', save: { progress: broken } })]) {
+    const known = readReputation({ read: answer } as unknown as Services['save']);
+    assert.deepEqual([known.deeds.size, known.fames.size], [0, 0]);
+  }
+});
+
+test('50. titles and counts in the lines about the player are those of the modules that give them', () => {
+  assert.equal(v3('fame.cats_title').text, CAT_TITLE + '님이다!');
+  assert.ok(ACE_TITLE.endsWith('러닝 크루 에이스') && v3('fame.running_title').text.includes('러닝 크루 에이스'));
+  for (const [id, words] of [
+    ['history_all', HISTORY_SITES.length + '곳'], ['busking_all', BUSKING_SITES.length + '곳'], ['cats_all', CAT_SITES.length + '곳'], ['fair_all', BOOTH_COUNT + '곳'],
+    ['running_stars', COURSES.length * 3 + '개'], ['running_courses', COURSES.length + '개'], ['streak_who', STREAK_FROM + '연속'],
+  ] as const) assert.ok(v3('fame.' + id).text.includes(words), id);
+  for (const l of LINES_V3.filter((q) => q.fame)) {
+    assert.ok(fits(l, moment({ fames: new Set([l.fame!]) })), l.id);
+    assert.ok(!fits(l, moment({ fames: new Set(FAMES.filter((f) => f !== l.fame)) })) && !fits(l, moment()), l.id);
+    // Whoever is only known for many deliveries never made three in a row.
+    if (/연속|연달아/.test(l.text)) assert.equal(l.fame, 'courier_streak', l.text);
+  }
+});
+
+test('51. in the street, people talk about each of the nineteen places when they pass it', async () => {
+  openPage();
+  let near = 0, all = 0;
+  for (const mark of SPOTS) for (const { id, x, z } of SPOT_SITES[mark]) {
+    const heard = await heardAt(mark, id, (r) => { r.env.setClock(16 * 60); r.env.setWeather('clear', 0); });
+    assert.ok(heard.some((l) => l.spot?.mark === mark && placesOf(l).includes(id)), id);
+    for (const l of heard) if (l.spot) assert.ok(placesOf(l).some((q) => { const s = SPOT_SITES[l.spot!.mark].find((p) => p.id === q)!; return Math.hypot(s.x - x, s.z - z) < SPOT_RADIUS_M + FAR_M + 9; }), l.id + ' at ' + id);
+    near += heard.filter((l) => l.spot || l.near).length;
+    all += heard.length;
+  }
+  assert.ok(near / all > 0.4 && near / all < 0.9, near + ' of ' + all);
+  // Away from all of them nobody mentions one.
+  const r = await street({ gapS: [0.3, 0.4], edition: 3 }, [600, 900]);
+  crowd(r);
+  const heard = listen(r, 60).map(lineOf);
+  assert.ok(heard.length > 10 && heard.every((l) => l.spot === undefined && l.fame === undefined));
+});
+
+test('52. beside a stage in the street, rain turns applause into regret, and at noon nobody speaks of a concert', async () => {
+  openPage();
+  const stage = async (clock: number, rain: boolean): Promise<Set<Stage | undefined>> => {
+    const heard = await heardAt('campus_busking', 'chamsari_corner', (r) => { r.env.setClock(clock); r.env.setWeather(rain ? 'rain' : 'clear', 0); }, 120);
+    return new Set(heard.filter((l) => l.spot?.mark === 'campus_busking').map((l) => l.stage));
+  };
+  assert.deepEqual([...await stage(19 * 60, false)], ['playing']);
+  assert.deepEqual([...await stage(19 * 60, true)], ['resting']);
+  assert.deepEqual([...await stage(12 * 60, false)], []);
+  assert.deepEqual([...await stage(12 * 60, true)], []);
+});
+
+test('53. now and then somebody knows what the player has finished, and nothing that is not in the save', async () => {
+  openPage();
+  const heard = async (p: Record<string, number>): Promise<{ about: FameId[]; share: number }> => {
+    const r = await street({ gapS: [0.3, 0.4], edition: 3 });
+    saved(r, progress(p));
+    crowd(r);
+    const lines = listen(r, 400).map(lineOf), about = lines.filter((l) => l.fame);
+    r.mod.dispose();
+    return { about: [...new Set(about.map((l) => l.fame!))].sort(), share: about.length / lines.length };
+  };
+  const all = await heard(FAMOUS);
+  assert.ok(all.share > 0.03 && all.share < 0.2, 'sometimes: ' + all.share);
+  for (const [what, p, fames] of FAME_SAVES) {
+    const one = await heard(p);
+    assert.ok(one.about.length > 0 && one.about.every((f) => fames.includes(f)), what + ': ' + one.about.join(' '));
+    assert.ok(one.share < 0.2, what);
+  }
+  assert.deepEqual((await heard({})).about, []);
+});
+
+test('54. deeds and fames come out of one look at the save, at most every ten seconds, and nothing is written', async () => {
+  openPage();
+  const r = await street({ gapS: [0.1, 0.2], edition: 3 }), looks: number[] = [];
+  let now = 0;
+  const count = saved(r, () => { looks.push(now); return progress({ ...FULL, ...FAMOUS })(); });
+  r.run(20, (t) => { now = t; });
+  assert.equal(count.reads, 0, 'nobody there');
+  crowd(r);
+  const heard: string[] = [];
+  let shown = 0;
+  r.run(300, (t) => { now = 20 + t; if (r.system.stats().shown !== shown) { shown = r.system.stats().shown; heard.push(r.system.bubbles().at(-1)!.lineId); } });
+  assert.ok(heard.some((id) => id.startsWith('known.')) && heard.some((id) => id.startsWith('fame.')), 'both are told');
+  assert.ok(count.reads >= 10 && count.reads <= 300 / DEEDS_EVERY_S + 1, String(count.reads));
+  for (let i = 1; i < looks.length; i++) assert.ok(looks[i]! - looks[i - 1]! >= DEEDS_EVERY_S - 0.05, String(looks[i]! - looks[i - 1]!));
+  assert.equal(count.writes, 0);
+  // Something finished in the meantime is known after the next look, and forgotten with the next game.
+  const later = await street({ gapS: [0.1, 0.2], edition: 3 });
+  let done: Record<string, number> = {};
+  saved(later, () => progress(done)());
+  crowd(later);
+  assert.ok(listen(later, 60).every((id) => !lineOf(id).fame));
+  done = { [HISTORY_KEY]: ALL_READ };
+  assert.ok(listen(later, 200).some((id) => lineOf(id).fame === 'history_all'));
+  done = {};
+  later.mod.reset!(1);
+  assert.ok(listen(later, 60).every((id) => !lineOf(id).fame));
+});
+
+test('55. the game itself starts with all three sets, while callers of the second one hear nothing new', async () => {
+  openPage();
+  const { x, z } = TRUCK_SITES[0]!;
+  const heard = async (own: boolean): Promise<string[]> => {
+    const r = await street({}, [x, z + 9]);
+    saved(r, progress(FAMOUS));
+    if (own) { r.mod = createModule(r.s) as Rig['mod']; await r.mod.init(); r.system = campusBanterOf(r.s)!; }
+    r.env.setClock(16 * 60);
+    crowd(r);
+    const out: string[] = [];
+    let shown = 0;
+    for (let t = 0; t < 400; t += DT) {
+      r.mod.frame!.ui!({ frameDt: DT, alpha: 1, tick: 1 });
+      if (r.system.stats().shown !== shown) { shown = r.system.stats().shown; out.push(r.system.bubbles().at(-1)!.lineId); }
+    }
+    r.mod.dispose();
+    return out;
+  };
+  const game = (await heard(true)).map(lineOf), before = await heard(false);
+  assert.ok(game.some((l) => l.spot) && game.some((l) => l.fame) && game.some((l) => LINES.includes(l)), 'the game');
+  assert.ok(before.length > 30 && before.every((id) => LINES.some((l) => l.id === id)), 'the second set alone');
+  assert.match(read('src/app/modules.ts'), /createModule as campusBanter \} from '\.\.\/actors\/campus_banter\/module\.ts'/);
+});
+
+test('56. running or driving past the new places searches neither the page nor the save, and the search for them leaves no garbage', async () => {
+  const page = openPage(), site = SPOT_SITES.food_trucks[0]!, r = await street({ edition: 3 }, [site.x, site.z + 9]), count = saved(r, progress(FAMOUS));
+  crowd(r);
+  r.env.setClock(16 * 60);
+  for (const speed of [7, 14]) {
+    r.set(r.me, (e) => { e.velocity.z = -speed; });
+    page.asked = 0;
+    r.run(60);
+    assert.deepEqual([page.asked, count.reads, r.system.stats().shown, r.system.stats().nextInS], [0, 0, 0, 0], String(speed));
+  }
+  r.set(r.me, (e) => { e.velocity.z = 0; });
+  r.until(() => r.system.bubbles().length === 1, 2);
+  assert.equal(count.reads, 1);
+  assert.ok(page.asked > 0);
+
+  const out = noSpots();
+  const search = (n: number): number => { const from = process.memoryUsage().heapUsed; for (let i = 0; i < n; i++) spotsNear((i % 900) - 750, (i % 1300) - 600, out); return process.memoryUsage().heapUsed - from; };
+  search(50_000);
+  const left = Math.min(...Array.from({ length: 5 }, () => Math.abs(search(200_000))));
+  assert.ok(left < 200_000, left + ' bytes after 200000 searches');
+});
+
+test('57. without a bubble, a frame of a player on the move leaves nothing behind in the memory', async () => {
+  openPage();
+  const r = await street({ edition: 3 }), life = createStreetLife(r.s, { headless: true });
+  await life.init();
+  crowd(r, 6);
+  // Somebody has spoken, so that a rest is counted down as well.
+  r.until(() => r.system.bubbles().length === 1);
+  r.set(r.me, (e) => { e.velocity.x = 7; });
+  r.until(() => r.system.bubbles().length === 0, 5);
+  const { frame } = r.mod, still = { frameDt: 1e-6, alpha: 1, tick: 1 }, clock = performance.now;
+  // Reading the clock makes a number in Node. It serves stats() alone and is not what is measured here.
+  performance.now = () => 1.5;
+  try {
+    const frames = (n: number): number => { const from = process.memoryUsage().heapUsed; for (let i = 0; i < n; i++) frame!.ui!(still); return process.memoryUsage().heapUsed - from; };
+    frames(100_000);
+    const each = Math.min(...Array.from({ length: 6 }, () => Math.abs(frames(100_000)))) / 100_000;
+    assert.ok(r.system.stats().coolingDown > 0 && r.system.bubbles().length === 0);
+    assert.ok(each < 2, each + ' bytes in a frame');
+  } finally {
+    performance.now = clock;
+    life.dispose();
+  }
+});
+
+test('58. with all three sets, the same seed still tells the same story and the random numbers of the game stay untouched', async () => {
+  openPage();
+  const story = async (seed: number): Promise<string> => {
+    const { x, z } = SPOT_SITES.cat_shelters[3]!, r = await street({ gapS: [0.5, 1], edition: 3 }, [x, z + 9]), before = r.random.digest();
+    saved(r, progress({ ...FULL, ...FAMOUS }));
+    r.mod.reset!(seed);
+    crowd(r);
+    const heard = listen(r, 200);
+    assert.equal(r.random.digest(), before);
+    assert.ok(heard.some((id) => id.startsWith('cat_shelters.')) && heard.some((id) => id.startsWith('fame.')), heard.join(' '));
+    r.mod.dispose();
+    return heard.join('|');
+  };
+  assert.equal(await story(3), await story(3));
+  assert.notEqual(await story(3), await story(4));
+});
+
+test('59. gives way to the cards of boards, booths, panels and shelters, and never to its own bubbles', () => {
+  const list = OVERLAYS.split(', ');
+  assert.equal(new Set(list).size, list.length);
+  assert.ok(list.every((q) => q.trim() === q && q.length > 1));
+  for (const [selector, dir, root, card] of [
+    ['.cb-root .cb-card', 'campus_boards', 'cb-root', 'cb-card'], ['.cf-root .cf-card', 'campus_club_fair', 'cf-root', 'cf-card'], ['.hw-root .hw-card', 'campus_history_walk', 'hw-root', 'hw-card'],
+    ['.cs-root:not([hidden])', 'campus_cat_shelters', 'cs-root ccs-root', 'cs-card ccs-card'],
+  ] as const) {
+    assert.ok(list.includes(selector), selector);
+    const source = read('src/places/' + dir + '/card.ts');
+    assert.ok(source.includes("'" + root + "'") && source.includes("'" + card + "'"), dir);
+  }
+  // The root of campus_boards has the same name as the one of this module, so the name alone must not count.
+  assert.ok(!list.includes('.cb-root') && !list.some((q) => q.includes('.cb-line')));
+  assert.doesNotMatch(read('src/actors/campus_banter/view.ts'), /'cb-card'/);
+});
+
+test('60. the look of a bubble stays off the paragraphs of a notice, which have the same class', async () => {
+  const board = read('src/places/campus_boards/card.ts');
+  assert.ok(board.includes("el('p', 'cb-line', line)"), 'the reason for this test');
+  const about = CAMPUS_BANTER_CSS.trim().split('\n').filter((rule) => rule.includes('.cb-line'));
+  assert.equal(about.length, 2);
+  for (const rule of about) assert.ok(rule.startsWith(':where(.cb-root) > .cb-line'), rule);
+  // The bubbles themselves hang right below their root.
+  const page = openPage(), r = await street({ edition: 3 });
+  r.person(9);
+  r.until(() => r.system.bubbles().length === 1);
+  assert.equal(page.lines()[0]!.parent!.className, 'cb-root');
+});
+
+test('61. the picker with all lines: places before weather and night, and nothing twice in a row', () => {
+  let a = 1;
+  const rng = (): number => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
+  const share = (now: BanterMoment, wanted: (l: BanterLine) => boolean): number => {
+    let n = 0;
+    for (let i = 0; i < 600; i++) { const line = new LinePicker(rng, LINES_ALL).pick(now)!; assert.ok(fits(line, now)); if (wanted(line)) n++; }
+    return n / 600;
+  };
+  const beside = moment({ ...by(19), spots: at3('campus_busking', 'minju_square'), stage: 'playing', fames: new Set(FAMES) });
+  assert.ok(share(beside, (l) => l.spot !== undefined) > 0.45);
+  const famous = share(beside, (l) => l.fame !== undefined);
+  assert.ok(famous > 0.05 && famous < 0.16, String(famous));
+  assert.equal(share({ ...beside, fames: new Set() }, (l) => l.fame !== undefined), 0);
+  const picker = new LinePicker(rng, LINES_ALL), order: string[] = [];
+  for (let i = 0; i < 80; i++) { const line = picker.pick(beside)!; order.push(line.id); picker.remember(line); }
+  for (let i = 12; i < order.length; i++) assert.ok(!order.slice(i - 12, i).includes(order[i]!), order[i] + ' came back too soon');
+  // Without a list it knows the first two sets, as before.
+  for (let i = 0; i < 300; i++) assert.ok(LINES.includes(new LinePicker(rng).pick(beside)!));
+});

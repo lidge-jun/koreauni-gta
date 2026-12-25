@@ -1,11 +1,14 @@
 import type { Box } from './types.ts';
 
-/** Every selector starts at .cb-root with no weight of its own, so nothing leaks out and nothing outside is overruled. */
+/**
+ * Every selector starts at .cb-root with no weight of its own, so nothing leaks out and nothing outside is overruled.
+ * campus_boards has a cb-root and cb-line of its own, whose lines lie deeper inside its card. The > keeps them out.
+ */
 export const CAMPUS_BANTER_CSS = `
 :where(.cb-root) { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-family: "Plex KR", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 :where(.cb-root)[hidden] { display: none; }
-:where(.cb-root) .cb-line { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 0.42em 0 0.5em; background: #f6f1e7; color: #1a1715; border: 1px solid #1a1715; font-size: 1em; font-weight: 500; line-height: 1.4; letter-spacing: -0.01em; text-align: center; white-space: nowrap; pointer-events: none; will-change: transform, opacity; }
-:where(.cb-root) .cb-line::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 0.6em; margin-left: -1px; background: #8b0029; }
+:where(.cb-root) > .cb-line { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 0.42em 0 0.5em; background: #f6f1e7; color: #1a1715; border: 1px solid #1a1715; font-size: 1em; font-weight: 500; line-height: 1.4; letter-spacing: -0.01em; text-align: center; white-space: nowrap; pointer-events: none; will-change: transform, opacity; }
+:where(.cb-root) > .cb-line::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 0.6em; margin-left: -1px; background: #8b0029; }
 `;
 
 const STEM_EM = 0.6;

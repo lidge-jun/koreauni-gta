@@ -12,6 +12,16 @@ export type Landmark =
 /** Id of the closest sight of every kind within reach of the person who speaks, or null. */
 export type NearSites = Record<Landmark, string | null>;
 
+/** Places of campus life that the third set of lines talks about. */
+export type CampusSpot = 'history_walk' | 'campus_busking' | 'cat_shelters' | 'delivery_hubs' | 'food_trucks';
+/** Id of the closest place of every kind within reach of the person who speaks, or null. */
+export type NearSpots = Record<CampusSpot, string | null>;
+/** The buskers play, rest because of the rain, or are not there at this hour. */
+export type Stage = 'playing' | 'resting' | 'closed';
+/** What the player has finished: panels, stages, shelters, three deliveries, three in a row, club booths, nine stars of the running club. */
+export type FameId = 'history_all' | 'busking_all' | 'cats_all' | 'courier' | 'courier_streak' | 'fair_all' | 'running_ace';
+export type CampusFames = ReadonlySet<FameId>;
+
 /** What a line depends on, read once when somebody is about to speak. */
 export interface BanterMoment {
   readonly zone: BanterZone;
@@ -24,6 +34,9 @@ export interface BanterMoment {
   /** The sky is clear. Left out: it is not. */ readonly clear?: boolean;
   /** Left out: no sight is near. */ readonly near?: Readonly<NearSites>;
   /** What the player is known for. Left out: nothing. */ readonly deeds?: CampusDeeds;
+  /** Left out: no place of campus life is near. */ readonly spots?: Readonly<NearSpots>;
+  /** Left out: closed. */ readonly stage?: Stage;
+  /** Left out: nothing. */ readonly fames?: CampusFames;
 }
 
 export interface BanterLine {
@@ -38,6 +51,9 @@ export interface BanterLine {
   /** Only beside a sight of this kind, or beside those of its sites that are listed. */ readonly near?: { readonly mark: Landmark; readonly sites?: readonly string[] };
   /** Only in the last minutes before the full hour, or in the first ones after it. */ readonly chime?: 'before' | 'after';
   /** Only about a player who has done this. */ readonly deed?: DeedId;
+  /** Only beside a place of this kind, or beside those of its sites that are listed. */ readonly spot?: { readonly mark: CampusSpot; readonly sites?: readonly string[] };
+  /** Only while the buskers play, or while they rest in the rain. */ readonly stage?: Exclude<Stage, 'closed'>;
+  /** Only about a player who has finished this. */ readonly fame?: FameId;
 }
 
 /** Pixels on the screen. */
@@ -69,4 +85,5 @@ export interface CampusBanterOptions {
   /** Keeps the logic and leaves the page alone. */ readonly headless?: boolean;
   readonly seed?: number;
   /** Seconds between two new bubbles. */ readonly gapS?: readonly [min: number, max: number];
+  /** 2: the lines of LINES. 3: those of LINES_V3 as well, as in the game itself, which starts with createModule(). Left out: 2. */ readonly edition?: 2 | 3;
 }

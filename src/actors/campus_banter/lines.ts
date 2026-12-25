@@ -137,6 +137,12 @@ export function fits(line: BanterLine, now: BanterMoment): boolean {
   }
   if (line.chime && !chimes(line.chime, now.clockMinutes)) return false;
   if (line.deed && !now.deeds?.has(line.deed)) return false;
+  if (line.spot) {
+    const site = now.spots?.[line.spot.mark] ?? null;
+    if (site === null || (line.spot.sites && !line.spot.sites.includes(site))) return false;
+  }
+  if (line.stage && line.stage !== now.stage) return false;
+  if (line.fame && !now.fames?.has(line.fame)) return false;
   return line.needs !== 'cat_at_home' || now.catAtHome;
 }
 
@@ -148,19 +154,22 @@ const PLACE_SHARE = 0.85;
 const NEAR_SHARE = 0.6;
 /** Share of lines about a player whom people know. At other times they say none of them. */
 const KNOWN_SHARE = 0.1;
+const isAboutPlayer = (l: BanterLine): boolean => l.deed !== undefined || l.fame !== undefined;
 /** The last lines are not repeated while others fit. */
 const REMEMBER = 24;
 
 export class LinePicker {
   private readonly rng: () => number;
+  private readonly lines: readonly BanterLine[];
   private readonly recent: string[] = [];
 
-  constructor(rng: () => number) {
+  constructor(rng: () => number, lines: readonly BanterLine[] = LINES) {
     this.rng = rng;
+    this.lines = lines;
   }
 
   pick(now: BanterMoment): BanterLine | null {
-    const fitting = LINES.filter((l) => fits(l, now));
+    const fitting = this.lines.filter((l) => fits(l, now));
     if (fitting.length === 0) return null;
     let pool = fitting.filter((l) => !this.recent.includes(l.id));
     if (pool.length === 0) {
@@ -173,10 +182,10 @@ export class LinePicker {
       pool = some;
       return true;
     };
-    if (prefer(KNOWN_SHARE, (l) => l.deed !== undefined)) return this.any(pool);
-    const others = pool.filter((l) => l.deed === undefined);
+    if (prefer(KNOWN_SHARE, isAboutPlayer)) return this.any(pool);
+    const others = pool.filter((l) => !isAboutPlayer(l));
     if (others.length > 0) pool = others;
-    if (!prefer(NEAR_SHARE, (l) => l.near !== undefined) && !prefer(RAIN_SHARE, (l) => l.sky === 'rain') && !prefer(NIGHT_SHARE, (l) => l.light === 'night')) {
+    if (!prefer(NEAR_SHARE, (l) => l.near !== undefined || l.spot !== undefined) && !prefer(RAIN_SHARE, (l) => l.sky === 'rain') && !prefer(NIGHT_SHARE, (l) => l.light === 'night')) {
       prefer(PLACE_SHARE, (l) => l.at !== undefined);
     }
     return this.any(pool);

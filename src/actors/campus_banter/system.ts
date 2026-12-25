@@ -4,11 +4,12 @@ import { EntityKind, indexOf, kindOf } from '../../contracts/entity.ts';
 import type { EntityId, EntityState, Pose } from '../../contracts/entity.ts';
 import type { FrameCtx, Services } from '../../contracts/loop.ts';
 import { AGENT_WORDS, AgentFlag, AgentWord } from '../../contracts/sim.ts';
-import { NO_DEEDS, readDeeds } from '../../gameplay/npc_interactions/dialogue_campus.ts';
-import type { CampusDeeds } from '../../gameplay/npc_interactions/dialogue_campus.ts';
 import { settings } from '../../ui/settings.ts';
-import { LinePicker } from './lines.ts';
+import { readReputation, UNKNOWN } from './fame.ts';
+import type { Reputation } from './fame.ts';
+import { LinePicker, LINES } from './lines.ts';
 import { landmarksNear, nowhere } from './lines_v2.ts';
+import { LINES_ALL, noSpots, spotsNear, stageAt } from './lines_v3.ts';
 import { catAtHome, otherBubbles, yieldByGame, yieldByPage } from './neighbours.ts';
 import { clearance, EDGE_FADE_PX, hudZones, overlaps } from './safe_area.ts';
 import type { BanterBubble, BanterLine, BanterStats, BanterZone, Box, CampusBanterOptions, YieldReason } from './types.ts';
@@ -97,11 +98,15 @@ export class BanterSystem {
   private readonly seed: number;
   private readonly layer = new BanterLayer();
   private readonly talks: Talk[] = [];
-  /** Seconds until the person may speak again. */
-  private readonly quiet = new Map<EntityId, number>();
+  /** Seconds until the person may speak again. Objects, because a changed number in a map would be a new one in every frame. */
+  private readonly quiet = new Map<EntityId, { left: number }>();
   private readonly near: EntityId[] = [];
+  /** Length of this frame and the place between two ticks. They stand here because a number that is handed on may be made anew. */
+  private dtS = 0;
+  private alpha = 1;
   private readonly sights = nowhere();
-  private deeds: CampusDeeds = NO_DEEDS;
+  private readonly spots = noSpots();
+  private reputation: Reputation = UNKNOWN;
   private deedsS = 0;
   private readonly v = new Vector3();
   private readonly pose: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, roll: 0 };
@@ -125,7 +130,7 @@ export class BanterSystem {
     this.gapS = options.gapS ?? GAP_S;
     this.seed = options.seed ?? SEED;
     this.rng = numbers(this.seed);
-    this.picker = new LinePicker(() => this.rng());
+    this.picker = new LinePicker(() => this.rng(), options.edition === 3 ? LINES_ALL : LINES);
   }
 
   bubbles(): readonly BanterBubble[] {
@@ -138,18 +143,21 @@ export class BanterSystem {
 
   frame({ frameDt, alpha }: FrameCtx): void {
     const t0 = performance.now();
-    this.update(Math.min(0.25, Math.max(0, finite(frameDt, 0))), clamp01(finite(alpha, 1)));
+    this.dtS = Math.min(0.25, Math.max(0, finite(frameDt, 0)));
+    this.alpha = clamp01(finite(alpha, 1));
+    this.update();
     this.lastFrameMs = performance.now() - t0;
   }
 
-  private update(dt: number, alpha: number): void {
+  private update(): void {
+    const dt = this.dtS;
     const looking = this.talks.length > 0 || (this.nextS <= dt && this.retryS <= dt);
     const me = this.s.entities.get(this.s.entities.playerId);
     this.yielding = yieldByGame(this.s);
     if (this.yielding === null && looking) {
       // Whoever runs or drives hears nobody, so without a bubble there is no need to search the page. It is searched again soon after they slow down.
       if (this.talks.length === 0 && me && isPlace(me.position) && !this.isSlow(me)) {
-        this.rest(dt);
+        this.rest();
         this.calmS = Math.max(0, this.calmS - dt);
         this.retryS = RETRY_S;
         return;
@@ -160,10 +168,10 @@ export class BanterSystem {
       this.silence();
       this.calmS = CALM_S;
       // A menu stops the clock of the game, and everybody's rest with it.
-      if (this.yielding !== 'screen') this.rest(dt);
+      if (this.yielding !== 'screen') this.rest();
       return;
     }
-    this.rest(dt);
+    this.rest();
     this.calmS = Math.max(0, this.calmS - dt);
     this.retryS = Math.max(0, this.retryS - dt);
 
@@ -180,28 +188,33 @@ export class BanterSystem {
       const t = this.talks[i]!;
       t.ageS += dt;
       if (!slow) t.endS = Math.min(t.endS, t.ageS + FADE_OUT_S);
-      if (i < this.talks.length - room || !this.follow(t, me, alpha, dt, others)) this.drop(i);
+      if (i < this.talks.length - room || !this.follow(t, me, this.alpha, dt, others)) this.drop(i);
     }
     if (due && slow && this.talks.length < room) {
       this.retryS = RETRY_S;
-      this.begin(me, alpha, others);
+      this.begin(me, this.alpha, others);
     }
     if (this.talks.length === 0) this.layer.rest();
   }
 
   /** Timers that go on whether or not somebody speaks. */
-  private rest(dt: number): void {
+  private rest(): void {
+    const dt = this.dtS;
     this.nextS = Math.max(0, this.nextS - dt);
     this.deedsS = Math.max(0, this.deedsS - dt);
-    for (const [id, left] of this.quiet) {
-      if (left <= dt) this.quiet.delete(id);
-      else this.quiet.set(id, left - dt);
-    }
+    if (this.quiet.size > 0) this.quiet.forEach(this.restOne);
   }
+
+  /** One function for all frames, so that none makes another. */
+  private readonly restOne = (one: { left: number }, id: EntityId): void => {
+    if (one.left <= this.dtS) this.quiet.delete(id);
+    else one.left -= this.dtS;
+  };
 
   private isSlow(me: Readonly<EntityState>): boolean {
     const v = (me.vehicle === null ? me : this.s.entities.get(me.vehicle) ?? me).velocity;
-    return me.downedS <= 0 && Math.hypot(v.x, v.z) <= PLAYER_MAX_MPS;
+    // Squares, because Math.hypot makes an array in every call and this runs in every frame.
+    return me.downedS <= 0 && v.x * v.x + v.z * v.z <= PLAYER_MAX_MPS * PLAYER_MAX_MPS;
   }
 
   /** Size of the window and the parts of it that belong to the interface. False without a usable size. */
@@ -326,12 +339,12 @@ export class BanterSystem {
   }
 
   /** What the player is known for. A save that is missing, broken or out of reach means nothing. */
-  private known(): CampusDeeds {
+  private known(): Reputation {
     if (this.deedsS <= 0) {
       this.deedsS = DEEDS_EVERY_S;
-      this.deeds = readDeeds(this.s.save);
+      this.reputation = readReputation(this.s.save);
     }
-    return this.deeds;
+    return this.reputation;
   }
 
   private begin(me: Readonly<EntityState>, alpha: number, others: readonly { id: EntityId | null; box: Box }[]): void {
@@ -350,10 +363,14 @@ export class BanterSystem {
       if (world.ground(one.x, one.z, e.position.y)?.surface === 'indoor') continue;
       if (!this.inSight(one.id, one.x, e.position.y + one.liftM - HEAD_GAP_M, one.z)) continue;
       const zone = banterZoneAt(one.x, one.z);
+      const clockMinutes = finite(environment.clockMinutes, 720);
+      const rain = finite(environment.rain, 0);
+      const { deeds, fames } = this.known();
       const line = this.picker.pick({
-        zone, clockMinutes: finite(environment.clockMinutes, 720), night: finite(environment.night, 0), rain: finite(environment.rain, 0),
+        zone, clockMinutes, night: finite(environment.night, 0), rain,
         student: one.student, umbrella: one.umbrella, catAtHome: catAtHome(this.s),
-        clear: environment.weather === 'clear', near: landmarksNear(one.x, one.z, this.sights), deeds: this.known(),
+        clear: environment.weather === 'clear', near: landmarksNear(one.x, one.z, this.sights), deeds,
+        spots: spotsNear(one.x, one.z, this.spots), stage: stageAt(clockMinutes, { weather: environment.weather, rain }), fames,
       });
       if (!line) continue;
       const size = sizeOf(line.text, this.font);
@@ -365,7 +382,7 @@ export class BanterSystem {
       node?.place(box, 0);
       this.talks.push({ id: one.id, line, zone, liftM: one.liftM, size, node, ageS: 0, endS: SHOW_S, sightS: SIGHT_S, hiddenLooks: 0, opacity: 0, box });
       this.picker.remember(line);
-      this.quiet.set(one.id, SHOW_S + PERSON_COOLDOWN_S);
+      this.quiet.set(one.id, { left: SHOW_S + PERSON_COOLDOWN_S });
       this.nextS = this.gapS[0] + this.rng() * (this.gapS[1] - this.gapS[0]);
       this.shown++;
       return;
@@ -389,7 +406,7 @@ export class BanterSystem {
     this.picker.reset();
     this.nextS = FIRST_S;
     this.calmS = this.retryS = 0;
-    this.deeds = NO_DEEDS;
+    this.reputation = UNKNOWN;
     this.deedsS = 0;
     this.yielding = null;
     this.shown = 0;

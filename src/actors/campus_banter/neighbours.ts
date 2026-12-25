@@ -13,6 +13,8 @@ export const OVERLAYS = [
   '.pa-photo-active', '.ui.shooting', '.pa-drawer.on', '.ccx-panel',
   '.ni-root:not([hidden]) .ni-card:not([hidden])', '.ni-root:not([hidden]) .ni-bub', '.dyn:not([hidden]) .say',
   '.verdict.on', '.relock.on', '.ku-act:not([hidden])', '.cj-root:not([hidden]) .cj-card', '.cs-root:not([hidden])', '.cst-map', '.cv-root', '.cq-root', '.cf-root .cf-card', '.hw-root .hw-card',
+  // campus_boards calls its root cb-root, as this module does. Only its card tells them apart.
+  '.cb-root .cb-card',
 ].join(', ');
 
 /** What the state of the game says. It costs next to nothing, so it is asked in every frame. */
@@ -22,7 +24,9 @@ export function yieldByGame(s: Services): YieldReason | null {
   if (hud.subtitle !== null) return 'subtitle';
   if (hud.warning > 0) return 'pursuit';
   if (hud.objective !== null || hud.timer !== null || hud.gauge !== null) return 'mission';
-  for (const b of streetLifeOf(s)?.bubbles.list() ?? []) if (b.tag === 'reaction') return 'reaction';
+  // list() makes an array, and most of the time there is nothing to put into it.
+  const life = streetLifeOf(s);
+  if (life && life.bubbles.count > 0) for (const b of life.bubbles.list()) if (b.tag === 'reaction') return 'reaction';
   return null;
 }
 
