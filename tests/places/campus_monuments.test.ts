@@ -841,8 +841,9 @@ test('19. campusMonuments is wired into src/app/modules.ts right after landmarkC
     modulesText.includes("import { createModule as campusMonuments } from '../places/campus_monuments/module.ts';"),
     'src/app/modules.ts must import campusMonuments',
   );
-  assert.ok(
-    modulesText.includes('landmarkCraft, campusMonuments,'),
-    'src/app/modules.ts must register campusMonuments right after landmarkCraft in MODULES',
+  assert.match(
+    modulesText,
+    /landmarkCraft, (?:anamSubwayCraft, )?campusMonuments,/,
+    'src/app/modules.ts must register campusMonuments after landmarkCraft in MODULES',
   );
 });
