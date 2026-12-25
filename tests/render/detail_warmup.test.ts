@@ -70,7 +70,7 @@ type Latest = keyof typeof LATEST_PARTS;
 const LATEST = Object.keys(LATEST_PARTS) as Latest[], LATEST_WHOLE = ['campus_terraces', 'anam_food_stalls', 'anam_speed_traps'] as const;
 /** Waves 14 to 16, by the names that were agreed for their groups, and those of them that are only shown whole. */
 const NEWEST = [
-  'anam_alley_craft', 'campus_viewpoints', 'campus_clocks', 'campus_quiz', 'campus_shuttle_travel', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations',
+  'anam_alley_craft', 'campus_viewpoints', 'campus_clocks', 'campus_quiz', 'campus_shuttle_travel', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'ku_signature_props',
 ];
 const NEWEST_WHOLE = ['campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations'];
 const IDLE = { hidden: false, spentMs: 1, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false };
@@ -391,8 +391,8 @@ test('only the same geometry with the same materials in the same order counts as
 
 // ---- Waves 14 to 16
 
-test('the ten Wave 14-16 groups wait behind the curtain, and those made of parts are shown whole', () => {
-  assert.equal(NEWEST.length, 10); assert.deepEqual([ALLEY, VIEWS, CLOCKS, QUIZ], NEWEST.slice(0, 4));
+test('the Wave 14-18 groups wait behind the curtain, and those made of parts are shown whole', () => {
+  assert.equal(NEWEST.length, 11); assert.deepEqual([ALLEY, VIEWS, CLOCKS, QUIZ], NEWEST.slice(0, 4));
   for (const name of [...NEWEST, 'campus_shuttle_travel.rings']) {
     const scene = new Scene(), root = group(name, scene), parts = ['a', 'b', 'c'].map((n) => mesh(name + '.' + n, root)), all = parts.map((m) => m.name), { state, warmup, frame } = warmer(), whole = NEWEST_WHOLE.includes(name);
     assert.equal(isDeferredDetailRoot(root), true, name); assert.deepEqual(collectDeferredDetailMeshes(scene).map((o) => o.name), all, name);
