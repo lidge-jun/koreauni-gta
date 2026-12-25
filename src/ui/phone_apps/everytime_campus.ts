@@ -5,30 +5,37 @@
 
 import { skyOf } from '../../audio/anam_fm_dj/context.ts';
 import type { Services } from '../../contracts/loop.ts';
+import { BEST_STREAK_KEY, comboBonus, countOf, DONE_KEY, DROP_SPOTS, PICKUP_HUBS } from '../../gameplay/anam_delivery_express/catalog.ts';
+import { COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, MAX_SCORE, recordKey as driftKey, recordOf as driftOf, starsOf as driftStars, TOTAL_STARS as DRIFT_STARS, ZONE_COUNT } from '../../gameplay/anam_drift_zones/catalog.ts';
 import { COMPLETE_TITLE as DRIVER_TITLE, MAX_KMH, recordKey, SPEED_TRAPS, starsFor, MAX_STARS, TOTAL_STARS, TRAP_COUNT } from '../../gameplay/anam_speed_traps/catalog.ts';
 import { CODEX_COUNT, CODEX_MILESTONES, CODEX_RANK_KEY, CODEX_RANKS, codexKey, NIGHT_LEVEL } from '../../gameplay/campus_codex/catalog.ts';
+import { COMPLETE_TITLE as TIGER_TITLE, FOUND_KEY, maskOf as foundMask, TIGER_SITES } from '../../gameplay/campus_hidden_tigers/catalog.ts';
 import { BARISTA_KEY, BARISTA_REASON, DRINKS, JOB_SPOTS, PRESS_KEY, PRESS_REASON, PRESS_SITES, STUDY_KEY, STUDY_REASON } from '../../gameplay/campus_jobs/catalog.ts';
-import { CATEGORY_LABELS, MILESTONES, QUESTIONS, QUIZ_SPOTS, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
+import { CATEGORY_LABELS, MILESTONES, QUESTION_COUNT, QUESTIONS, QUIZ_SPOTS, readMask as solvedMask, ROUND_SIZE, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
 import { RIDES_KEY, ridesOf, STOPS } from '../../gameplay/campus_shuttle_travel/catalog.ts';
 import { ALL3_KEY, ALL3_TITLE, betterOf, SPORT_SPOTS, SPORTS_REASON, STAIRS } from '../../gameplay/campus_sports/catalog.ts';
 import type { SportKind } from '../../gameplay/campus_sports/catalog.ts';
-import { EVENT_COUNT } from '../../gameplay/dynamic_events/catalog.ts';
+import { EVENT_COUNT, ZONES } from '../../gameplay/dynamic_events/catalog.ts';
 import { ACE_TITLE, CHECKPOINT_RADIUS_M, clockText, COMPLETE_KEY as ACE_KEY, COURSES, recordKey as runKey, recordOf, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_TITLE, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
 import { LINE_SIGNS, SHELTER_COUNT, SHELTER_SITES } from '../../places/anam_bus_shelters/sites.ts';
 import { DISTRICT_LABELS, PATIO_SITES } from '../../places/anam_cafe_patios/sites.ts';
 import type { PatioDistrict } from '../../places/anam_cafe_patios/sites.ts';
 import { COMPLETE_TITLE as GOURMET_TITLE, STALL_COUNT, STALL_SITES, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
+import { LANTERN_SPANS } from '../../places/anam_night_lanterns/sites.ts';
 import { EXIT_SITES } from '../../places/anam_subway_craft/sites.ts';
+import { KIOSK_SITES, LANTERN_SITES, PAYPHONE_SITES } from '../../places/anam_v4_props_b2/sites.ts';
 import { BIKE_STATIONS, BIKES_PER_STATION } from '../../places/campus_bike_stations/sites.ts';
 import { NOTICES } from '../../places/campus_boards/notices.ts';
 import { BOARD_COUNT, BOARD_SITES, COLLECTION_TITLE, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
 import { BUSK_FROM_MIN, BUSK_TO_MIN, BUSKING_SITES, COUNT_KEY, countTipped, SITE_COUNT as STAGE_COUNT, tipCount, TIPPED_KEY, tippedMask } from '../../places/campus_busking/sites.ts';
+import { COMPLETE_TITLE as CAT_TITLE, FED_KEY, fedMask, SHELTER_SITES as CAT_SITES } from '../../places/campus_cat_shelters/sites.ts';
 import { CLOCK_SITES } from '../../places/campus_clocks/sites.ts';
 import { BOOTH_TEXTS } from '../../places/campus_club_fair/booths.ts';
 import { BOOTH_SITES, COMPLETE_TITLE as FAIR_TITLE, VISITED_KEY, visitedMask } from '../../places/campus_club_fair/sites.ts';
 import { COMPLETE_TITLE as HISTORY_TITLE, HISTORY_SITES, READ_KEY as HISTORY_KEY, readMask as historyMask } from '../../places/campus_history_walk/sites.ts';
 import { HISTORY_STORIES } from '../../places/campus_history_walk/stories.ts';
+import { PROP_SITES as SPORT_PROPS } from '../../places/campus_sports_craft/sites.ts';
 import { COMPLETE_TITLE as WALKER_TITLE, SEEN_KEY, seenMask, VIEW_SITES } from '../../places/campus_viewpoints/sites.ts';
 import { TRUCK_SITES } from '../../places/ku_signature_props/sites.ts';
 import { SITES as WATER_SITES } from '../../places/water_craft/sites.ts';
@@ -36,10 +43,11 @@ import { clock } from '../format.ts';
 import type { BoardCategory } from './everytime.ts';
 
 export type CampusV3Topic = 'club_fair' | 'running_club' | 'history_walk' | 'campus_busking';
+export type CampusV4Topic = 'hidden_tigers' | 'drift_zones' | 'cat_shelters' | 'delivery_express';
 export type CampusTopic =
   | 'board_read' | 'food_stall' | 'speed_trap' | 'shuttle_ride' | 'viewpoint' | 'quiz_solve'
   | 'codex_rank' | 'photo_stamp' | 'campus_job' | 'campus_sport' | 'campus_life' | 'campus_weather_night'
-  | CampusV3Topic;
+  | CampusV3Topic | CampusV4Topic;
 
 type P2 = readonly [x: number, z: number];
 type Vars = Readonly<Record<string, string | number>>;
@@ -84,6 +92,14 @@ const MINJU_STAGE = site(BUSKING_SITES, 'minju_square'), HANA_STAGE = site(BUSKI
 const ANAM_EXIT = site(EXIT_SITES, 'anam_1'), ANAM_NIGHT_EXIT = site(EXIT_SITES, 'anam_3'), KU_EXIT = site(EXIT_SITES, 'korea_univ_1');
 const ANAM_EXITS = EXIT_SITES.filter((q) => q.station === 'anam').length, KU_EXITS = EXIT_SITES.filter((q) => q.station === 'korea_univ').length;
 const patio = (id: string): P2 => spot(site(PATIO_SITES, id)), patios = (district: PatioDistrict): number => PATIO_SITES.filter((q) => q.district === district).length;
+const lantern = (id: string) => { const q = site(LANTERN_SPANS, id); return { label: q.label, street: q.street, at: [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2] as const }; };
+const FOOD_STRING = lantern('chamsari_3'), SOUTH_STRING = lantern('chamsari_6'), CAFE_STRING = lantern('beophu_1'), GATE_STRING = lantern('beophu_3');
+const CHAMSARI_STRINGS = LANTERN_SPANS.filter((q) => q.district === 'chamsari').length;
+const GOAL = site(SPORT_PROPS, 'goal_south'), DUGOUT = site(SPORT_PROPS, 'dugout_home'), PULLUP = site(SPORT_PROPS, 'pullup_plaza'), WARMUP = site(SPORT_PROPS, 'sign_grove');
+/** The place of a sport, as campus_sports names it. */
+const court = (kind: SportKind): string => SPORT_SPOTS.find((q) => q.kind === kind)!.place;
+const KIOSK = site(KIOSK_SITES, 'coffee_kiosk_02'), STONE = site(LANTERN_SITES, 'stone_lantern_03'), PHONE = site(PAYPHONE_SITES, 'payphone_booth_01');
+const INCHON_QUIZ = site(QUIZ_SPOTS, 'inchon_hall'), HANA_QUIZ = site(QUIZ_SPOTS, 'hana_square');
 
 interface Script { readonly board: BoardCategory; readonly cooldownS: number; readonly posts: readonly CampusPost[] }
 export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
@@ -216,17 +232,69 @@ export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
     did('tip', '‘{song}’ 음원으로 나오면 바로 산다', '{place}에서 앵콜까지 듣고 가는 길. 팁 넣은 분이 응원한 무대가 {total}곳 중 {count}곳이래', '녹음해 둔 사람 있으면 공유 좀', '현장에서 듣는 맛이 있지', '과제할 때 틀어 놓고 싶다'),
     did('all', '버스킹 무대 {total}곳 전부 응원한 사람 나옴', '마지막 곡은 ‘{song}’, 장소는 {place}. 지금까지 팁을 {tips}번 넣었다고 함', '버스커분들이 얼굴 다 외웠겠다', '이 정도면 공연 기획자 아니냐', '다음 무대는 어디서 보나요'),
   ] },
+  hidden_tigers: { board: '캠퍼스 목격', cooldownS: 25, posts: [
+    did('one', '{place} 쪽에서 황금 호랑이 찾은 사람 봄', '‘{name}’ 앞에 쪼그려 앉아서 한참 보고 가심. 숨은 호랑이 {total}마리 중에 {count}마리째래', '거기 매일 지나다니는데 왜 나는 못 봤지', '근처 가면 종소리 비슷한 거 들려', '나도 내일 공강에 찾아본다'),
+    did('one', '학교에 금색 호랑이 숨어 있다는 거 진짜였네', '방금 {place} 쪽에서 한 분이 ‘{name}’ 찾아냄. 선배가 지어낸 얘기인 줄 알았는데 실물이 있음', '나도 여태 괴담인 줄', '위치 스포는 하지 말아 줘'),
+    did('one', '‘{name}’ 찾은 분 눈썰미 뭐임', '{place} 쪽에서 통화하는 척 서성이더니 바로 찾아냄. 벌써 {count}/{total}이라던데 힌트 좀', '일단 구석진 데부터 보면 됨', '호랑이도 숨어 있느라 고생이 많다', '통화하는 척이 포인트네'),
+    did('all', '숨은 황금 호랑이 {total}마리 다 찾은 사람 나왔다', '마지막으로 찾은 건 {place} 쪽 ‘{name}’. 문과대부터 이공캠까지 구석구석 다 돌았다는 거잖아', `${TIGER_TITLE} 칭호 받았대`, '졸업할 때까지 한 마리도 못 찾는 사람이 태반임', '밥 살 테니까 위치 좀 알려 주세요'),
+    did('all', `‘${TIGER_TITLE}’ 칭호 단 사람 실제로 봄`, '{place} 쪽에서 {total}마리째 찾고 혼자 조용히 주먹 쥐시더라. 옆에서 보던 내가 다 뿌듯함', '나였으면 소리 질렀음', '이제 호랑이들도 새 집 알아봐야겠네'),
+  ] },
+  drift_zones: { board: '실시간 제보', cooldownS: 30, posts: [
+    did('record', '{zone}에서 {score}점 찍은 차 봄', '{place} 지나가는데 타이어 소리 나서 봤더니 옆으로 미끄러지면서 돌고 있었음', '소리만 듣고 사고 난 줄 알았잖아', '타이어값이 더 걱정됨', '사람 보이면 그냥 천천히 가 주세요'),
+    did('record', '방금 {place} 타이어 연기 뭐야', '‘{zone}’ 드리프트 기록 {score}점이래. 환기하려고 창문 열었다가 고무 냄새만 들어옴', '어쩐지 빨래에서 탄내 나더라', '나는 주차도 세 번에 나눠서 하는데'),
+    did('record', '‘{zone}’ 도는 차 구경하다 수업 늦음', '{place}에서 {score}점 나오는 순간 처음 보는 옆 사람이랑 동시에 와 소리 냄. 드리프트 존이 {zones}곳이라며', '교수님한테 그대로 말씀드려 봐', '나머지는 어디인지 아는 사람'),
+    did('all', '드리프트 존 {zones}곳 별 {total}개 다 딴 사람 나옴', '마지막이 ‘{zone}’ {score}점이었대. 이 동네 코너는 눈 감고도 돌 듯', `${DRIFT_TITLE} 인정할 수밖에`, '제발 눈은 뜨고 돌아 주세요', '운전 연수 좀 부탁드리고 싶다'),
+    did('all', `‘${DRIFT_TITLE}’ 방금 {place}에 떴다`, '‘{zone}’ {score}점으로 남은 별까지 채워서 {total}개 완성. 구경하던 사람들 다 휴대폰 들고 있었음', '영상 찍은 사람 있으면 올려 줘', '타이어 가게 단골 되셨겠네'),
+  ] },
+  cat_shelters: { board: '자유게시판', cooldownS: 25, posts: [
+    did('one', '{name} 사료 채워 주고 간 분 감사해요', '{place} 지나다가 봤는데 물까지 새로 갈아 놓으심. 지나가던 내가 다 고맙더라', '이런 분들 덕에 애들 털에 윤기가 남', '사람 먹는 거 말고 꼭 사료로 부탁드려요'),
+    did('one', '방금 ‘{name}’ 밥 주는 사람 봄', '{place}인데 사료 붓는 소리부터 정성이 느껴짐. 급식소 {total}곳 중에 {count}곳째 도는 중이래', '사료 소리는 고양이가 기가 막히게 알아듣지', '고양이가 나보다 잘 챙겨 먹네', '나머지 급식소도 들러 주시려나'),
+    did('one', '공강에 고양이 급식소 들르는 사람 있더라', '{place}에 ‘{name}’ 있는 거 알았어? 사료랑 물만 채우고 조용히 가시던데 좀 멋있었음', '조용히 하고 가는 게 제일 멋있음', '다음 공강에 나도 들러 볼게'),
+    did('all', '고양이 급식소 {total}곳 다 챙긴 사람 있대', '마지막으로 들른 데가 ‘{name}’. 오늘 캠퍼스 고양이들 전부 배부르겠다', `‘${CAT_TITLE}’ 칭호 잘 어울린다`, '고양이들 사이에서 소문 다 났을 듯', '고양이가 투표하면 총학생회장 당선임'),
+  ] },
+  delivery_express: { board: '교통·생활', cooldownS: 30, posts: [
+    did('first', '{place}에 퀵배달 처음 온 라이더 봄', '첫 배달이라면서 봉투를 두 손으로 건네주심. 받는 분이 더 감동한 얼굴이었음', '첫 배달은 원래 손이 떨림', '봉투 두 손으로 드린 데서 이미 합격', '안전하게만 다녀 주세요'),
+    did('first', '안암 퀵배달 새로 시작한 분 있나 봐', '방금 {place}에서 첫 건 끝내고 숨 고르시던데. 배달지가 {drops}곳이라니까 길부터 외워야 할 듯', '안암 언덕 배달은 쉽지 않지', '한 학기면 골목까지 다 외움'),
+    did('first', '나 방금 퀵배달 첫 손님 된 듯', '{place}에서 받았는데 라이더분이 제가 첫 배달이라고 하심. 시간 맞춰 와 주셔서 기분 좋게 받음', '첫 손님은 평생 기억나더라', '후기 꼭 남겨 드려'),
+    did('combo', '퀵배달 {streak}연속 성공한 라이더 나타남', '{place}에 내려놓자마자 다음 주문 받으러 가심. 한 번도 안 늦었다는 게 신기함', '연속으로 하면 보너스도 붙는대', '밥은 드시고 다니는 거 맞죠'),
+    did('regular', '안암 퀵배달 {done}건 채운 분 봄', '방금 {place}까지 배달한 게 벌써 {done}번째래. 픽업존 {hubs}곳 사장님들이랑 다 아는 사이일 듯', '이쯤이면 지도 앱이 필요 없겠다', '점심시간마다 보이는 그분인가', '무릎 보호대라도 사 드리고 싶다'),
+  ] },
 };
 /** The topics that came with V3. CAMPUS_TOPICS stays the list of the twelve from V2, whose tests count them. */
 export const CAMPUS_V3_TOPICS: readonly CampusV3Topic[] = ['club_fair', 'running_club', 'history_walk', 'campus_busking'];
-const ALL_TOPICS = Object.keys(CAMPUS_SCRIPTS) as CampusTopic[];
-export const CAMPUS_TOPICS = ALL_TOPICS.filter((t) => !(CAMPUS_V3_TOPICS as readonly CampusTopic[]).includes(t));
+/** The topics that came with V4. They are looked up like every other one, but left out when the scripts are listed: the tests of V3 count sixteen there. */
+export const CAMPUS_V4_TOPICS: readonly CampusV4Topic[] = ['hidden_tigers', 'drift_zones', 'cat_shelters', 'delivery_express'];
+for (const topic of CAMPUS_V4_TOPICS) Object.defineProperty(CAMPUS_SCRIPTS, topic, { enumerable: false });
+const LISTED_TOPICS = Object.keys(CAMPUS_SCRIPTS) as CampusTopic[], ALL_TOPICS: readonly CampusTopic[] = [...LISTED_TOPICS, ...CAMPUS_V4_TOPICS];
+export const CAMPUS_TOPICS = LISTED_TOPICS.filter((t) => !(CAMPUS_V3_TOPICS as readonly CampusTopic[]).includes(t));
+
+/** Everyday talk of V4. It is published under the two topics from before, in a list of its own because the tests of V3 check every later post of those scripts against their places. */
+export const CAMPUS_V4_TALK: Readonly<Record<'campus_life' | 'campus_weather_night', readonly CampusPost[]>> = {
+  campus_life: [
+    talk('dry', court('sprint'), spot(GOAL), '녹지 골대에 그물 달려 있으니까 찰 맛 난다', '이제 들어갔네 안 들어갔네로 안 싸워도 됨. 물론 내가 찬 공은 여전히 안 들어감', '공은 잘못 없음', '골키퍼 자리 비면 불러 줘'),
+    talk('day', court('sprint'), spot(DUGOUT), '공강에 녹지운동장에서 공 찰 사람', `지금 다섯 명 모였고 ${DUGOUT.label}에 짐 놔둠. 축구화 없어도 됨`, '운동화도 되면 나 지금 감', '두 시 수업 전까지만 뛸게', '못해도 끼워 주나요'),
+    talk('dry', court('hoops'), spot(PULLUP), '화정체육관 앞 철봉에서 한 개도 못 함', '옆에서 열다섯 개 하시는 분 보고 스트레칭만 하다 옴. 제일 낮은 봉에 매달리는 것부터 다시 시작한다', '매달려 있기만 해도 운동임', '나는 가방만 걸어 두고 옴', '한 달 뒤에 후기 올려 줘'),
+    talk('day', court('stairs'), spot(WARMUP), '애기능 준비운동 안내판 따라 해 본 사람', '그림대로 몸만 풀었는데 이미 힘듦. 계단은 내일 뛰기로 하고 옆 벤치에 앉아 있음', '몸 푸는 것도 운동으로 쳐 주자', '벤치가 옆에 있는 이유가 다 있음'),
+    talk('any', KIOSK.label.split(',')[0]!, spot(KIOSK), '과도 옆 커피 키오스크 덕에 살았다', `과제하다 졸려서 나왔는데 바로 보임. 이런 길거리 키오스크가 안암에 ${KIOSK_SITES.length}곳 있다던데 나머지는 어디야`, '참살이길 남쪽 끝에서 하나 봤음', '커피 마시고 더 졸린 건 나뿐인가'),
+    talk('any', STONE.label, spot(STONE), '본관 옆 석등 원래 있었나', '돌길 걷다가 처음 눈에 들어옴. 화강암이라 그런지 옛날부터 있던 것처럼 잘 어울린다', '나도 매일 지나가면서 몰랐네', '부모님 오셨을 때 저 앞에서 사진 찍어 드림'),
+    talk('any', PHONE.label, spot(PHONE), '안암역 앞에 공중전화 아직도 있네', '휴대폰 꺼져서 진짜 들어갈 뻔함. 근데 외우는 번호가 엄마밖에 없더라', '엄마 번호라도 외우는 게 어디야', '새내기들은 써 본 적도 없을걸', '동전부터 구해야 하는 게 문제'),
+    talk('any', INCHON_QUIZ.label, INCHON_QUIZ.at, `고대 상식 퀴즈 ${QUESTION_COUNT}문항 답 다 외운 선배 있다던데`, `한 번에 ${ROUND_SIZE}문제씩 나오는데 그 선배는 문제 끝까지 읽지도 않고 고른다고 함. 소문 맞아?`, '그 선배 졸업은 하셨대?', '전공책을 그렇게 외웠어야 했는데'),
+    talk('any', ZONES.chamsari, CHAMSARI, `안암 돌발 상황 ${EVENT_COUNT}종 다 겪은 사람 있다는 소문`, '친구는 참살이길에서만 벌써 몇 개 봤다는데 나는 맨날 다녀도 왜 이렇게 조용하지', '이어폰 빼고 다녀 봐', '조용한 것도 복이다'),
+    talk('any', HANA_QUIZ.label, HANA_QUIZ.at, `퀴즈 ${QUESTION_COUNT}문항이랑 돌발 상황 ${EVENT_COUNT}종 중에 뭐가 더 빡셈?`, '과방에서 한 시간째 싸우는 중. 퀴즈파는 외우면 끝이라 하고 돌발파는 운이 있어야 한다고 함', '돌발은 시간이랑 날씨도 타서 더 어려움', '둘 다 중간고사보다는 쉬움', '그 과방 분위기 좋아 보인다'),
+  ],
+  campus_weather_night: [
+    talk('night', FOOD_STRING.label, FOOD_STRING.at, '참살이길 초롱 켜지니까 딴 동네 같음', '밥 먹으러 나왔다가 위만 보고 걷는 중. 전구 사이로 빨간 초롱 섞여 있는 게 예쁘다', '위만 보다 전봇대랑 인사함', '저 밑에서 찍으면 얼굴도 잘 나와'),
+    talk('night', SOUTH_STRING.label, SOUTH_STRING.at, '과제 끝내고 초롱불 밑으로 걸어가는 중', `참살이길에 초롱 걸린 줄이 ${CHAMSARI_STRINGS}줄이더라. 하나씩 세면서 걷다 보니 벌써 끝까지 옴`, '그걸 셌다는 게 더 대단함', '오늘 고생한 사람한테 주는 조명이네'),
+    talk('night', GATE_STRING.label, GATE_STRING.at, '법후 골목 초롱 언제부터 이렇게 예뻤지', '시험 준비할 때는 땅만 보고 다녀서 몰랐음. 바람 불면 살짝 흔들리는데 한참 서서 봤다', '땅만 보고 다녔다는 말이 왜 슬프냐', '붙고 나서 다시 보면 더 예쁠걸'),
+    talk('night', CAFE_STRING.label, CAFE_STRING.at, '전구 불빛 때문에 집 앞을 두 번 지나침', `${CAFE_STRING.street} 카페 골목인데 통화하면서 걷다가 괜히 한 바퀴 더 돎. 밤에는 여기가 제일 좋다`, '누구랑 통화했는지부터 말해', '그 골목은 불 켜진 다음이 진짜임'),
+  ],
+};
 
 const templateOf = ({ board, cooldownS, posts }: Script) => ({ board, cooldownS, posts: posts.map((p) => [p.title, p.body] as const), comments: posts.flatMap((p) => p.comments) });
 /** The same words in the shape of FEED_TEMPLATES. */
 export const CAMPUS_TEMPLATES = Object.fromEntries(ALL_TOPICS.map((t) => [t, templateOf(CAMPUS_SCRIPTS[t])])) as Record<CampusTopic, ReturnType<typeof templateOf>>;
 
-const DAILY = (['campus_life', 'campus_weather_night'] as const).flatMap((topic) => CAMPUS_SCRIPTS[topic].posts.map((post) => ({ topic, post })));
+const DAILY = (['campus_life', 'campus_weather_night'] as const).flatMap((topic) => [...CAMPUS_SCRIPTS[topic].posts, ...CAMPUS_V4_TALK[topic]].map((post) => ({ topic, post })));
 
 type JobId = 'barista' | 'study' | 'press';
 const JOBS: readonly (readonly [kind: JobId, key: string, reason: string])[] = [['barista', BARISTA_KEY, BARISTA_REASON], ['study', STUDY_KEY, STUDY_REASON], ['press', PRESS_KEY, PRESS_REASON]];
@@ -239,11 +307,14 @@ interface Marks {
   /** Tenths of a km/h. */ readonly speed: readonly number[]; readonly jobs: readonly number[]; readonly sports: readonly number[];
   readonly booths: number; readonly panels: number; readonly stages: number; readonly tips: number; readonly ace: number;
   /** Best times of the running club in tenths of a second, 0 for none. */ readonly runs: readonly number[];
+  readonly tigers: number; readonly cats: number; /** Best scores of the drift zones. */ readonly drifts: readonly number[];
+  readonly deliveries: number; readonly streak: number;
 }
 
 /** Reads anything. A value that no game could have written counts as nothing done. */
 function marksOf(p: Readonly<Record<string, unknown>>): Marks {
   const num = (key: string): number => { const v = p[key]; return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0; };
+  const whole = (key: string): number => { const v = p[key]; return Number.isSafeInteger(v) ? v as number : 0; };
   return {
     boards: readMask(p[READ_KEY]), stalls: tastedMask(p[TASTED_KEY]), views: seenMask(p[SEEN_KEY]), quiz: solvedMask(p[SOLVED_KEY]),
     photos: ANAM_12_LANDMARKS.reduce((mask, l) => (num(photoStampKey(l.id)) > 0 ? mask | (1 << l.index) : mask), 0),
@@ -253,6 +324,8 @@ function marksOf(p: Readonly<Record<string, unknown>>): Marks {
     jobs: JOBS.map(([, key]) => num(key)), sports: SPORT_SPOTS.map((q) => num(q.progressKey)),
     booths: visitedMask(p[VISITED_KEY]), panels: historyMask(p[HISTORY_KEY]), stages: tippedMask(p[TIPPED_KEY]), tips: tipCount(p[COUNT_KEY]), ace: p[ACE_KEY] === 1 ? 1 : 0,
     runs: COURSES.map((c) => recordOf(num(runKey(c.id))) ?? 0),
+    tigers: foundMask(p[FOUND_KEY]), cats: fedMask(p[FED_KEY]), deliveries: countOf(whole(DONE_KEY)), streak: countOf(whole(BEST_STREAK_KEY)),
+    drifts: DRIFT_ZONES.map((z) => { const score = whole(driftKey(z.id)); return score <= MAX_SCORE ? driftOf(score) : 0; }),
   };
 }
 const NOTHING = marksOf({});
@@ -266,6 +339,7 @@ function union(a: Marks, b: Marks): Marks {
     sports: a.sports.map((v, i) => (b.sports[i]! > 0 ? betterOf(SPORT_SPOTS[i]!.kind, v, b.sports[i]!) : v)),
     booths: a.booths | b.booths, panels: a.panels | b.panels, stages: a.stages | b.stages, tips: max(a.tips, b.tips), ace: max(a.ace, b.ace),
     runs: a.runs.map((v, i) => (v > 0 && b.runs[i]! > 0 ? Math.min(v, b.runs[i]!) : v || b.runs[i]!)),
+    tigers: a.tigers | b.tigers, cats: a.cats | b.cats, drifts: most(a.drifts, b.drifts), deliveries: max(a.deliveries, b.deliveries), streak: max(a.streak, b.streak),
   };
 }
 
@@ -278,6 +352,10 @@ export const DAILY_MIN_S = 95, DAILY_MAX_S = 145, QUIET_S = 20;
 /** A longer step than JUMP_M within one tick is a ride with the shuttle, metres. */
 const JUMP_M = 12, TRAP_NEAR_M = 60;
 const FINISHES = COURSES.map((c) => c.checkpoints.at(-1)!);
+/** Both ends of a drift zone can be its finish. A first record without a star pays nothing, so the gate itself is the sign. */
+const DRIFT_GATES = DRIFT_ZONES.flatMap((z) => [z.points[0]!, z.points.at(-1)!]).map(([x, z]): P2 => [x, z]), GATE_NEAR_M = 25;
+/** Every so many deliveries are worth a post. */
+const REGULAR_EVERY = 5;
 
 export class CampusLife {
   readonly #s: Services;
@@ -341,7 +419,7 @@ export class CampusLife {
   #pause(): number { return DAILY_MIN_S + this.#rng() * (DAILY_MAX_S - DAILY_MIN_S); }
   #me(): P2 | null { const { entities } = this.#s, p = entities.get(entities.playerId)?.position; return p ? [p.x, p.z] : null; }
 
-  /** Signs that cost nothing to see, besides 'money.changed'. Boards and views answer E, a ride moves the player, a record needs a trap and a run ends at its finish. */
+  /** Signs that cost nothing to see, besides 'money.changed'. Boards and views answer E, a ride moves the player, a record needs a trap or a drift gate and a run ends at its finish. */
   #sign(): boolean {
     const { entities, input } = this.#s, last = this.#at, me = this.#at = this.#me();
     if (input?.pressed('interact')) return true;
@@ -351,7 +429,7 @@ export class CampusLife {
     const was = this.#atFinish;
     this.#atFinish = FINISHES.some((f) => near(f.at, CHECKPOINT_RADIUS_M));
     if (this.#atFinish && !was) return true;
-    return (last !== null && !near(last, JUMP_M)) || ((entities.get(entities.playerId)?.vehicle ?? null) !== null && SPEED_TRAPS.some((t) => near(t.at, TRAP_NEAR_M)));
+    return (last !== null && !near(last, JUMP_M)) || ((entities.get(entities.playerId)?.vehicle ?? null) !== null && (SPEED_TRAPS.some((t) => near(t.at, TRAP_NEAR_M)) || DRIFT_GATES.some((q) => near(q, GATE_NEAR_M))));
   }
 
   /** Null for a save that is broken or out of reach. */
@@ -377,20 +455,21 @@ export class CampusLife {
   /** At most one post for each topic. The greatest deed wins. */
   #deeds(before: Marks, now: Marks, paid: ReadonlySet<string>): CampusCue[] {
     const cues: CampusCue[] = [], me = this.#me();
-    const say = (topic: CampusTopic, kind: string, key: string, place: string | undefined, vars: Vars): void => {
-      const posts = CAMPUS_SCRIPTS[topic].posts.filter((p) => p.kind === kind), slot = topic + ':' + kind, turn = this.#turn.get(slot) ?? 0;
+    /** first: which of the posts begins. Without it a deed that comes once in a game would always be told in the same words. */
+    const say = (topic: CampusTopic, kind: string, key: string, place: string | undefined, vars: Vars, first = 0): void => {
+      const posts = CAMPUS_SCRIPTS[topic].posts.filter((p) => p.kind === kind), slot = topic + ':' + kind, turn = this.#turn.get(slot) ?? first;
       this.#turn.set(slot, turn + 1);
       cues.push({ topic, post: posts[turn % posts.length]!, key: topic + ':' + key, place, vars });
     };
     const near = <T extends { readonly at: P2 }>(list: readonly T[]): T =>
       me ? list.reduce((a, b) => (Math.hypot(b.at[0] - me[0], b.at[1] - me[1]) < Math.hypot(a.at[0] - me[0], a.at[1] - me[1]) ? b : a)) : list[0]!;
     /** One more of a set, or the whole set. */
-    const collect = <T extends { readonly id: string; readonly index: number }>(topic: CampusTopic, set: 'boards' | 'stalls' | 'views' | 'quiz' | 'photos' | 'booths' | 'panels', list: readonly T[], place: (q: T) => string, vars: (q: T) => Vars = () => ({})): void => {
+    const collect = <T extends { readonly id: string; readonly index: number }>(topic: CampusTopic, set: 'boards' | 'stalls' | 'views' | 'quiz' | 'photos' | 'booths' | 'panels' | 'tigers' | 'cats', list: readonly T[], place: (q: T) => string, vars: (q: T) => Vars = () => ({})): void => {
       const has = (mask: number, q: T): boolean => (mask & (1 << q.index)) !== 0, fresh = list.filter((q) => has(now[set], q) && !has(before[set], q)).at(-1);
       if (!fresh) return;
       const count = list.filter((q) => has(now[set], q)).length, was = list.filter((q) => has(before[set], q)).length, half = MILESTONES[0]!.at;
       const kind = count === list.length ? 'all' : topic === 'quiz_solve' && was < half && count >= half ? 'half' : 'one';
-      say(topic, kind, kind !== 'one' ? kind : topic === 'quiz_solve' ? 'one' : fresh.id, place(fresh), { count, total: list.length, ...vars(fresh) });
+      say(topic, kind, kind !== 'one' ? kind : topic === 'quiz_solve' ? 'one' : fresh.id, place(fresh), { count, total: list.length, ...vars(fresh) }, (CAMPUS_V4_TOPICS as readonly CampusTopic[]).includes(topic) ? fresh.index : 0);
     };
 
     collect('board_read', 'boards', BOARD_SITES, (q) => q.label, (q) => ({ poster: NOTICES[q.index]!.poster }));
@@ -400,6 +479,8 @@ export class CampusLife {
     collect('quiz_solve', 'quiz', QUESTIONS, () => near(QUIZ_SPOTS).label, (q) => ({ category: CATEGORY_LABELS[q.category] }));
     collect('club_fair', 'booths', BOOTH_SITES, (q) => q.place, (q) => { const t = site(BOOTH_TEXTS, q.id); return { booth: t.name, cloth: t.cloth, tryOut: t.tryOut }; });
     collect('history_walk', 'panels', HISTORY_SITES, (q) => q.place, (q) => ({ year: q.year, title: site(HISTORY_STORIES, q.id).title }));
+    collect('hidden_tigers', 'tigers', TIGER_SITES, (q) => q.zone, (q) => ({ name: q.name }));
+    collect('cat_shelters', 'cats', CAT_SITES, (q) => q.place, (q) => ({ name: q.name }));
 
     const stars = (m: Marks, i: number): number => starsFor(SPEED_TRAPS[i]!, m.speed[i]!), sum = (m: Marks): number => SPEED_TRAPS.reduce((n, _, i) => n + stars(m, i), 0);
     const passed = SPEED_TRAPS.findLastIndex((_, i) => now.speed[i]! > before.speed[i]! && stars(now, i) > 0);
@@ -426,6 +507,19 @@ export class CampusLife {
       say('campus_busking', kind, kind + ':' + stage.id, stage.label, { song: stage.song, count, total: STAGE_COUNT, tips: Math.max(now.tips, count) });
     }
     if (now.rank > before.rank) say('codex_rank', now.rank === CODEX_RANKS.length - 1 ? 'legend' : 'rank', String(now.rank), undefined, { rank: CODEX_RANKS[now.rank]!.title, count: now.codex, total: CODEX_COUNT });
+
+    const won = (m: Marks, i: number): number => driftStars(DRIFT_ZONES[i]!, m.drifts[i]!), wonSum = (m: Marks): number => DRIFT_ZONES.reduce((n, _, i) => n + won(m, i), 0);
+    // The first record of a zone and every new star. A few points more are no news.
+    const drifted = DRIFT_ZONES.findLastIndex((_, i) => now.drifts[i]! > 0 && (before.drifts[i] === 0 || won(now, i) > won(before, i)));
+    if (drifted >= 0) {
+      const zone = DRIFT_ZONES[drifted]!, kind = wonSum(now) === DRIFT_STARS ? 'all' : 'record';
+      say('drift_zones', kind, kind + ':' + zone.id, zone.place, { zone: zone.name, score: now.drifts[drifted]!.toLocaleString('ko-KR'), total: DRIFT_STARS, zones: ZONE_COUNT }, drifted);
+    }
+    if (now.deliveries > before.deliveries) {
+      const rounds = (m: Marks): number => Math.floor(m.deliveries / REGULAR_EVERY), drop = near(DROP_SPOTS);
+      const kind = rounds(now) > rounds(before) ? 'regular' : comboBonus(now.streak) > comboBonus(before.streak) ? 'combo' : before.deliveries === 0 ? 'first' : null;
+      if (kind) say('delivery_express', kind, kind, drop.label, { done: now.deliveries, streak: now.streak, drops: DROP_SPOTS.length, hubs: PICKUP_HUBS.length }, DROP_SPOTS.indexOf(drop));
+    }
 
     const job = JOBS.findLast(([, , reason], i) => now.jobs[i]! > before.jobs[i]! || paid.has(reason))?.[0];
     if (job) say('campus_job', job, job, job === 'press' ? near(PRESS_SITES).name : near(JOB_SPOTS.filter((q) => q.kind === job)).label, {});

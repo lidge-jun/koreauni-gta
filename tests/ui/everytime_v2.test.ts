@@ -121,7 +121,7 @@ const DEEDS: Readonly<Record<string, Deed>> = {
   shuttle: { topic: 'shuttle_ride', where: STOPS[3]!.at, after: { [RIDES_KEY]: 1 }, sign: () => {}, says: ['하나스퀘어', '고대셔틀'] },
   view: { topic: 'viewpoint', where: at(VIEW_SITES[1]!), after: { [SEEN_KEY]: 0b10 }, sign: press, says: ['인촌기념관 언덕 전망'] },
   quiz: { topic: 'quiz_solve', where: [-124, -123], after: { [SOLVED_KEY]: 1 }, sign: paid('quiz:right'), says: ['본관 앞', '역사 문제', '1/30문항'] },
-  codex: { topic: 'codex_rank', where: [0, 0], after: { [CODEX_RANK_KEY]: 1, ...ranks(5) }, sign: paid('campus_codex_rank'), says: ['‘안암 통학러’', '60종 중에 5종'] },
+  codex: { topic: 'codex_rank', where: [0, 0], after: { [CODEX_RANK_KEY]: 1, ...ranks(5) }, sign: paid('campus_codex_rank'), says: ['‘안암 통학러’', '68종 중에 5종'] },
   photo: { topic: 'photo_stamp', where: [0, 0], after: { [photoStampKey('tiger_statue')]: 1 }, sign: paid('photo12_stamp'), says: ['호상', '안암 12경'] },
   barista: { topic: 'campus_job', where: JOB_SPOTS[1]!.at, after: { [BARISTA_KEY]: 1 }, sign: paid(BARISTA_REASON), says: ['안암역 카페 테라스'] },
   study: { topic: 'campus_job', where: JOB_SPOTS[2]!.at, after: { [STUDY_KEY]: 1 }, sign: paid(STUDY_REASON), says: ['중앙도서관 앞 라운지'] },
@@ -234,18 +234,18 @@ test('facts: the lines at the shelters are the ones that stop there', () => {
 
 test('facts: the numbers in the posts are those of the modules', () => {
   const { length: events } = (JSON.parse(readFileSync(new URL('../../public/content/events/world_events.json', import.meta.url), 'utf8')) as { events: unknown[] }).events;
-  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 60, 60, 12, 6, 4, 6, 40, 40]);
+  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 68, 68, 12, 6, 4, 6, 40, 40]);
   const facts: readonly (readonly [CampusTopic, string])[] = [
     ['board_read', '게시판 8곳 완독'], ['food_stall', '포차 5곳 다 돈'], ['speed_trap', '단속 6곳 별 18개'], ['shuttle_ride', '정류장 6곳'], ['viewpoint', '전망대 5곳 다 본'],
-    ['quiz_solve', '퀴즈 30문항 완독자'], ['quiz_solve', '10문항 넘긴'], ['codex_rank', '60종 중에'], ['photo_stamp', '안암 12경 완주'], ['campus_sport', '운동 3종 전부'],
+    ['quiz_solve', '퀴즈 30문항 완독자'], ['quiz_solve', '10문항 넘긴'], ['codex_rank', '68종 중에'], ['photo_stamp', '안암 12경 완주'], ['campus_sport', '운동 3종 전부'],
     ['campus_life', '대여소 6곳'], ['campus_life', '시계탑 4기'], ['campus_life', '승차대 6기'], ['campus_life', '40종'], ['campus_life', '게시판 8곳'], ['campus_weather_night', '5곳 중에'],
   ];
   for (const [topic, text] of facts) assert.ok(said(topic, text), topic + ': ' + text);
 });
 
 test('facts: titles, menus, bike stations and notices are quoted as they are written in the game', () => {
-  assert.equal(CODEX_RANKS.at(-1)!.title, '고대 백년 수호자');
-  assert.ok(said('codex_rank', '최고 칭호 ‘고대 백년 수호자’'));
+  assert.equal(CODEX_RANKS.at(-1)!.title, '고려대 불멸의 호랑이');
+  assert.ok(said('codex_rank', '최고 칭호 ‘고려대 불멸의 호랑이’'));
   assert.deepEqual([BIKE_STATIONS[0]!.number, BIKE_STATIONS.at(-1)!.number], ['#1304', '#1322']);
   assert.ok(said('campus_life', '정문 따릉이 #1308')); assert.ok(said('campus_life', '#1315에서 빌려서 #1304에 반납'));
   for (const q of STALL_SITES) assert.ok(touring().posts('food_stall').some((p) => wordsOf(p).includes(q.menu) && p.place === q.place), q.menu);
@@ -284,7 +284,7 @@ test('deed: the last one of a set gets a post of its own', () => {
     [{ [SEEN_KEY]: ALL_SEEN - 1 }, { [SEEN_KEY]: ALL_SEEN }, 'viewpoint', /5곳 다 본/],
     [{ [SOLVED_KEY]: 0b1_1111_1111 }, { [SOLVED_KEY]: 0b11_1111_1111 }, 'quiz_solve', /10문항 넘긴/],
     [{ [SOLVED_KEY]: ALL_SOLVED - 1 }, { [SOLVED_KEY]: ALL_SOLVED }, 'quiz_solve', /30문항 완독자/],
-    [{ ...FULL, [CODEX_RANK_KEY]: 7 }, { [CODEX_RANK_KEY]: 8 }, 'codex_rank', /최고 칭호 ‘고대 백년 수호자’/],
+    [{ ...FULL, [CODEX_RANK_KEY]: 8 }, { [CODEX_RANK_KEY]: 9 }, 'codex_rank', /최고 칭호 ‘고려대 불멸의 호랑이’/],
     [{ ...FULL, [photoStampKey('main_gate')]: 0 }, { [photoStampKey('main_gate')]: 1 }, 'photo_stamp', /12경 완주/],
     [{ ...FULL, [recordKey('gaeunsa_curve')]: 400 }, { [recordKey('gaeunsa_curve')]: 650 }, 'speed_trap', /6곳 별 18개/],
     [{ ...FULL, [ALL3_KEY]: 0, 'sports.stairs': 0 }, { [ALL3_KEY]: 1, 'sports.stairs': 50 }, 'campus_sport', /계단까지 다 깬/],
@@ -857,5 +857,327 @@ test('v3 talk: somebody at a truck, an exit, a terrace or a stage reads about it
     const w = new World({}, { start: false }); w.go(at(q)); w.feed.start(); w.tick();
     assert.equal(w.feed.posts[0]!.place, place);
     assert.ok(NEW_TALK.some((p) => p.title === w.feed.posts[0]!.title), w.feed.posts[0]!.title);
+  }
+});
+// ==== V4: hidden tigers, drift zones, cat shelters, deliveries, and talk about lanterns, sports corners, street props, the quiz and the street events
+
+import { BEST_STREAK_KEY, DONE_KEY, DROP_SPOTS, PAY_REASON, PICKUP_HUBS } from '../../src/gameplay/anam_delivery_express/catalog.ts';
+import { COMPLETE_KEY as DRIFT_DONE_KEY, COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, MAX_SCORE, recordKey as driftKey, TOTAL_STARS as DRIFT_STARS, ZONE_COUNT } from '../../src/gameplay/anam_drift_zones/catalog.ts';
+import type { DriftZone } from '../../src/gameplay/anam_drift_zones/catalog.ts';
+import { ALL_FOUND, COMPLETE_TITLE as TIGER_TITLE, FIND_REASON, FOUND_KEY, TIGER_SITES, TIGER_TOTAL } from '../../src/gameplay/campus_hidden_tigers/catalog.ts';
+import { QUIZ_SPOTS, ROUND_SIZE } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { glowOf, LANTERN_SPANS } from '../../src/places/anam_night_lanterns/sites.ts';
+import { KIOSK_SITES, LANTERN_SITES, PAYPHONE_SITES } from '../../src/places/anam_v4_props_b2/sites.ts';
+import { ALL_FED, COMPLETE_TITLE as CAT_TITLE, FED_KEY, SHELTER_COUNT as CAT_COUNT, SHELTER_SITES as CAT_SITES } from '../../src/places/campus_cat_shelters/sites.ts';
+import { PROP_SITES as SPORT_PROPS } from '../../src/places/campus_sports_craft/sites.ts';
+import { CAMPUS_V4_TALK, CAMPUS_V4_TOPICS } from '../../src/ui/phone_apps/everytime_campus.ts';
+
+const V4: readonly CampusTopic[] = CAMPUS_V4_TOPICS;
+const V4_POSTS = V4.flatMap((t) => CAMPUS_SCRIPTS[t].posts), V4_TALK = [...CAMPUS_V4_TALK.campus_life, ...CAMPUS_V4_TALK.campus_weather_night];
+const midOf = (id: string): [number, number] => { const { a, b } = LANTERN_SPANS.find((q) => q.id === id)!; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+const gateOf = (z: DriftZone): [number, number] => { const [x, y] = z.points.at(-1)!; return [x, y]; };
+const [HAIRPIN, HILL, OGEORI, S_CURVE] = DRIFT_ZONES as readonly [DriftZone, DriftZone, DriftZone, DriftZone];
+const ALL_DRIFTED: Progress = Object.fromEntries(DRIFT_ZONES.map((z) => [driftKey(z.id), z.goals[2]]));
+const V4_FULL: Progress = { [FOUND_KEY]: ALL_FOUND, [FED_KEY]: ALL_FED, ...ALL_DRIFTED, [DRIFT_DONE_KEY]: 1, [DONE_KEY]: 12, [BEST_STREAK_KEY]: 6 };
+const drive = (w: World): void => { w.seat(true); };
+const V4_DEEDS: Readonly<Record<string, Deed>> = {
+  tiger: { topic: 'hidden_tigers', where: TIGER_SITES[9]!.at, after: { [FOUND_KEY]: 1 << 9 }, sign: paid(FIND_REASON), says: ['법후', '법후 골목 안쪽 호랑이'] },
+  tigers: { topic: 'hidden_tigers', before: { [FOUND_KEY]: ALL_FOUND - 1 }, where: TIGER_SITES[0]!.at, after: { [FOUND_KEY]: ALL_FOUND }, sign: paid(FIND_REASON), says: ['10마리 다 찾은', '서관 뒤뜰 호랑이', '고대 황금호랑이 수호자'] },
+  drift: { topic: 'drift_zones', where: gateOf(HAIRPIN), after: { [driftKey(HAIRPIN.id)]: 431 }, sign: paid('driftzone:' + HAIRPIN.id), says: ['개운사길 헤어핀', '431점'] },
+  // Without a star there is no pay, and only the gate tells the feed to look.
+  slow: { topic: 'drift_zones', where: gateOf(HILL), after: { [driftKey(HILL.id)]: 120 }, sign: drive, says: ['고려대로17길', '120점'] },
+  king: { topic: 'drift_zones', before: { ...ALL_DRIFTED, [driftKey(OGEORI.id)]: 1900 }, where: gateOf(OGEORI), after: { [driftKey(OGEORI.id)]: 2345, [DRIFT_DONE_KEY]: 1 }, sign: paid('driftzone:complete'), says: ['4곳 별 12개', '안암오거리 빅 코너', '2,345점', '안암 드리프트 킹'] },
+  cat: { topic: 'cat_shelters', where: at(CAT_SITES[0]!), after: { [FED_KEY]: 1 }, sign: press, says: ['애기능 치즈 쉼터', '애기능 동산 숲길 가장자리'] },
+  cats: { topic: 'cat_shelters', before: { [FED_KEY]: ALL_FED - 0b100 }, where: at(CAT_SITES[2]!), after: { [FED_KEY]: ALL_FED }, sign: press, says: ['급식소 5곳 다', '다람쥐길 삼색이 쉼터', '고대 냥이 수호자'] },
+  delivery: { topic: 'delivery_express', where: DROP_SPOTS[0]!.at, after: { [DONE_KEY]: 1, [BEST_STREAK_KEY]: 1 }, sign: paid(PAY_REASON), says: ['고려대 정문 앞', /첫 배달|처음/] },
+  combo: { topic: 'delivery_express', before: { [DONE_KEY]: 2, [BEST_STREAK_KEY]: 2 }, where: DROP_SPOTS[4]!.at, after: { [DONE_KEY]: 3, [BEST_STREAK_KEY]: 3 }, sign: paid(PAY_REASON), says: ['3연속', '민주광장'] },
+  regular: { topic: 'delivery_express', before: { [DONE_KEY]: 9, [BEST_STREAK_KEY]: 4 }, where: DROP_SPOTS[7]!.at, after: { [DONE_KEY]: 10 }, sign: paid(PAY_REASON), says: ['10건', '안암병원 정문 보도', '픽업존 3곳'] },
+};
+
+/** Many short games, so that every post begins once. */
+let v4Told: readonly FeedPost[] | null = null;
+function tellingV4(): readonly FeedPost[] {
+  if (v4Told) return v4Told;
+  const told: FeedPost[] = [], play = (before: Progress, after: Progress, where: readonly [number, number]): void => { told.push(...once(before, after, where)); };
+  for (const q of TIGER_SITES) { play({}, { [FOUND_KEY]: 1 << q.index }, q.at); play({ [FOUND_KEY]: ALL_FOUND - (1 << q.index) }, { [FOUND_KEY]: ALL_FOUND }, q.at); }
+  for (const z of DRIFT_ZONES) { play({}, { [driftKey(z.id)]: z.goals[0] }, gateOf(z)); play({ ...ALL_DRIFTED, [driftKey(z.id)]: z.goals[1] }, ALL_DRIFTED, gateOf(z)); }
+  for (const q of CAT_SITES) { play({}, { [FED_KEY]: 1 << q.index }, at(q)); play({ [FED_KEY]: ALL_FED - (1 << q.index) }, { [FED_KEY]: ALL_FED }, at(q)); }
+  for (const q of DROP_SPOTS) for (const n of [1, 2, 3, 5]) play({ [DONE_KEY]: n - 1, [BEST_STREAK_KEY]: n - 1 }, { [DONE_KEY]: n, [BEST_STREAK_KEY]: n }, q.at);
+  return v4Told = told;
+}
+const wordsIn = (p: { title: string; body: string; comments: readonly string[] }): string => [p.title, p.body, ...p.comments].join('\n');
+
+// ---- V4 words
+
+test('v4 words: the topics and the talk of V3 are letter for letter the same, and every list of before is as long as before', () => {
+  const old = { scripts: V3.map((t) => CAMPUS_SCRIPTS[t]), talk: DAILY.map((t) => CAMPUS_SCRIPTS[t].posts) };
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), 'f3a1698b61b993d69ec82fa22fb74534e62758eef6920efb2bacb3488302f0ee');
+  assert.deepEqual([CAMPUS_TOPICS.length, V3.length, Object.keys(CAMPUS_SCRIPTS).length, Object.keys(FEED_TEMPLATES).length], [12, 4, 16, 34]);
+});
+
+test('v4 words: four new topics with 19 posts, all of them known to the feed', () => {
+  assert.deepEqual(V4, ['hidden_tigers', 'drift_zones', 'cat_shelters', 'delivery_express']);
+  const count = (t: CampusTopic): Record<string, number> => { const n: Record<string, number> = {}; for (const p of CAMPUS_SCRIPTS[t].posts) n[p.kind] = (n[p.kind] ?? 0) + 1; return n; };
+  assert.deepEqual(count('hidden_tigers'), { one: 3, all: 2 });
+  assert.deepEqual(count('drift_zones'), { record: 3, all: 2 });
+  assert.deepEqual(count('cat_shelters'), { one: 3, all: 1 });
+  assert.deepEqual(count('delivery_express'), { first: 3, combo: 1, regular: 1 });
+  assert.equal(V4_POSTS.length, 19);
+  for (const t of V4) {
+    assert.ok(['자유게시판', '실시간 제보', '캠퍼스 목격', '교통·생활'].includes(FEED_TEMPLATES[t].board), t);
+    assert.ok(FEED_TEMPLATES[t].cooldownS >= 20, t);
+    assert.deepEqual(FEED_TEMPLATES[t].posts, CAMPUS_SCRIPTS[t].posts.map((p) => [p.title, p.body]));
+    assert.deepEqual(FEED_TEMPLATES[t].comments, CAMPUS_SCRIPTS[t].posts.flatMap((p) => p.comments));
+  }
+});
+
+test('v4 words: Korean, short enough for the phone, 2 or 3 comments, and nothing said twice', () => {
+  const seen = new Set<string>(), fresh = (text: string): void => { assert.ok(!seen.has(text), 'twice: ' + text); seen.add(text); };
+  for (const t of OLD_TOPICS) for (const p of FEED_TEMPLATES[t].posts) p.forEach(fresh);
+  for (const p of [...[...CAMPUS_TOPICS, ...V3].flatMap((t) => CAMPUS_SCRIPTS[t].posts), ...V4_POSTS, ...V4_TALK]) [p.title, p.body, ...p.comments].forEach(fresh);
+  for (const p of [...V4_POSTS, ...V4_TALK]) {
+    assert.ok(p.title.length >= 8 && p.title.length <= 44, p.title);
+    assert.ok(p.body.length >= 12 && p.body.length <= 90, p.body);
+    assert.ok(p.comments.length === 2 || p.comments.length === 3, p.title);
+    for (const c of p.comments) assert.ok(c.length >= 4 && c.length <= 40, c);
+    for (const text of [p.title, p.body, ...p.comments]) { assert.match(text, /[가-힣]/); assert.equal(text, text.trim().replace(/ {2,}/g, ' ')); }
+  }
+});
+
+test('v4 words: every written post can come up, and none has a gap', () => {
+  const told = tellingV4();
+  assert.ok(told.every((p) => V4.includes(p.topic as CampusTopic)));
+  assert.equal(told.length, 2 * (TIGER_TOTAL + ZONE_COUNT + CAT_COUNT) + 4 * DROP_SPOTS.length, 'one post for every deed');
+  for (const p of told) {
+    assert.doesNotMatch(wordsOf(p) + p.place, /[{}]|undefined|NaN|Infinity|‘’|\(\)|null| {2,}/, wordsOf(p));
+    assert.ok(p.title.length <= 60 && p.body.length <= 110, p.title + '\n' + p.body);
+  }
+  const pattern = (text: string): RegExp => new RegExp('^' + text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+') + '$');
+  for (const t of V4) for (const p of CAMPUS_SCRIPTS[t].posts) assert.ok(told.some((q) => q.topic === t && pattern(p.title).test(q.title) && pattern(p.body).test(q.body)), t + ': ' + p.title);
+});
+
+// ---- V4 facts
+
+test('v4 facts: each statue, zone, shelter and drop is quoted as its own module writes it', () => {
+  const told = tellingV4(), of = (t: CampusTopic): FeedPost[] => told.filter((p) => p.topic === t);
+  of('hidden_tigers').forEach((p, i) => { const q = TIGER_SITES[Math.floor(i / 2)]!; assert.equal(p.place, q.zone); if (!p.title.startsWith('‘' + TIGER_TITLE)) assert.ok(wordsOf(p).includes('‘' + q.name + '’'), p.title); });
+  of('drift_zones').forEach((p, i) => { const z = DRIFT_ZONES[Math.floor(i / 2)]!; assert.equal(p.place, z.place); assert.ok(wordsOf(p).includes(z.name) && wordsOf(p).includes(z.goals[i % 2 ? 2 : 0].toLocaleString('ko-KR') + '점'), wordsOf(p)); });
+  of('cat_shelters').forEach((p, i) => { const q = CAT_SITES[Math.floor(i / 2)]!; assert.equal(p.place, q.place); assert.ok(wordsOf(p).includes(q.name), p.title); });
+  of('delivery_express').forEach((p, i) => { assert.equal(p.place, DROP_SPOTS[Math.floor(i / 4)]!.label); });
+});
+
+test('v4 facts: titles and numbers are those of the modules, and none of them is written a second time in the feed', () => {
+  assert.deepEqual([TIGER_TOTAL, ZONE_COUNT, DRIFT_STARS, CAT_COUNT, DROP_SPOTS.length, PICKUP_HUBS.length], [10, 4, 12, 5, 8, 3]);
+  const all = (t: CampusTopic): string => CAMPUS_SCRIPTS[t].posts.filter((p) => p.kind === 'all').map(wordsIn).join('\n');
+  assert.equal(all('hidden_tigers').split(TIGER_TITLE).length - 1, 2);
+  assert.equal(all('drift_zones').split(DRIFT_TITLE).length - 1, 2);
+  assert.ok(all('cat_shelters').includes(CAT_TITLE));
+  const source = readFileSync(new URL('../../src/ui/phone_apps/everytime_campus.ts', import.meta.url), 'utf8');
+  const theirs = [
+    FOUND_KEY, FED_KEY, DONE_KEY, BEST_STREAK_KEY, ...DRIFT_ZONES.map((z) => driftKey(z.id)), 'driftzone.', TIGER_TITLE, DRIFT_TITLE, CAT_TITLE,
+    ...TIGER_SITES.map((q) => q.name), ...DRIFT_ZONES.map((z) => z.name), ...CAT_SITES.map((q) => q.name), QUESTION_COUNT + '문항', EVENT_COUNT + '종',
+  ];
+  for (const text of theirs) assert.ok(!source.includes(text), text);
+});
+
+test('v4 facts: how far somebody is', () => {
+  const nth = (topic: CampusTopic, key: string, mask: number, more: number): string => wordsOf(once({ [key]: mask }, { [key]: mask | more })[0]!) + topic;
+  assert.match(nth('hidden_tigers', FOUND_KEY, 0b11, 1 << 9), /10마리 중에 3마리째/);
+  assert.match(nth('hidden_tigers', FOUND_KEY, 0b11, 1 << 5), /3\/10/);
+  assert.match(nth('cat_shelters', FED_KEY, 0b1, 1 << 4), /5곳 중에 2곳째/);
+});
+
+// ---- V4 deeds
+
+for (const [name, d] of Object.entries(V4_DEEDS)) {
+  test('v4 deed: ' + name + ' is on the feed after 2 to 5 seconds, with comments and likes', () => {
+    for (const phase of [0, 0.4, 1.1, 1.6, 7.3]) {
+      const w = new World({ ...d.before });
+      w.go(d.where); w.run(0.2 + phase);
+      const start = w.now;
+      act(w, d);
+      w.run(5 + DT);
+      assert.deepEqual(w.deeds.map((p) => p.topic), [d.topic], 'phase ' + phase);
+      const { post, at: when } = w.out.find((q) => q.post.topic === d.topic)!, { likes } = post;
+      assert.ok(when - start >= 2 && when - start <= 5 + DT, String(when - start));
+      w.run(25);
+      assert.ok(post.comments.length >= 2 && post.comments.length <= 3, String(post.comments.length));
+      assert.ok(post.likes > likes);
+      const text = CAMPUS_SCRIPTS[d.topic].posts.flatMap((p) => p.comments), all = wordsOf(post) + '\n' + post.place;
+      for (const c of post.comments) assert.ok(text.includes(c.text), c.text);
+      for (const part of d.says) assert.ok(typeof part === 'string' ? all.includes(part) : part.test(all), String(part) + ' in ' + all);
+    }
+  });
+}
+
+test('v4 deed: a drift that brings neither a first record nor a star is no news', () => {
+  const key = driftKey(S_CURVE.id), [one, two] = S_CURVE.goals;
+  assert.equal(once({}, { [key]: 1 }).length, 1);
+  assert.deepEqual(once({ [key]: one }, { [key]: two - 1 }), []);
+  assert.deepEqual(once({ [key]: two }, { [key]: one }), []);
+  assert.equal(once({ [key]: one }, { [key]: two }).length, 1);
+  assert.deepEqual(once({ ...ALL_DRIFTED }, { [key]: S_CURVE.goals[2] + 500 }), [], 'the king was told before');
+  assert.deepEqual(once({}, { [DRIFT_DONE_KEY]: 1 }), [], 'a title without the stars');
+});
+
+test('v4 deed: a rider is told about at the first delivery, at a combo and at every fifth one', () => {
+  const w = new World(), kinds: (string | null)[] = [];
+  w.run(1);
+  for (let n = 1; n <= 11; n++) {
+    const { length } = w.deeds;
+    w.progress[DONE_KEY] = n; w.progress[BEST_STREAK_KEY] = Math.min(n, 6); w.pay(PAY_REASON, 5000); w.run(40);
+    const fresh = w.posts('delivery_express').slice(w.deeds.slice(0, length).filter((p) => p.topic === 'delivery_express').length);
+    assert.ok(fresh.length <= 1);
+    kinds.push(!fresh[0] ? null : fresh[0].title.includes('연속') ? 'combo' : fresh[0].title.includes('건 채운') ? 'regular' : 'first');
+  }
+  assert.deepEqual(kinds, ['first', 'combo', 'combo', null, 'regular', null, null, null, null, 'regular', null]);
+});
+
+test('v4 deed: two finds one after the other are two posts in other words, the same shelter twice is one', () => {
+  const w = new World(); w.run(1);
+  for (const mask of [0b1, 0b11, 0b111]) { w.progress[FOUND_KEY] = mask; w.press(); w.run(8); }
+  assert.equal(new Set(w.posts('hidden_tigers').map((p) => p.body.replace(/\d+/g, ''))).size, 3);
+  for (let i = 0; i < 3; i++) { w.progress[FED_KEY] = 0b1; w.press(); w.run(8); }
+  assert.equal(w.posts('cat_shelters').length, 1);
+});
+
+test('v4 deed: the four at once come one after the other, and leave the topics of before alone', () => {
+  const w = new World({ ...FULL, ...V3_FULL });
+  w.run(1); Object.assign(w.progress, V4_FULL); w.press(); w.run(10);
+  assert.deepEqual(w.deeds.map((p) => p.topic).sort(), [...V4].sort());
+  assert.equal(new Set(w.out.map((q) => q.at)).size, w.out.length);
+});
+
+test('v4 deed: the same seed and the same deeds give the same feed', () => {
+  const play = (): unknown => { const w = new World(); for (const d of Object.values(V4_DEEDS)) { act(w, d); w.run(12); } return w.out; };
+  assert.deepEqual(play(), play());
+});
+
+// ---- V4 baseline and broken saves
+
+test('v4 baseline: an old save says nothing, only what is added is told, and a new game starts from nothing', () => {
+  const w = new World({ ...V4_FULL });
+  for (let i = 0; i < 40; i++) { w.press(); w.run(1); }
+  assert.deepEqual(w.deeds, []);
+  assert.deepEqual(once({ [FED_KEY]: 0b00111, [FOUND_KEY]: 0b1 }, { [FED_KEY]: 0b01111 }).map((p) => [p.topic, p.place]), [['cat_shelters', CAT_SITES[3]!.place]]);
+  w.clearedSave = true; w.press(); w.run(4);
+  w.clearedSave = false; w.progress = { [FOUND_KEY]: 1 }; w.press(); w.run(6);
+  assert.equal(topics(w), 'hidden_tigers');
+});
+
+test('v4 save: a damaged value says nothing, and does not hide the next real deed', () => {
+  const bad: readonly unknown[] = [-1, -64, 0.5, Number.NaN, Infinity, -Infinity, 1e300, 'x', '3', null, undefined, true, {}, [1]];
+  const real: readonly (readonly [string, number, CampusTopic])[] = [[FOUND_KEY, 1, 'hidden_tigers'], [FED_KEY, 1, 'cat_shelters'], [DONE_KEY, 1, 'delivery_express'], ...DRIFT_ZONES.map((z) => [driftKey(z.id), z.goals[0], 'drift_zones'] as const)];
+  for (const [key, good, topic] of real) for (const value of bad) {
+    const w = new World(), label = key + ' = ' + String(value);
+    w.run(1); (w.progress as Record<string, unknown>)[key] = value; w.press(); w.run(6);
+    assert.equal(topics(w), '', label);
+    w.progress[key] = good; w.press(); w.run(6);
+    assert.deepEqual(w.deeds.map((p) => p.topic), [topic], label);
+    assert.doesNotMatch(wordsOf(w.deeds[0]!), /undefined|NaN|Infinity|[{}]/, label);
+  }
+  for (const [key, all] of [[FOUND_KEY, ALL_FOUND], [FED_KEY, ALL_FED]] as const) for (const mask of [all + 1, all + 2, 2 ** 31, 2 ** 40]) assert.deepEqual(once({}, { [key]: mask }), [], key + ' = ' + mask);
+  assert.deepEqual(once({}, { [driftKey(HAIRPIN.id)]: MAX_SCORE + 1 }), []);
+  assert.deepEqual(once({ [DONE_KEY]: 3, [BEST_STREAK_KEY]: 1 }, { [BEST_STREAK_KEY]: 9 }), [], 'a streak without a delivery');
+});
+
+test('v4 save: a value that breaks and comes back is no news', () => {
+  const w = new World({ ...V4_FULL }); w.run(1);
+  for (const broken of [Number.NaN, -3, Infinity]) {
+    for (const key of Object.keys(V4_FULL)) w.progress[key] = broken;
+    w.press(); w.run(4); Object.assign(w.progress, V4_FULL); w.press(); w.run(10);
+  }
+  assert.deepEqual(w.deeds, []);
+});
+
+test('v4 save: a save that throws or is broken does no harm, and old finds stay quiet when it comes back', () => {
+  const answers: readonly (() => unknown)[] = [() => { throw new Error('storage is blocked'); }, () => null, () => undefined, () => ({ status: 'corrupt' }), () => ({ status: 'ok', save: null }), () => ({ status: 'ok', save: { progress: null } })];
+  for (const answer of answers) {
+    const w = new World({ ...V4_FULL }); w.answer = answer; w.feed.reset();
+    for (let i = 0; i < 6; i++) { w.pay(PAY_REASON, 100); w.press(); w.run(1); }
+    w.answer = null; w.press(); w.run(8);
+    assert.deepEqual(w.deeds, []);
+    w.answer = answer; w.press(); w.run(4);
+    w.answer = null; w.progress[DONE_KEY] = 15; w.press(); w.run(6);
+    assert.equal(topics(w), 'delivery_express');
+  }
+});
+
+test('v4 save: works with the real port on a storage', () => {
+  const cells = new Map<string, string>(), port = createSave({ getItem: (k) => cells.get(k) ?? null, setItem: (k, v) => { cells.set(k, v); }, removeItem: (k) => { cells.delete(k); } });
+  const w = new World(); w.answer = () => port.read(); w.feed.reset(); w.run(1);
+  port.write(saveOf({ ...V4_FULL })); w.press(); w.run(12);
+  assert.deepEqual(w.deeds.map((p) => p.topic).sort(), [...V4].sort());
+});
+
+test('v4 reading: somebody on foot at a statue, a shelter, a gate or a drop does not keep the feed looking', () => {
+  for (const where of [TIGER_SITES[0]!.at, at(CAT_SITES[0]!), gateOf(HAIRPIN), DROP_SPOTS[0]!.at]) {
+    const w = new World({ ...V4_FULL }); w.go(where); w.run(8);
+    const { reads } = w; w.run(60);
+    assert.ok(w.reads - reads <= 60 / IDLE_LOOK_S, String(w.reads - reads));
+  }
+});
+
+// ---- V4 everyday talk
+
+const LANTERN_TALK = V4_TALK.filter((p) => /초롱|전구/.test(p.title));
+
+test('v4 talk: 14 new posts, each standing at a place of its module', () => {
+  assert.deepEqual([CAMPUS_V4_TALK.campus_life.length, CAMPUS_V4_TALK.campus_weather_night.length], [10, 4]);
+  const about = (spots: readonly (readonly [number, number])[]): number => V4_TALK.filter((p) => spots.some((q) => q.join() === p.at!.join())).length;
+  const district = (id: string): [number, number][] => LANTERN_SPANS.filter((q) => q.district === id).map((q) => midOf(q.id));
+  assert.deepEqual([about(district('chamsari')), about(district('beophu'))], [2, 2]);
+  assert.equal(about(SPORT_PROPS.map(at)), 4);
+  for (const zone of ['nokji_field', 'hwajeong_gym', 'aegineung']) assert.ok(about(SPORT_PROPS.filter((q) => q.zone === zone).map(at)) >= 1, zone);
+  assert.deepEqual([KIOSK_SITES, LANTERN_SITES, PAYPHONE_SITES].map((list) => about(list.map(at))), [1, 1, 1]);
+  const rumours = V4_TALK.filter((p) => p.title.includes(QUESTION_COUNT + '문항') || p.title.includes(EVENT_COUNT + '종'));
+  assert.equal(rumours.length, 3);
+  assert.equal(about(QUIZ_SPOTS.map((q) => q.at)), 2);
+  assert.equal(V4_TALK.length, 14);
+  for (const p of V4_TALK) assert.ok(p.place && p.at!.every(Number.isFinite) && !/[{}]|undefined|NaN/.test(wordsIn(p) + p.place), p.title);
+});
+
+test('v4 talk: places and numbers are those of the modules', () => {
+  const by = (word: string): (typeof V4_TALK)[number] => V4_TALK.find((p) => p.title.includes(word))!;
+  assert.equal(by('딴 동네').place, LANTERN_SPANS.find((q) => q.id === 'chamsari_3')!.label);
+  assert.equal(by('석등').place, LANTERN_SITES[2]!.label);
+  assert.equal(by('공중전화').place, PAYPHONE_SITES[0]!.label);
+  assert.equal(by('골대').place, spotOf('sprint').place); assert.equal(by('철봉').place, spotOf('hoops').place);
+  assert.ok(by('초롱불').body.includes(LANTERN_SPANS.filter((q) => q.district === 'chamsari').length + '줄'));
+  assert.ok(by('키오스크').body.includes(KIOSK_SITES.length + '곳'));
+  assert.ok(by('외운 선배').body.includes(ROUND_SIZE + '문제씩'));
+});
+
+/** Everyday posts of a long stay in one weather, with those from before the game. */
+const stay = (set: (w: World) => void): Set<string> => {
+  const w = new World({}, { start: false }), shown = new Set<string>(); set(w); w.feed.start(); w.tick();
+  for (const p of w.feed.posts) shown.add(p.title);
+  w.run(75 * 60, 0.25);
+  for (const p of w.posts(...DAILY)) shown.add(p.title);
+  return shown;
+};
+
+test('v4 talk: every new post comes up, and the lanterns only on a dry night, when they shine', () => {
+  const day = stay((w) => { w.environment.setClock(13 * 60); }), night = stay((w) => { w.environment.setClock(23 * 60); }), rain = stay((w) => { w.environment.setClock(23 * 60); w.environment.setWeather('rain', 0); });
+  for (const p of V4_TALK) assert.ok(day.has(p.title) || night.has(p.title), p.kind + ': ' + p.title);
+  assert.equal(LANTERN_TALK.length, 4);
+  for (const p of LANTERN_TALK) { assert.equal(p.kind, 'night'); assert.deepEqual([day.has(p.title), night.has(p.title), rain.has(p.title)], [false, true, false], p.title); }
+  for (const p of V4_TALK.filter((q) => q.kind === 'day')) assert.ok(!night.has(p.title) && !rain.has(p.title), p.title);
+  const w = new World(); w.environment.setClock(23 * 60);
+  assert.ok(glowOf(w.environment.night) > 0.9);
+});
+
+test('v4 talk: at night the lanterns come before the talk of any hour, and the nearest string first', () => {
+  for (const id of ['chamsari_3', 'chamsari_6', 'beophu_1', 'beophu_3']) {
+    const w = new World({}, { start: false }); w.environment.setClock(23 * 60); w.go(midOf(id)); w.feed.start(); w.tick();
+    assert.equal(w.feed.posts[0]!.place, LANTERN_SPANS.find((q) => q.id === id)!.label);
+    assert.ok(w.feed.posts.every((p) => p.topic === 'campus_weather_night'));
+  }
+});
+
+test('v4 talk: somebody at a goal, the bars, a kiosk, a lantern stone or a phone reads about it first', () => {
+  for (const q of [...SPORT_PROPS.filter((p) => ['goal_south', 'dugout_home', 'pullup_plaza', 'sign_grove'].includes(p.id)), KIOSK_SITES[1]!, LANTERN_SITES[2]!, PAYPHONE_SITES[0]!]) {
+    const w = new World({}, { start: false }); w.go(at(q)); w.feed.start(); w.tick();
+    assert.equal(w.feed.posts[0]!.title, V4_TALK.find((p) => p.at!.join() === at(q).join())!.title, q.id);
   }
 });

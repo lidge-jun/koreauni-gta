@@ -172,11 +172,11 @@ test('7. 버스: 273은 초록 지선, 144는 파랑 간선이고 정류장 안�
 });
 
 test('8. 정본 수치: 포차·단속·별·게시판·전망대·퀴즈·12경·도감·셔틀·시계탑·승차대·돌발 이벤트', () => {
-  assert.deepEqual([STALL_COUNT, TRAP_COUNT, TOTAL_STARS, BOARD_COUNT, VIEW_COUNT, QUESTION_COUNT, ANAM_12_LANDMARKS.length, CODEX_COUNT], [5, 6, 18, 8, 5, 30, 12, 60]);
+  assert.deepEqual([STALL_COUNT, TRAP_COUNT, TOTAL_STARS, BOARD_COUNT, VIEW_COUNT, QUESTION_COUNT, ANAM_12_LANDMARKS.length, CODEX_COUNT], [5, 6, 18, 8, 5, 30, 12, 68]);
   assert.deepEqual([STOPS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, BIKE_STATIONS.length], [6, 4, 6, 40, 6]);
   const facts: readonly (readonly [RegExp, readonly number[]])[] = [
     [/포차 (\d+)곳/g, [5]], [/단속(?: 구간이)? (\d+)곳/g, [6]], [/별 (\d+)개/g, [18]], [/게시판 (\d+)곳/g, [8]], [/전망대 (\d+)곳/g, [5]], [/(\d+)문항/g, [10, 30]],
-    [/안암 (\d+)경/g, [12]], [/도감 (\d+)종/g, [60]], [/정류장(?:이)? (\d+)곳/g, [6]], [/시계탑 (\d+)기/g, [4]], [/승차대 (\d+)기/g, [6]], [/이벤트가 (\d+)종/g, [40]],
+    [/안암 (\d+)경/g, [12]], [/도감 (\d+)종/g, [68]], [/정류장(?:이)? (\d+)곳/g, [6]], [/시계탑 (\d+)기/g, [4]], [/승차대 (\d+)기/g, [6]], [/이벤트가 (\d+)종/g, [40]],
   ];
   for (const [form, right] of facts) {
     const found = TEXTS.flatMap((t) => [...t.matchAll(form)].map((m) => Number(m[1])));
@@ -234,7 +234,7 @@ test('12. 진행도 요약: 높은 단계가 낮은 단계를 대신한다', () 
   assert.deepEqual([...deedsOf(CASES.speed_all[0])], ['speed_all']);
   assert.deepEqual([...deedsOf(CASES.legend[0])], ['legend']);
   assert.deepEqual([...deedsOf(topSpeed(1, 3))], ['speed_stars'], 'three cameras with one star each are three stars');
-  assert.equal(CODEX_RANKS.at(-1)!.title, '고대 백년 수호자');
+  assert.equal(CODEX_RANKS.at(-1)!.title, '고려대 불멸의 호랑이');
 });
 
 test('13. 깨진 값: 어떤 게임도 쓸 수 없는 값은 달성으로 치지 않고, 던지지도 않는다', () => {
@@ -276,8 +276,8 @@ test('16. 달성한 뒤에는 어울리는 역할이 첫마디에 알아보고, 
 test('17. 역할 배치: 배달기사는 단속, 바리스타는 알바, 교수·조교는 퀴즈와 공부, 상인은 포차, 응원단은 레전드, 경비원은 시계탑', () => {
   const pairs: readonly (readonly [DeedId, Role, RegExp])[] = [
     ['speed_all', 'rider', /단속/], ['speed_stars', 'rider', /단속/], ['barista', 'barista', /알바/], ['quiz_all', 'professor', /퀴즈/], ['quiz_half', 'ta', /퀴즈/],
-    ['study', 'professor', /집중/], ['study', 'ta', /집중/], ['stalls_all', 'shopkeeper', /포차/], ['legend', 'cheerleader', /고대 백년 수호자.*민주광장/], ['night_clock', 'guard', /시계탑.*순찰/],
-    ['legend', 'student_m', /고대 백년 수호자/], ['legend', 'graduate', /고대 백년 수호자/], ['photo_all', 'graduate', /12경/], ['shuttle_regular', 'guard', /셔틀/], ['views_all', 'graduate', /전망대/],
+    ['study', 'professor', /집중/], ['study', 'ta', /집중/], ['stalls_all', 'shopkeeper', /포차/], ['legend', 'cheerleader', /고려대 불멸의 호랑이.*민주광장/], ['night_clock', 'guard', /시계탑.*순찰/],
+    ['legend', 'student_m', /고려대 불멸의 호랑이/], ['legend', 'graduate', /고려대 불멸의 호랑이/], ['photo_all', 'graduate', /12경/], ['shuttle_regular', 'guard', /셔틀/], ['views_all', 'graduate', /전망대/],
     ['boards_all', 'student_m', /게시판/], ['press', 'professor', /고대신문/], ['sports_all', 'doctor', /철인/],
   ];
   for (const [deed, role, form] of pairs) assert.ok(wordsFor(deed, role).some((t) => form.test(t)), deed + ' ' + role);

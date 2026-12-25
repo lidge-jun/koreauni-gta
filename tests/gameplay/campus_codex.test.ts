@@ -43,8 +43,16 @@ import {
   ZONES,
 } from '../../src/gameplay/campus_codex/index.ts';
 import type { CampusCodexAPI } from '../../src/gameplay/campus_codex/index.ts';
+import { BEST_STREAK_KEY, DONE_KEY as DELIVERIES_KEY, EARNED_KEY as DELIVERY_EARNED_KEY, PICKUP_HUBS } from '../../src/gameplay/anam_delivery_express/catalog.ts';
+import { DeliveryController } from '../../src/gameplay/anam_delivery_express/controller.ts';
+import type { DeliverySynth } from '../../src/gameplay/anam_delivery_express/synth.ts';
+import { COMPLETE_KEY as DRIFT_BONUS_KEY, COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, recordKey as driftKey, TOTAL_STARS as DRIFT_STARS } from '../../src/gameplay/anam_drift_zones/catalog.ts';
+import { DriftLedger } from '../../src/gameplay/anam_drift_zones/ledger.ts';
 import { COMPLETE_TITLE as SPEED_TITLE, MAX_KMH, recordKey, SPEED_TRAPS, TOTAL_STARS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
 import { TrapLedger } from '../../src/gameplay/anam_speed_traps/ledger.ts';
+import { ALL_FOUND, FOUND_KEY, TIGER_SITES, TIGER_TOTAL } from '../../src/gameplay/campus_hidden_tigers/catalog.ts';
+import { TigerController } from '../../src/gameplay/campus_hidden_tigers/controller.ts';
+import { tigerBlockOf } from '../../src/gameplay/campus_hidden_tigers/guards.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, QUIZ_SPOTS, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { QuizController } from '../../src/gameplay/campus_quiz/controller.ts';
@@ -69,6 +77,8 @@ import { BoardCollection } from '../../src/places/campus_boards/collection.ts';
 import { ALL_READ, BOARD_SITES, COLLECTION_TITLE, READ_KEY } from '../../src/places/campus_boards/sites.ts';
 import { createCampusBusking } from '../../src/places/campus_busking/module.ts';
 import { ALL_TIPPED, BUSKING_SITES, COOLDOWN_S, COUNT_KEY as TIP_COUNT_KEY, SITE_COUNT as STAGE_COUNT, TIPPED_KEY } from '../../src/places/campus_busking/sites.ts';
+import { care } from '../../src/places/campus_cat_shelters/care.ts';
+import { ALL_FED, FED_KEY, SHELTER_COUNT, SHELTER_SITES } from '../../src/places/campus_cat_shelters/sites.ts';
 import { CLOCK_SITES } from '../../src/places/campus_clocks/sites.ts';
 import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
 import { visit } from '../../src/places/campus_club_fair/visits.ts';
@@ -174,15 +184,15 @@ function fakeWindow(): { win: EventTarget & { __campusCodex?: CampusCodexAPI }; 
 
 // ---- catalog
 
-test('catalog: 60 milestones, 16/4/13/17/10 per category', () => {
-  assert.equal(CODEX_MILESTONES.length, 60);
-  assert.equal(CODEX_COUNT, 60);
-  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [16, 4, 13, 17, 10]);
+test('catalog: 68 milestones, 18/6/15/19/10 per category', () => {
+  assert.equal(CODEX_MILESTONES.length, 68);
+  assert.equal(CODEX_COUNT, 68);
+  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [18, 6, 15, 19, 10]);
 });
 
 test('catalog: ids and titles are unique and no id is taken by the bookkeeping keys', () => {
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 60);
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 60);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 68);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 68);
   const kept = [CODEX_RANK_KEY, CODEX_EARNED_KEY, CODEX_MISSIONS_KEY];
   for (const m of CODEX_MILESTONES) {
     assert.match(m.id, /^[a-z0-9_]+$/);
@@ -388,13 +398,13 @@ test('rewards: an entry pays once, also after a reload', async () => {
   second.mod.dispose();
 });
 
-test('titles: nine titles at 0, 5, 11, 18, 23, 32, 40, 48 and 56 entries', () => {
+test('titles: ten titles at 0, 5, 11, 18, 23, 32, 40, 48, 56 and 64 entries', () => {
   assert.deepEqual(CODEX_RANKS.map((r) => [r.title, r.at, r.bonusWon]), [
     ['새내기 아기호랑이', 0, 0], ['안암 통학러', 5, 1000], ['참살이 터줏대감', 11, 2000], ['민주광장 핵인싸', 18, 3000],
     ['안암 전설 호랑이', 23, 5000], ['안암의 전설', 32, 8000], ['크림슨 마스터', 40, 12_000],
-    ['안암 레전드', 48, 15_000], ['고대 백년 수호자', 56, 20_000],
+    ['안암 레전드', 48, 15_000], ['고대 백년 수호자', 56, 20_000], ['고려대 불멸의 호랑이', 64, 25_000],
   ]);
-  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6], [47, 6], [48, 7], [52, 7], [55, 7], [56, 8], [60, 8]] as const) assert.equal(rankIndexFor(n), want, String(n));
+  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6], [47, 6], [48, 7], [52, 7], [55, 7], [56, 8], [60, 8], [63, 8], [64, 9], [68, 9]] as const) assert.equal(rankIndexFor(n), want, String(n));
 });
 
 test('titles: the entry that completes a step promotes and pays the bonus once', async () => {
@@ -588,7 +598,7 @@ test('API: window.__campusCodex works and dispose() can run twice', async () => 
     const b = bench(), { mod, api } = await start(b);
     assert.equal(w.win.__campusCodex, api);
     assert.equal(api.moduleName, 'campus_codex');
-    assert.equal(api.milestones.length, 60);
+    assert.equal(api.milestones.length, 68);
     assert.equal(api.toggle(), true);
     api.select('night');
     assert.equal(api.tab, 'night');
@@ -678,6 +688,12 @@ const V5: readonly (readonly [string, string, string, number])[] = [
   ['runclub_first', '러닝 크루 첫 별점', 'photo', 1000], ['runclub_ace', '안암 러닝 크루 에이스', 'photo', 4000],
   ['busking_tip_first', '버스킹 첫 앵콜 응원', 'night', 1000], ['busking_tip_all', '안암 거리 음악 후원자', 'night', 3000],
 ];
+const V6: readonly (readonly [string, string, string, number])[] = [
+  ['hidden_tiger_first', '황금 호랑이 첫 발견', 'explore', 1000], ['hidden_tiger_all', '황금 호랑이 10종 정복', 'explore', 4000],
+  ['cat_shelter_first', '길냥이 첫 사료 나눔', 'animal', 1000], ['cat_shelter_all', '안암 길냥이 수호천사', 'animal', 3000],
+  ['delivery_first', '안암 퀵배달 첫 완료', 'life', 1000], ['delivery_pro', '참살이 번개 라이더', 'life', 3000],
+  ['drift_first', '안암 드리프트 첫 별점', 'photo', 1000], ['drift_king', '안암 드리프트 킹', 'photo', 4000],
+];
 /** Marks of a save that finished the 44 entries of the first three versions. */
 const v3Marks = (): Record<string, number> => Object.fromEntries([...RELEASED, ...ADDED, ...V3].map(([id]) => [codexKey(id), 1]));
 const releasedMarks = (): Record<string, number> => Object.fromEntries(RELEASED.map(([id]) => [codexKey(id), 1]));
@@ -690,14 +706,20 @@ test('compatibility: the 44 entries of the first three versions keep id, title, 
     const m = milestoneById(id);
     assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
   }
-  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V4, ...V5].map(([id]) => id)));
+  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V4, ...V5, ...V6].map(([id]) => id)));
 });
 
-test('compatibility: a finished 25-entry save loads as 25 of 60, keeps its title and is not paid again', async () => {
+test('compatibility: every version adds its entries behind the older ones of their category', () => {
+  const categories = RELEASED_CATEGORIES.flatMap(([c, n]) => Array.from({ length: n }, () => c));
+  const released = [...RELEASED.map(([id], i) => [id, categories[i]!] as const), ...[...ADDED, ...V3, ...V4, ...V5, ...V6].map(([id, , category]) => [id, category] as const)];
+  assert.deepEqual(CODEX_MILESTONES.map((m) => m.id), CODEX_CATEGORIES.flatMap((c) => released.filter(([, category]) => category === c.id).map(([id]) => id)));
+});
+
+test('compatibility: a finished 25-entry save loads as 25 of 68, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...releasedMarks(), [CODEX_RANK_KEY]: 4 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 60, '안암 전설 호랑이', '안암의 전설', 7]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 68, '안암 전설 호랑이', '안암의 전설', 7]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1018,12 +1040,12 @@ test('running Game: reading a board, eating at a stall and passing a camera unlo
   game.dispose();
 });
 
-test('compatibility: a finished 36-entry save loads as 36 of 60, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 36-entry save loads as 36 of 68, keeps its title and is not paid again', async () => {
   const old = Object.fromEntries([...RELEASED, ...ADDED].map(([id]) => [codexKey(id), 1]));
   const b = bench(saveWith({ ...old, [CODEX_RANK_KEY]: 5 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 60, '안암의 전설', '크림슨 마스터', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 68, '안암의 전설', '크림슨 마스터', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1268,11 +1290,11 @@ test('running Game: a real shuttle ride, a view and a right answer unlock at onc
   game.dispose();
 });
 
-test('compatibility: a finished 44-entry save loads as 44 of 60, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 44-entry save loads as 44 of 68, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...v3Marks(), [CODEX_RANK_KEY]: 6 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [44, 60, '크림슨 마스터', '안암 레전드', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [44, 68, '크림슨 마스터', '안암 레전드', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1523,12 +1545,12 @@ test('running Game: a real booth, panel, run and tip unlock at once and reach th
   game.dispose();
 });
 
-test('compatibility: a finished 52-entry save loads as 52 of 60, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 52-entry save loads as 52 of 68, keeps its title and is not paid again', async () => {
   assert.equal(Object.keys(v4Marks()).length, 52);
   const b = bench(saveWith({ ...v4Marks(), [CODEX_RANK_KEY]: 7 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [52, 60, '안암 레전드', '고대 백년 수호자', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [52, 68, '안암 레전드', '고대 백년 수호자', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1558,7 +1580,7 @@ test('titles: 고대 백년 수호자 comes with the 56th entry and pays 20,000 
   const last = second.api.scan();
   assert.deepEqual([ids(last), last?.count, last?.promotedTo, last?.rewardWon, last?.bonusWon], [['busking_tip_first'], 56, '고대 백년 수호자', 1000, 20_000]);
   const snap = second.api.snapshot();
-  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [8, '고대 백년 수호자', null, 0]);
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [8, '고대 백년 수호자', '고려대 불멸의 호랑이', 8]);
   const card = campusCodexOf(top.s)!.drawer.cards.at(-1)!;
   assert.deepEqual([card.kind, card.title], ['rank', '고대 백년 수호자']);
   assert.match(card.note, /₩20,000/);
@@ -1573,6 +1595,255 @@ test('titles: 고대 백년 수호자 comes with the 56th entry and pays 20,000 
   assert.equal(third.api.snapshot().title, '고대 백년 수호자');
   const rest = third.api.scan();
   assert.deepEqual([rest?.count, rest?.promotedTo, rest?.bonusWon, rest?.rewardWon], [60, null, 0, 3000 + 1000 + 4000 + 3000]);
+  assert.equal(third.api.scan(), null);
+  again.flush();
+  assert.deepEqual(again.paid.map((p) => p.reason), [CODEX_REWARD_REASON]);
+  third.mod.dispose();
+});
+
+// ---- version 6: hidden tigers, cat shelters, deliveries, drift zones
+
+/** Best scores that are just good enough for these stars, zone by zone. 0 is one point below the first star. */
+const drifts = (...stars: number[]): Record<string, number> =>
+  Object.fromEntries(stars.map((n, i) => { const q = DRIFT_ZONES[i]!; return [driftKey(q.id), n === 0 ? q.goals[0] - 1 : q.goals[n - 1]!]; }));
+const v5Marks = (): Record<string, number> => ({ ...v4Marks(), ...Object.fromEntries(V5.map(([id]) => [codexKey(id), 1])) });
+/** Everything that the four activities of version 6 can leave in a save, with exactly five deliveries. */
+const allDone6 = (): Record<string, number> => ({ [FOUND_KEY]: ALL_FOUND, [FED_KEY]: ALL_FED, [DELIVERIES_KEY]: 5, ...drifts(3, 3, 3, 3) });
+const V6_ALL = ['hidden_tiger_all', 'cat_shelter_all', 'delivery_pro', 'drift_king'];
+
+test('version 6: the eight new entries have their title, category, reward and target', () => {
+  for (const [id, title, category, won] of V6) {
+    const m = milestoneById(id);
+    assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
+  }
+  const target = (id: string): number | null => { const r = milestoneById(id)!.rule; return r.kind === 'count' ? r.target : null; };
+  assert.deepEqual(V6.map(([id]) => target(id)), [1, TIGER_TOTAL, 1, SHELTER_COUNT, 1, 5, 1, DRIFT_STARS]);
+  assert.deepEqual([TIGER_TOTAL, SHELTER_COUNT, DRIFT_ZONES.length, DRIFT_STARS], [10, 5, 4, 12]);
+  assert.deepEqual([FOUND_KEY, FED_KEY, DELIVERIES_KEY, ...DRIFT_ZONES.map((q) => driftKey(q.id))], [
+    'tigers.found', 'catshelters.fed', 'delivery.done', 'driftzone.gaeunsa_hairpin', 'driftzone.inchon_hill_bend', 'driftzone.anam_ogeori_corner', 'driftzone.beophu_s_curve',
+  ]);
+  assert.equal(milestoneById('drift_king')!.title, DRIFT_TITLE);
+});
+
+test('version 6: saved statues, shelters, deliveries and stars unlock at the first scan, one below stays shut', async () => {
+  const cases: [Record<string, number>, string[]][] = [
+    [{ [FOUND_KEY]: 0 }, []], [{ [FOUND_KEY]: 1 }, ['hidden_tiger_first']], [{ [FOUND_KEY]: 1 << 9 }, ['hidden_tiger_first']],
+    [{ [FOUND_KEY]: ALL_FOUND >> 1 }, ['hidden_tiger_first']], [{ [FOUND_KEY]: ALL_FOUND - 1 }, ['hidden_tiger_first']],
+    [{ [FOUND_KEY]: ALL_FOUND }, ['hidden_tiger_first', 'hidden_tiger_all']],
+    [{ [FED_KEY]: 0 }, []], [{ [FED_KEY]: 1 }, ['cat_shelter_first']], [{ [FED_KEY]: 0b1_0000 }, ['cat_shelter_first']],
+    [{ [FED_KEY]: 0b0_1111 }, ['cat_shelter_first']], [{ [FED_KEY]: ALL_FED - 1 }, ['cat_shelter_first']],
+    [{ [FED_KEY]: ALL_FED }, ['cat_shelter_first', 'cat_shelter_all']],
+    [{ [DELIVERIES_KEY]: 0 }, []], [{ [DELIVERIES_KEY]: 1 }, ['delivery_first']], [{ [DELIVERIES_KEY]: 4 }, ['delivery_first']],
+    [{ [DELIVERIES_KEY]: 5 }, ['delivery_first', 'delivery_pro']], [{ [DELIVERIES_KEY]: 300 }, ['delivery_first', 'delivery_pro']],
+    [drifts(0, 0, 0, 0), []], ...DRIFT_ZONES.map((_, i): [Record<string, number>, string[]] => [drifts(...DRIFT_ZONES.map((_q, k) => (k === i ? 1 : 0))), ['drift_first']]),
+    ...DRIFT_ZONES.map((_, i): [Record<string, number>, string[]] => [drifts(...DRIFT_ZONES.map((_q, k) => (k === i ? 2 : 3))), ['drift_first']]),
+    [drifts(3, 3, 3), ['drift_first']], [drifts(3, 3, 3, 3), ['drift_first', 'drift_king']],
+    // One point below the third star of the last zone.
+    [{ ...drifts(3, 3, 3), [driftKey(DRIFT_ZONES[3]!.id)]: DRIFT_ZONES[3]!.goals[2] - 1 }, ['drift_first']],
+    // Bonus marks, a zone that is not there, a row of deliveries and what they paid are none of the four.
+    [{ [DRIFT_BONUS_KEY]: 1, 'driftzone.nowhere': 9000, [BEST_STREAK_KEY]: 9, [DELIVERY_EARNED_KEY]: 90_000 }, []],
+  ];
+  for (const [progress, want] of cases) {
+    const b = bench(saveWith(progress)), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), want, JSON.stringify(progress));
+    mod.dispose();
+  }
+});
+
+test('version 6: the drawer counts statues, shelters, deliveries and stars', async () => {
+  const b = bench(saveWith({ [FOUND_KEY]: 0b10_0110_0101, [FED_KEY]: 0b1_0110, [DELIVERIES_KEY]: 3, ...drifts(3, 1, 0, 2) })), { mod, api } = await start(b);
+  assert.deepEqual(V6_ALL.map((id) => item(api, id)), [[5, 10], [3, 5], [3, 5], [6, 12]]);
+  mod.dispose();
+});
+
+test('version 6: damaged values of a stored save unlock nothing and leave the other entries alone', async () => {
+  const records = (v: number): Record<string, number> => Object.fromEntries(DRIFT_ZONES.map((q) => [driftKey(q.id), v]));
+  for (const bad of [-1, -5, -31, -1023, 0.5, -0.5, -(2 ** 40)]) {
+    const b = bench(saveWith({ [FOUND_KEY]: bad, [FED_KEY]: bad, [DELIVERIES_KEY]: bad, ...records(bad), printed_report: 1 })), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), ['print_report'], String(bad));
+    assert.deepEqual(V6_ALL.map((id) => item(api, id)[0]), [0, 0, 0, 0], String(bad));
+    mod.dispose();
+  }
+  // Statues and shelters are sets of bits: a value out of range is no set at all.
+  for (const [key, all] of [[FOUND_KEY, ALL_FOUND], [FED_KEY, ALL_FED]] as const) for (const bad of [all + 1, 2 * all + 1, all + 0.5, 1.5, 2 ** 32 + all, 2 ** 40 + 1, Number.MAX_VALUE]) {
+    const b = bench(saveWith({ [key]: bad })), { mod, api } = await start(b);
+    assert.equal(api.scan(), null, key + ' ' + bad);
+    assert.deepEqual(V6_ALL.map((id) => item(api, id)[0]), [0, 0, 0, 0], key + ' ' + bad);
+    mod.dispose();
+  }
+  // Parts of a delivery do not count: 4.9 are four.
+  const part = bench(saveWith({ [DELIVERIES_KEY]: 4.9 })), p = await start(part);
+  assert.deepEqual([ids(p.api.scan()), item(p.api, 'delivery_pro')], [['delivery_first'], [4, 5]]);
+  p.mod.dispose();
+  // One damaged record takes away the stars of its own zone only. A score beyond every goal is still three stars.
+  const b = bench(saveWith({ ...drifts(3, 3, 3, 3), [driftKey(DRIFT_ZONES[1]!.id)]: -1100, [driftKey(DRIFT_ZONES[2]!.id)]: 9e8 })), { mod, api } = await start(b), ledger = new DriftLedger(b.s);
+  ledger.reset();
+  assert.deepEqual([ledger.totalStars, item(api, 'drift_king')], [9, [9, 12]]);
+  assert.deepEqual(ids(api.scan()), ['drift_first']);
+  mod.dispose();
+});
+
+test('version 6: NaN, Infinity and other things in a running Game unlock nothing, and a repaired value counts again', async () => {
+  // JSON cannot hold these, but the progress of a running Game can.
+  const b = bench(saveWith()), game = new Game(b.s, content()), { mod, api } = await start(b);
+  game.script({ tick: 1, dt: 1 / 60, timeS: 0 });
+  step(mod);
+  const { money } = game.g, count = api.snapshot().count;
+  for (const bad of [NaN, Infinity, -Infinity, '1023', '5', null, undefined, {}, [1], true]) {
+    Object.assign(game.g.progress, { [FOUND_KEY]: bad, [FED_KEY]: bad, [DELIVERIES_KEY]: bad }, Object.fromEntries(DRIFT_ZONES.map((q) => [driftKey(q.id), bad])));
+    assert.equal(api.scan(), null, String(bad));
+    for (const [id] of V6) assert.deepEqual([api.isUnlocked(id), item(api, id)[0]], [false, 0], id + ' ' + String(bad));
+  }
+  assert.deepEqual([game.g.money, api.snapshot().count], [money, count]);
+  Object.assign(game.g.progress, allDone6());
+  assert.deepEqual(ids(api.scan()), V6.map(([id]) => id));
+  mod.dispose();
+  game.dispose();
+});
+
+test('version 6: each new entry pays its reward once, also after a reload', async () => {
+  const cases: [string, Record<string, number>][] = [
+    ['hidden_tiger_first', { [FOUND_KEY]: 1 }], ['hidden_tiger_all', { [FOUND_KEY]: ALL_FOUND, [codexKey('hidden_tiger_first')]: 1 }],
+    ['cat_shelter_first', { [FED_KEY]: 1 }], ['cat_shelter_all', { [FED_KEY]: ALL_FED, [codexKey('cat_shelter_first')]: 1 }],
+    ['delivery_first', { [DELIVERIES_KEY]: 1 }], ['delivery_pro', { [DELIVERIES_KEY]: 5, [codexKey('delivery_first')]: 1 }],
+    ['drift_first', drifts(1)], ['drift_king', { ...drifts(3, 3, 3, 3), [codexKey('drift_first')]: 1 }],
+  ];
+  assert.deepEqual(cases.map(([id]) => id), V6.map(([id]) => id));
+  for (const [id, progress] of cases) {
+    const reward = V6.find((v) => v[0] === id)![3];
+    const b = bench(saveWith(progress)), first = await start(b), u = first.api.scan();
+    assert.deepEqual([ids(u), u?.rewardWon, u?.bonusWon], [[id], reward, 0], id);
+    assert.equal(first.api.scan(), null, id);
+    b.flush();
+    assert.deepEqual(b.paid, [{ delta: reward, reason: CODEX_REWARD_REASON }], id);
+    first.mod.dispose();
+
+    const again = bench(null, b.storage), second = await start(again);
+    assert.equal(second.api.isUnlocked(id), true, id);
+    assert.equal(second.api.scan(), null, id);
+    again.flush();
+    assert.deepEqual(again.paid, [], id);
+    second.mod.dispose();
+  }
+});
+
+test('running Game: a real statue, shelter, delivery and drift unlock at once and reach the save', async () => {
+  const b = bench(saveWith()), game = new Game(b.s, content()), { mod, api } = await start(b);
+  let tick = 0;
+  const run = (): void => { const c = { tick: ++tick, dt: 1 / 60, timeS: tick / 60 }; game.script(c); step(mod, 0.5, tick); game.resolve(c); b.flush(); };
+  const opened = (): string[] => V6.map(([id]) => id).filter((id) => api.isUnlocked(id));
+  run();
+  assert.deepEqual(opened(), []);
+
+  const tigers = new TigerController(b.s, { hint() {}, found() {} });
+  tigers.attach(game);
+  const find = (i: number): void => { b.moveTo(...TIGER_SITES[i]!.at); assert.equal(tigers.collect(i)?.site.index, i, 'the statue is blocked: ' + tigerBlockOf(b.s, game)); run(); };
+  find(6);
+  assert.deepEqual(opened(), ['hidden_tiger_first']);
+  for (const { index } of TIGER_SITES) if (index !== 6 && index !== 9) find(index);
+  assert.deepEqual([opened(), item(api, 'hidden_tiger_all')], [['hidden_tiger_first'], [9, 10]], 'the last statue is missing');
+  find(9);
+  assert.deepEqual(opened(), ['hidden_tiger_first', 'hidden_tiger_all']);
+  tigers.dispose();
+
+  assert.equal(care(game, SHELTER_SITES[3]!).fresh, true); run();
+  assert.deepEqual(opened(), ['hidden_tiger_first', 'hidden_tiger_all', 'cat_shelter_first']);
+  assert.equal(care(game, SHELTER_SITES[3]!).fresh, false);
+  for (const q of SHELTER_SITES.slice(0, -1)) care(game, q);
+  run();
+  assert.deepEqual([api.isUnlocked('cat_shelter_all'), item(api, 'cat_shelter_all')], [false, [4, 5]], 'the last shelter is missing');
+  care(game, SHELTER_SITES.at(-1)!); run();
+  assert.equal(api.isUnlocked('cat_shelter_all'), true);
+
+  const silent = { accepted() {}, settled() {}, failed() {}, knocked() {}, hurry() {} } as unknown as DeliverySynth, courier = new DeliveryController(b.s, silent);
+  courier.attach(game);
+  const pickUp = (n: number): void => {
+    const hub = PICKUP_HUBS[n % PICKUP_HUBS.length]!;
+    b.moveTo(...hub.at);
+    assert.equal(courier.start(hub), true, 'the delivery is blocked: ' + courier.blocked());
+  };
+  pickUp(0); courier.cancel('quit'); run();
+  assert.equal(api.isUnlocked('delivery_first'), false, 'an order that went back');
+  for (let n = 1; n <= 5; n++) {
+    pickUp(n);
+    b.moveTo(...courier.active!.drop.at);
+    assert.equal(courier.deliver(), true);
+    run();
+    assert.deepEqual([courier.doneCount, api.isUnlocked('delivery_first'), api.isUnlocked('delivery_pro')], [n, true, n === 5]);
+  }
+  courier.dispose();
+
+  const drift = new DriftLedger(b.s), last = DRIFT_ZONES.at(-1)!;
+  drift.attach(game);
+  assert.equal(drift.record(last, last.goals[0] - 1)?.stars, 0); run();
+  assert.equal(api.isUnlocked('drift_first'), false, 'a run without a star');
+  assert.equal(drift.record(last, last.goals[0])?.stars, 1); run();
+  assert.deepEqual([api.isUnlocked('drift_first'), api.isUnlocked('drift_king')], [true, false]);
+  for (const q of DRIFT_ZONES.slice(0, -1)) drift.record(q, q.goals[2]);
+  drift.record(last, last.goals[1]); run();
+  assert.deepEqual([drift.totalStars, api.isUnlocked('drift_king'), item(api, 'drift_king')], [11, false, [11, 12]]);
+  drift.record(last, last.goals[2]); run();
+
+  assert.deepEqual(opened(), V6.map(([id]) => id));
+  for (const id of opened()) assert.equal(b.stored().progress[codexKey(id)], 1, id);
+  const { money } = game.g;
+  run();
+  assert.equal(game.g.money, money);
+  assert.equal(b.stored().player.money, money);
+  mod.dispose();
+  game.dispose();
+});
+
+test('compatibility: a finished 60-entry save loads as 60 of 68, keeps its title and is not paid again', async () => {
+  assert.equal(Object.keys(v5Marks()).length, 60);
+  const b = bench(saveWith({ ...v5Marks(), [CODEX_RANK_KEY]: 8 })), { mod, api } = await start(b);
+  assert.equal(api.scan(), null);
+  const snap = api.snapshot();
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [60, 68, '고대 백년 수호자', '고려대 불멸의 호랑이', 4]);
+  b.flush();
+  assert.deepEqual(b.paid, []);
+  mod.dispose();
+});
+
+test('compatibility: a 60-entry save that already did the four activities gets the eight entries and the tenth title at once', async () => {
+  const b = bench(saveWith({ ...v5Marks(), [CODEX_RANK_KEY]: 8, ...allDone6() })), first = await start(b), u = first.api.scan();
+  assert.deepEqual([ids(u), u?.count, u?.rewardWon, u?.promotedTo, u?.bonusWon], [V6.map(([id]) => id), 68, 18_000, '고려대 불멸의 호랑이', 25_000]);
+  assert.equal(first.api.scan(), null);
+  first.mod.dispose();
+  const again = bench(null, b.storage), second = await start(again);
+  assert.equal(second.api.snapshot().count, 68);
+  assert.equal(second.api.scan(), null);
+  again.flush();
+  assert.deepEqual(again.paid, []);
+  second.mod.dispose();
+});
+
+test('titles: 고려대 불멸의 호랑이 comes with the 64th entry and pays 25,000 won once, also after a reload', async () => {
+  const b = bench(saveWith({ ...v5Marks(), [CODEX_RANK_KEY]: 8, [FOUND_KEY]: ALL_FOUND, [FED_KEY]: 1 })), first = await start(b);
+  const u = first.api.scan();
+  assert.deepEqual([u?.count, u?.promotedTo, u?.bonusWon], [63, null, 0]);
+  assert.deepEqual([first.api.snapshot().title, first.api.snapshot().toNext], ['고대 백년 수호자', 1]);
+  first.mod.dispose();
+
+  const near = b.stored(), top = bench({ ...near, progress: { ...near.progress, [DELIVERIES_KEY]: 1 } }), second = await start(top);
+  const last = second.api.scan();
+  assert.deepEqual([ids(last), last?.count, last?.promotedTo, last?.rewardWon, last?.bonusWon], [['delivery_first'], 64, '고려대 불멸의 호랑이', 1000, 25_000]);
+  const snap = second.api.snapshot();
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [9, '고려대 불멸의 호랑이', null, 0]);
+  const card = campusCodexOf(top.s)!.drawer.cards.at(-1)!;
+  assert.deepEqual([card.kind, card.title], ['rank', '고려대 불멸의 호랑이']);
+  assert.match(card.note, /₩25,000/);
+  assert.equal(second.api.scan(), null);
+  top.flush();
+  assert.deepEqual(top.paid.filter((p) => p.reason === CODEX_RANK_REASON), [{ delta: 25_000, reason: CODEX_RANK_REASON }]);
+  assert.equal(top.stored().progress[CODEX_RANK_KEY], 9);
+  second.mod.dispose();
+
+  // The rest of the entries bring their rewards, but no second bonus.
+  const save = top.stored(), again = bench({ ...save, progress: { ...save.progress, ...allDone6() } }), third = await start(again);
+  assert.equal(third.api.snapshot().title, '고려대 불멸의 호랑이');
+  const rest = third.api.scan();
+  assert.deepEqual([rest?.count, rest?.promotedTo, rest?.bonusWon, rest?.rewardWon], [68, null, 0, 3000 + 3000 + 1000 + 4000]);
   assert.equal(third.api.scan(), null);
   again.flush();
   assert.deepEqual(again.paid.map((p) => p.reason), [CODEX_REWARD_REASON]);
@@ -1636,18 +1907,18 @@ async function onPage(save: SaveV1 | null, body: (r: {
 }
 const titles = (ui: PageElement): string[] => ui.all('ccx-title').map((e) => e.textContent);
 
-test('drawer: the head shows n / 60, the title and a bar with a mark for every title', async () => {
-  await onPage(saveWith({ ...marks(15), [CODEX_RANK_KEY]: 2 }), ({ api, ui }) => {
+test('drawer: the head shows n / 68, the title and a bar with a mark for every title', async () => {
+  await onPage(saveWith({ ...marks(17), [CODEX_RANK_KEY]: 2 }), ({ api, ui }) => {
     assert.equal(api.open(), true);
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '15 / 60');
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '17 / 68');
     assert.equal(ui.all('ccx-rank')[0]!.textContent, '참살이 터줏대감');
-    assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 민주광장 핵인싸까지 3개');
+    assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 민주광장 핵인싸까지 1개');
     const { attributes } = ui.all('ccx-track')[0]!;
-    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '15', '60']);
+    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '17', '68']);
     assert.equal(ui.all('ccx-fill')[0]!.style.transform, 'scaleX(0.25)');
-    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 60) * 100 + '%'));
-    assert.equal(ui.all('ccx-mark').length, 8);
-    assert.equal(ui.all('ccx-item').length, 60);
+    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 68) * 100 + '%'));
+    assert.equal(ui.all('ccx-mark').length, 9);
+    assert.equal(ui.all('ccx-item').length, 68);
   });
 });
 
@@ -1655,7 +1926,7 @@ test('drawer: a click on a chip shows its category only, with its own count', as
   await onPage(saveWith(marks(3)), ({ api, ui }) => {
     api.open();
     const chips = ui.all('ccx-tab');
-    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/60', '캠퍼스 탐방3/16', '동물 친구0/4', '미식·생활0/13', '포토·활동0/17', '밤과 계절0/10']);
+    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/68', '캠퍼스 탐방3/18', '동물 친구0/6', '미식·생활0/15', '포토·활동0/19', '밤과 계절0/10']);
     CODEX_CATEGORIES.forEach((c, i) => {
       chips[i + 1]!.click();
       assert.equal(api.tab, c.id);
@@ -1663,42 +1934,42 @@ test('drawer: a click on a chip shows its category only, with its own count', as
       assert.deepEqual(chips.map((q) => q.attributes['aria-selected'] === 'true'), chips.map((_, k) => k === i + 1));
     });
     chips[0]!.click();
-    assert.equal(titles(ui).length, 60);
+    assert.equal(titles(ui).length, 68);
   });
 });
 
 test('drawer: 미달성만 보기 hides finished entries in every category and stays on when the drawer opens again', async () => {
-  await onPage(saveWith(marks(16)), ({ b, api, ui }) => {
+  await onPage(saveWith(marks(18)), ({ b, api, ui }) => {
     api.open();
     const only = (): PageElement => ui.all('ccx-only')[0]!;
     assert.deepEqual([only().tag, only().attributes.role, only().attributes['aria-checked'], only().textContent], ['button', 'switch', 'false', '미달성만 보기']);
     only().click();
     assert.equal(api.pendingOnly, true);
     assert.equal(only().attributes['aria-checked'], 'true');
-    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(16).map((m) => m.title));
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '16 / 60', 'the count is that of the whole codex');
+    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(18).map((m) => m.title));
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '18 / 68', 'the count is that of the whole codex');
     api.select('explore');
     assert.deepEqual(titles(ui), []);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '이 분류는 모두 기록했습니다.');
     api.select('animal');
     api.close(); api.open();
     assert.equal(only().attributes['aria-checked'], 'true');
-    assert.equal(titles(ui).length, 4);
+    assert.equal(titles(ui).length, 6);
     // An entry that is found while the drawer is open leaves the list.
     b.moveTo(-42, 5);
     api.scan();
     assert.equal(titles(ui).includes('비둘기 광장 탐방'), false);
     api.showPendingOnly(false);
-    assert.equal(titles(ui).length, 4);
+    assert.equal(titles(ui).length, 6);
   });
 });
 
-test('drawer: with all 60 entries the list of missing ones says so', async () => {
-  await onPage(saveWith({ ...marks(60), [CODEX_RANK_KEY]: 8 }), ({ api, ui }) => {
+test('drawer: with all 68 entries the list of missing ones says so', async () => {
+  await onPage(saveWith({ ...marks(68), [CODEX_RANK_KEY]: 9 }), ({ api, ui }) => {
     api.open();
     api.showPendingOnly(true);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '도감을 모두 채웠습니다.');
-    assert.equal(ui.all('ccx-rank')[0]!.textContent, '고대 백년 수호자');
+    assert.equal(ui.all('ccx-rank')[0]!.textContent, '고려대 불멸의 호랑이');
     assert.equal(ui.all('ccx-next')[0]!.textContent, '모든 칭호를 얻었습니다');
   });
 });
