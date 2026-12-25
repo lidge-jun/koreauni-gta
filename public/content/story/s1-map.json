@@ -1,0 +1,148 @@
+{
+ "format": 1,
+ "id": "story.s1-map",
+ "title": "틀린 지도",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "at": [-531,229],
+ "prompt": "한결 선배의 신입생 안내 돕기",
+ "when": { "done": "story.s1-name" },
+ "intro": [["한결 선배", "신입생 셋을 광장까지 데려다줘. 내가 지도도 그렸어."],["나", "선배, 이거 위아래가 거꾸로인데요."],["한결 선배", "나는 늘 내려가는 쪽만 보고 다녀서."]],
+ "success": ["셋 다 광장에 도착했습니다. 지도에 없는 곳을 네 군데나 알게 됐습니다."],
+ "gold": ["신입생들이 지도 대신 당신 등을 보고 걸었습니다."],
+ "fail": { "lost": "신입생이 전부 버스를 탔습니다. 방향은 서로 달랐습니다.", "downed": "안내자가 먼저 누웠습니다. 신입생들이 지도에 표시했습니다.", "caught": "신입생 앞에서 상담을 받았습니다. 좋은 견학이었습니다." },
+ "reward": {
+  "money": 5000,
+  "credits": 1,
+  "flags": ["wrong-map"],
+  "branches": [
+   { "when": {"flag": "s1-map-fixed"}, "money": 1000, "note": "정밀 지도 개정판 (+1,000원)" },
+   { "when": {"flag": "s1-map-legacy"}, "money": 1000, "note": "거꾸로 지도 전통 계승 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 170, "unit": "초" },
+ "vars": { "n": 0, "s": 0 },
+ "places": { "sta": [-404,202], "pie": [-322,146], "maru": [-228,52], "goal": [-131,-42] },
+ "cast": {
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-534.4,228.9], "brave": true },
+  "f1": { "type": "studentA", "name": "씩씩한 신입생", "at": [-531,233], "brave": true },
+  "f2": { "type": "studentB", "name": "메모하는 신입생", "at": [-531,234], "brave": true },
+  "f3": { "type": "studentD", "name": "배고픈 신입생", "at": [-531,234], "brave": true }
+ },
+ "rules": [{"type": "followers", "who": ["f1", "f2", "f3"], "count": "n", "gap": 1.4, "speed": 5, "stray": 26}],
+ "on": [{"when": {"all": [{"after": 10},{"var": {"name": "n", "is": 0}}]}, "do": [{"follow": {"who": ["f1", "f2", "f3"], "gap": 1.4, "speed": 5.4}}]}],
+ "steps": [
+  {
+   "id": "go",
+   "objective": "신입생 셋을 데리고 안암역으로",
+   "checkpoint": true,
+   "to": "@sta",
+   "hint": "너무 앞서가면 놓칩니다. 지도는 거꾸로 보세요",
+   "enter": [{"clock": "10:40"},{"weather": {"to": "clear", "seconds": 4}}],
+   "rules": [{"type": "crowd", "style": "oncoming", "from": [-531,229], "to": "@sta", "count": 3}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"say": [["메모하는 신입생", "\"병원 옆에서 웃으며 걷는다.\" 적었습니다."]]}] },
+    { "when": {"after": 13}, "do": [{"say": [["배고픈 신입생", "지도에 김밥 그림이 열한 개 있어요. 길은 두 개고요."]]}] },
+    { "when": {"after": 21}, "do": [{"say": [["씩씩한 신입생", "선배님은 몇 학년이세요?"],["나", "…너희보다 40분 먼저 왔어."]]}] }
+   ],
+   "goal": { "near": {"to": "@sta", "r": 5} }
+  },
+  {
+   "id": "q1",
+   "objective": "거꾸로 된 지도 읽기",
+   "checkpoint": true,
+   "ask": {
+    "who": "f2",
+    "text": "지도에 \"역에서 바다 쪽\"이라고 돼 있어요. 바다요?",
+    "seconds": 14,
+    "answers": [
+     {"text": "언덕이 물결 같잖아", "do": [{"flag": "s1-map-poetic"},{"say": [["메모하는 신입생", "\"언덕은 바다다.\" 시험에 나올 것 같네요."]]},{"goto": "pie"}]},
+     {"text": "선배가 졸았나 봐", "do": [{"flag": "s1-map-sleepy"},{"say": [["씩씩한 신입생", "그럼 우리도 졸면서 가면 되나요?"]]},{"goto": "pie"}]},
+     {"text": "뒤집으면 \"도서관\"", "do": [{"flag": "s1-map-flipped"},{"say": [["배고픈 신입생", "뒤집으니까 김밥이 웃고 있어요!"]]},{"goto": "pie"}]}
+    ]
+   }
+  },
+  {
+   "id": "pie",
+   "objective": "컨테이너 건물 쪽으로 올라가기",
+   "to": "@pie",
+   "hint": "너무 앞서가면 놓칩니다",
+   "on": [{"when": {"after": 6}, "do": [{"say": [["배고픈 신입생", "저 냄새… 저 잠깐만요. 진짜 잠깐만요!"]]}]}],
+   "goal": { "near": {"to": "@pie", "r": 5} }
+  },
+  {
+   "id": "find",
+   "objective": "사라진 배고픈 신입생 찾기",
+   "checkpoint": true,
+   "hint": "먹을 것이 있는 곳, 따뜻한 곳, 줄이 긴 곳",
+   "enter": [
+    { "remove": ["f3"] },
+    { "spawn": ["f3"] },
+    { "place": {"to": "@pie"} },
+    { "stop": ["f3"] },
+    { "walk": {"who": "f3", "to": [-303,125], "speed": 5} },
+    { "say": [["씩씩한 신입생", "하나, 둘… 어? 우리 셋이었는데요?"]] }
+   ],
+   "talk": [
+    { "who": "f3", "text": "간식 줄에서 데려오기", "do": [{"say": [["배고픈 신입생", "선배님 것도 샀어요. 근데 오다가 먹었어요."]]},{"follow": {"who": ["f3"], "gap": 1.4, "speed": 5.4}},{"goto": "stamp"}] }
+   ]
+  },
+  {
+   "id": "stamp",
+   "objective": "지도에 없는 발견 도장 네 개 모으기",
+   "checkpoint": true,
+   "hint": "지도에 없는 것만 도장을 찍어 줍니다",
+   "enter": [{"say": [["메모하는 신입생", "지도에 없는 걸 찾으면 우리가 지도를 고칠 수 있어요!"]]}],
+   "rules": [{"type": "collect", "items": [[-287,107],[-262,92],[-240,76],"@maru"], "label": "발견 도장", "count": "s"}],
+   "on": [
+    { "when": {"var": {"name": "s", "is": 1}}, "do": [{"say": [["씩씩한 신입생", "발견! 아무 데도 안 가는 계단!"]]}] },
+    { "when": {"var": {"name": "s", "is": 2}}, "do": [{"say": [["메모하는 신입생", "발견. 낮잠 자기 좋은 난간. 실험해 봤음."]]}] },
+    { "when": {"var": {"name": "s", "is": 3}}, "do": [{"say": [["배고픈 신입생", "발견! 여기서는 세 군데 김밥 냄새가 다 나요!"]]}] }
+   ],
+   "bonus": [
+    { "id": "s1-map-stamp-fast", "label": "발견 도장 신속 수집", "on": "leave", "when": {"not": {"after": 48}}, "money": 1500, "gold": 12, "line": ["메모하는 신입생", "지도 수정 속도가 측량학과 수준이에요!"] }
+   ],
+   "goal": { "var": {"name": "s", "is": 4} }
+  },
+  {
+   "id": "q2",
+   "objective": "갈림길에서 정하기",
+   "checkpoint": true,
+   "ask": {
+    "who": "f1",
+    "text": "왼쪽은 빠른 길, 오른쪽은 다람쥐가 나온대요!",
+    "seconds": 12,
+    "answers": [
+     {"text": "빠른 길", "do": [{"set": {"s": 1}},{"flag": "s1-map-fast"},{"say": [["씩씩한 신입생", "다람쥐는 내일 볼게요! 내일도 있죠?"]]},{"goto": "last"}]},
+     {"text": "다람쥐 길", "do": [{"set": {"s": 2}},{"flag": "s1-map-squirrel"},{"say": [[null,"다람쥐는 없었습니다. 대신 넷이 같이 두리번거렸습니다."]]},{"goto": "last"}]}
+    ]
+   }
+  },
+  {
+   "id": "last",
+   "objective": "중앙광장까지 마지막 오르막",
+   "to": "@goal",
+   "hint": "너무 앞서가면 놓칩니다. 오르막에서는 다들 느려집니다",
+   "rules": [
+    { "type": "escort", "who": "f3", "to": "@goal", "r": 6, "gap": 1.8, "speed": 5.4, "stray": 16, "warn": "선배님! 김밥 냄새에 흔들렸어요, 기다려요!", "arrive": [{"goto": "keep"}] },
+    { "type": "crowd", "style": "crossing", "from": "@maru", "to": "@goal", "count": 3 },
+    { "type": "random", "every": [8,12], "most": 3, "pick": [{"do": [{"say": [["배고픈 신입생", "언덕이 아까부터 계속 언덕이에요."]]}]},{"do": [{"say": [["메모하는 신입생", "경사 기록 중. \"숨이 차서 글씨가 흔들림.\""]]}]},{"do": [{"say": [["씩씩한 신입생", "저기 보여요! 아니다, 비둘기예요!"]]}]}] }
+   ],
+   "bonus": [
+    { "id": "s1-map-all-safe", "label": "신입생 전원 무사 동행", "on": "leave", "when": {"var": {"name": "n", "atLeast": 2}}, "money": 1500, "gold": 10, "line": ["한결 선배", "한 명도 안 흘리고 왔네! 나보다 나은데?"] }
+   ]
+  },
+  {
+   "id": "keep",
+   "objective": "지도를 어떻게 할까?",
+   "ask": {
+    "who": "f2",
+    "text": "이 지도, 고칠까요?",
+    "seconds": 14,
+    "answers": [
+     {"text": "전부 고치자", "do": [{"flag": "s1-map-fixed"},{"say": [["메모하는 신입생", "그럼 김밥 그림은요?"],["나", "그건 맞게 그렸어. 놔두자."]]},{"goto": "end"}]},
+     {"text": "그대로 물려주자", "do": [{"flag": "s1-map-legacy"},{"say": [["씩씩한 신입생", "내년 신입생도 거꾸로 걷겠네요!"],["나", "그래야 사람들한테 길을 묻지."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ]
+}

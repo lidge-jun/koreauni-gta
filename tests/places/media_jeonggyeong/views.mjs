@@ -1,0 +1,14 @@
+/** Camera places in the frame of each hall: eye, look, field of view, minutes since midnight. */
+const DAY = 780, NIGHT = 1230;
+const both = (name, hall, eye, look, fov) => [{ name: name + '-day', hall, eye, look, fov, clock: DAY }, { name: name + '-night', hall, eye, look, fov, clock: NIGHT }];
+export const VIEWS = [
+  ...both('m1-approach', 'media', [33, -.6, 16], [6, 17, -2], 72), ...both('m2-street', 'media', [34, 18, 62], [2, 17, 6], 66), ...both('m3-rear', 'media', [-34, 24, -52], [-6, 15, -8], 62), ...both('m4-trap', 'media', [-12, 3, -58], [-24, 9, -38], 62), ...both('m5-door', 'media', [25, .2, 3.4], [15, 3.6, -4.2], 62),
+  ...both('m6-lobby', 'media', [15, 1.7, -4.6], [-3, 3.0, -4.2], 74), ...both('m7-back', 'media', [-7.6, 1.7, -9], [12, 3.2, -5], 72), ...both('m8-lounge', 'media', [17.4, 1.8, 14.6], [-6, 2.8, 9.2], 72), ...both('m9-balcony', 'media', [-6.5, 6.5, 5.4], [12, 2.0, 13], 72), ...both('m10-guide', 'media', [-1.0, 1.7, -6.4], [-9, 2.6, -12.4], 66),
+  // the arch on the second floor, the long fronts, the end towards the back gate a floor lower
+  ...both('j01-court', 'jeong', [15, 1.2, 21], [-3, 8.5, -6], 66), ...both('j02-arch', 'jeong', [0, .9, 14.5], [0, 4.2, 0], 62), ...both('j03-corner', 'jeong', [31, 1.2, 25], [4, 8, -20], 60), ...both('j04-gate', 'jeong', [19, -6.2, -98], [-1, 3.4, -78], 70), ...both('j05-stair', 'jeong', [9.5, -5.2, -86], [-2.2, -2.2, -78], 62),
+  ...both('j06-path', 'jeong', [14.2, -5.6, -84], [12, -.4, -30], 66), ...both('j07-piville', 'jeong', [-19, -2.2, -88], [-8, 4.5, -62], 70), ...both('j08-niches', 'jeong', [27, 9, 6], [9.6, 13.5, -8], 52), ...both('j09-above', 'jeong', [46, 34, -112], [0, 4, -52], 58), ...both('j10-front-above', 'jeong', [36, 26, 44], [0, 6, -20], 58),
+  // rooms: first floor, the stair, second floor
+  ...both('j11-hall-1f', 'jeong', [-3.0, -2.7, -75.0], [1.2, -3.3, -62], 76), ...both('j12-corner-1f', 'jeong', [3.2, -2.6, -66.2], [8, -3.5, -77], 76), ...both('j13-stair-foot', 'jeong', [-2.4, -2.7, -70.2], [-8.4, -2.9, -73.6], 78), ...both('j14-landing', 'jeong', [-8.4, -.5, -77.0], [-5.6, -.4, -70.4], 78), ...both('j15-stair-top', 'jeong', [-4.9, 1.65, -69.5], [-7.6, -1.5, -77], 76), ...both('j16-hall-2f', 'jeong', [1.9, 1.7, -76.6], [-3.4, 1.2, -66], 76),
+  ...both('j17-lobby', 'jeong', [-5.6, 1.7, -1.6], [5.4, 1.2, -13], 74), ...both('j18-tiger', 'jeong', [.4, 1.7, -8.2], [-8, 1.1, -16.8], 70), ...both('j19-corridor', 'jeong', [-.6, 1.6, -44.4], [1.2, 1.2, -60], 70), ...both('j20-stair-3f', 'jeong', [-2.2, 1.75, -21.2], [-9, 2.5, -24.2], 78), ...both('j21-study', 'jeong', [3.3, 1.75, -28.9], [7, 1.0, -44], 72), ...both('j22-glass', 'jeong', [3.0, 1.7, -61.2], [7.4, 1.2, -76], 74), ...both('j23-out', 'jeong', [-1.2, 1.7, -9], [0, 1.3, 6], 70),
+].sort((a, b) => a.clock - b.clock);
+

@@ -1,0 +1,137 @@
+{
+ "format": 1,
+ "id": "story.s2-enroll",
+ "title": "수강신청 10시 정각",
+ "chapter": "2학기 장마 · 빈자리 있음",
+ "at": [-467,430],
+ "prompt": "서버 옆 명당에 서기",
+ "when": { "done": "story.s1-fair" },
+ "intro": [["한결 선배", "정보전산처 벽에 붙으면 신청이 빨라. 과학이야."],["나", "무슨 과학이요?"],["한결 선배", "간절함."]],
+ "success": ["시간표 완성. 월요일 1교시 \"언덕 체력학\". 도망칠 이유가 생겼습니다."],
+ "gold": ["서버가 당신의 손가락에 팬레터를 보냈습니다."],
+ "fail": { "time": "잔여석 0. 대기 순번은 학번보다 깁니다.", "downed": "접속이 끊겼습니다. 의식도요.", "caught": "벽에 붙어 있다가 벽보가 될 뻔했습니다." },
+ "reward": {
+  "money": 3000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s2-enroll-all"}, "money": 1000, "note": "캡차 백발백중 (+1,000원)" },
+   { "when": {"flag": "s2-enroll-swap-smart"}, "money": 1000, "note": "시간표 교환 전략가 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 80, "unit": "초" },
+ "vars": { "early": 0, "zn": 0 },
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-466,433], "brave": true },
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-474,433], "brave": true },
+  "za": { "type": "studentA", "name": "체육 신청한 학생", "at": [-458,437], "brave": true },
+  "zb": { "type": "studentB", "name": "화분 든 학생", "at": [-429,436], "brave": true },
+  "zc": { "type": "studentD", "name": "헤매는 학생", "at": [-466,400], "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "queue", "label": "대기열 돌파", "start": 0, "good": "high"}],
+ "steps": [
+  {
+   "id": "when",
+   "objective": "누를 순간 고르기",
+   "ask": {
+    "text": "서버 시계 09:59:57. 언제 누를까?",
+    "seconds": 6,
+    "answers": [{"text": "지금", "do": [{"set": {"early": 1}},{"say": [["휴대폰", "[안내] 너무 일찍 오셨습니다. 맨 뒤로 가 주세요."]]},{"goto": "mash"}]},{"text": "정각", "do": [{"say": [["휴대폰", "[안내] 같은 생각을 한 4,812명과 함께입니다."]]},{"goto": "mash"}]},{"text": "1초 늦게", "do": [{"say": [["휴대폰", "[안내] 여유로우시네요. 자리는 여유가 없습니다."]]},{"goto": "mash"}]}]
+   },
+   "enter": [{"clock": "09:50"},{"weather": {"to": "cloudy", "seconds": 6}}]
+  },
+  {
+   "id": "mash",
+   "checkpoint": true,
+   "objective": "새로고침으로 대기열 뚫기",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "timer", "seconds": 40, "label": "잔여석"},{"type": "mash", "keys": ["A", "D"], "gauge": "queue", "add": 4, "slowest": 0.5}],
+   "on": [
+    { "when": {"after": 4}, "do": [{"say": [["휴대폰", "[안내] 대기 인원이 1명 늘었습니다. 뒤가 아니라 앞에요."]]},{"gauge": {"queue": -14}}] },
+    { "when": {"gauge": {"id": "queue", "atLeast": 60}}, "do": [{"say": [["한결 선배", "벽에 볼을 대! 볼을!"]]},{"gauge": {"queue": 8}}] }
+   ],
+   "bonus": [
+    { "id": "s2-enroll-fast-queue", "label": "잔여석 22초 남기고 대기열 돌파", "on": "leave", "when": {"not": {"after": 18}}, "money": 1500, "gold": 10, "line": ["모수진", "초당 클릭 수 측정 완료. 상위 0.4%입니다."] }
+   ],
+   "goal": { "gauge": {"id": "queue", "atLeast": 100} }
+  },
+  {
+   "id": "captcha",
+   "objective": "로봇이 아님을 증명하기",
+   "enter": [{"freeze": false}],
+   "ask": {
+    "text": "교수님이 포함된 사진을 모두 고르시오.",
+    "seconds": 9,
+    "answers": [
+     {"text": "커피 든 사진", "do": [{"flag": "s2-enroll-grad"},{"say": [["휴대폰", "[오답] 그분은 대학원생입니다. 교수님은 커피를 받는 쪽입니다."]]},{"goto": "end1"}]},
+     {"text": "안경 쓴 사진", "do": [{"flag": "s2-enroll-owl"},{"say": [["휴대폰", "[오답] 그건 올빼미입니다. 하지만 통과시켜 드립니다."]]},{"goto": "end1"}]},
+     {"text": "전부", "do": [{"flag": "s2-enroll-all"},{"say": [["휴대폰", "[정답] 의심이 많으시군요. 사람 맞습니다."]]},{"goto": "end1"}]}
+    ]
+   }
+  },
+  {
+   "id": "end1",
+   "objective": "결과 확인하기",
+   "to": "su",
+   "enter": [{"say": [["휴대폰", "[완료] \"호랑이의 이해\" 3학점. 준비물: 호랑이."],["모수진", "저는 0.8초 걸렸습니다. 같은 수업이네요. 확률은 2.1%였어요."],["나", "그걸 계산했어요?"],["모수진", "네. 기다리는 동안 심심해서요."]]}],
+   "goal": { "after": 9 }
+  },
+  {
+   "id": "z1",
+   "objective": "신청된 과목이 이상하다",
+   "checkpoint": true,
+   "enter": [{"say": [["휴대폰", "[수강신청] 완료: \"고급 침묵학\". 정원 3명 중 1명."]]}],
+   "ask": {
+    "text": "누르려던 건 바로 옆 칸이었습니다.",
+    "seconds": 14,
+    "answers": [{"text": "바꿀 사람을 찾자", "do": [{"say": [["나", "누군가는 침묵을 원할 거야. 어딘가에는."]]},{"goto": "z2"}]},{"text": "그냥 듣자", "do": [{"say": [["나", "한 학기 동안 말을 안 하면… 안 돼, 나는 목소리로 사는 사람이야."]]},{"goto": "z2"}]}]
+   }
+  },
+  {
+   "id": "z2",
+   "objective": "수업을 바꿀 세 사람 찾아다니기",
+   "checkpoint": true,
+   "hint": "셋이 돌려 바꾸면 모두 원하는 수업을 듣습니다",
+   "talk": [
+    { "who": "za", "text": "원하는 수업 묻기", "do": [{"add": {"zn": 1}},{"say": [["체육 신청한 학생", "저는 \"언덕 체력학\"이 됐는데 무릎이… \"식물과 대화\"가 듣고 싶어요."]]}] },
+    { "who": "zb", "text": "원하는 수업 묻기", "do": [{"add": {"zn": 1}},{"say": [["화분 든 학생", "저는 \"식물과 대화\"요. 식물이 말이 많아서 지쳤어요. 침묵이 좋아요."]]}] },
+    { "who": "zc", "text": "원하는 수업 묻기", "do": [{"add": {"zn": 1}},{"say": [["헤매는 학생", "저는 강의실을 못 찾아서요. 어떤 수업이든 이 건물이면 돼요."]]}] }
+   ],
+   "goal": { "var": {"name": "zn", "is": 3} }
+  },
+  {
+   "id": "z3",
+   "objective": "누구부터 바꿔야 할까?",
+   "checkpoint": true,
+   "ask": {
+    "text": "나는 침묵, 저쪽은 언덕, 화분은 식물. 첫 교환은?",
+    "seconds": 18,
+    "answers": [
+     {"text": "화분 든 학생과 나", "do": [{"flag": "s2-enroll-swap-smart"},{"say": [["나", "침묵을 주고 식물을 받는다. 그다음 식물을 주고 언덕을 받으면… 된다!"]]},{"goto": "z4"}]},
+     {"text": "체육 신청한 학생과 나", "do": [{"flag": "s2-enroll-swap-detour"},{"say": [["나", "침묵은 싫다고 할 텐데. 한 바퀴 돌아야 하네. 화분부터다!"]]},{"goto": "z4"}]}
+    ]
+   }
+  },
+  {
+   "id": "z4",
+   "objective": "마감 전에 두 번 교환하기",
+   "checkpoint": true,
+   "hint": "화분 든 학생 먼저, 그다음 체육 신청한 학생",
+   "enter": [{"boost": {"seconds": 3, "speed": 8.4}},{"set": {"zn": 0}}],
+   "rules": [{"type": "timer", "seconds": 75, "label": "정정 마감", "end": [{"say": [["휴대폰", "[안내] 접속 폭주로 마감이 연장됐습니다. 처음 있는 일입니다."]]},{"time": 60}]}],
+   "bonus": [
+    { "id": "s2-enroll-fast-swap", "label": "정정 마감 40초 이상 남기고 교환", "on": "leave", "when": {"not": {"after": 35}}, "money": 1500, "gold": 12, "line": ["한결 선배", "수강정정까지 한 번에 끝내다니, 넌 이미 고인물이야."] }
+   ],
+   "talk": [
+    { "who": "zb", "text": "침묵 주고 식물 받기", "when": {"var": {"name": "zn", "is": 0}}, "do": [{"set": {"zn": 1}},{"say": [["화분 든 학생", "고요하다… 벌써 좋아요. 이 화분은 덤이에요. 말 걸지는 마세요."]]}] },
+    { "who": "za", "text": "식물 주고 언덕 받기", "when": {"var": {"name": "zn", "is": 1}}, "do": [{"say": [["체육 신청한 학생", "고마워요! 무릎이 울어요, 기뻐서!"]]},{"goto": "z5"}] }
+   ]
+  },
+  {
+   "id": "z5",
+   "objective": "최종 시간표",
+   "enter": [{"say": [["휴대폰", "[수강신청] 완료: \"언덕 체력학\". 담당: 구 조교."]]}],
+   "goal": { "after": 6 },
+   "leave": [{"say": [["나", "…담당이 누구라고?"]]}]
+  }
+ ]
+}

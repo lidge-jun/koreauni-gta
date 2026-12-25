@@ -1,0 +1,48 @@
+{
+ "format": 1,
+ "id": "side.way-pigeon",
+ "title": "비둘기 우체국",
+ "at": [-231,217],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s3-team" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [[null,"비둘기가 다리에 쪽지를 묶은 채 발 앞에 내렸습니다."],["쪽지", "\"급함. 옥상에 갇힘. 휴대폰 꺼짐. 비둘기뿐임.\""],["나", "어느 옥상이요?!"]],
+ "success": ["옥상 문은 처음부터 열려 있었습니다. 밀어야 하는 문이었습니다."],
+ "gold": ["비둘기가 정식 직원이 됐습니다. 월급은 새우깡입니다."],
+ "fail": { "downed": "비둘기가 두 번째 쪽지를 들고 갔습니다. 당신 것이요.", "caught": "비둘기의 진술은 채택되지 않았습니다." },
+ "cast": {
+  "p": { "type": "drone", "name": "배달 비둘기", "at": [-233,215], "brave": true, "solid": false },
+  "m": { "type": "studentC", "name": "옥상 문 앞 학생", "at": [-189,192], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "fol",
+   "objective": "비둘기를 따라가기",
+   "to": "p",
+   "hint": "비둘기 곁 7m. 가끔 간식을 보고 멈춥니다",
+   "enter": [{"walk": {"who": "p", "to": [-206,216], "speed": 3.4, "then": [{"walk": {"who": "p", "to": [-189,195], "speed": 3}}]}}],
+   "rules": [{"type": "near", "who": "p", "r": 7, "seconds": 17, "done": [{"goto": "door"}]}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [[null,"비둘기가 붕어빵 부스러기에서 멈췄습니다. 근무 중 간식은 합법입니다."]]}]}]
+  },
+  {
+   "id": "door",
+   "objective": "건물 뒷문에서 소리 듣기",
+   "checkpoint": true,
+   "talk": [{"who": "m", "text": "문 너머에 말 걸기", "do": [{"say": [["옥상 문 앞 학생", "누구 있어요?! 세 시간째 당겼어요! 문이 안 열려요!"]]},{"goto": "q"}]}]
+  },
+  {
+   "id": "q",
+   "objective": "문에 붙은 글자는 \"미세요\"",
+   "ask": {
+    "who": "m",
+    "text": "비둘기가 갔나요? 저 이제 비둘기랑 살아야 해요?",
+    "seconds": 16,
+    "answers": [{"text": "미세요", "do": [{"say": [[null,"철컥. 문이 아주 쉽게 열렸습니다."],["옥상 문 앞 학생", "…이 일은 비둘기랑 저만 알기로 해요."]]},{"goto": "end"}]},{"text": "비둘기가 데리러 왔어요", "do": [{"say": [["옥상 문 앞 학생", "(문을 밀고 나온다) 고마워, 구구야! …어? 열렸네?"]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

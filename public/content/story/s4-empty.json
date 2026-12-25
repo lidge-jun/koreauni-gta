@@ -1,0 +1,103 @@
+{
+ "format": 1,
+ "id": "story.s4-empty",
+ "title": "아무도 없는 골목",
+ "chapter": "4학기 늦가을 · 정기전 주간",
+ "at": [-417,442],
+ "prompt": "경기 날 골목 지키기",
+ "when": { "done": "story.s4-train" },
+ "vars": { "n": 0, "a": 0, "b": 0, "c": 0, "k": 0 },
+ "intro": [["복자 이모", "다들 경기 보러 갔다. 사장들도 갔어. 가게 네 개, 네가 봐라."],["나", "네 개를요? 혼자요?"],["복자 이모", "손님 없어. 다 경기장에 있지. …있을 거야."]],
+ "success": ["가게 네 개가 무사했습니다. 매출은 평소의 세 배, 정신은 절반입니다."],
+ "gold": ["한 가게도 안 태웠습니다. 사장님들이 다음 정기전에도 부탁한답니다."],
+ "fail": { "burn": "어딘가에서 탄 냄새가 났습니다. 네 군데 다였습니다.", "downed": "가게 네 개가 동시에 문을 닫았습니다.", "caught": "무면허 사장으로 상담을 받았습니다." },
+ "medal": { "by": "gauge:calm", "better": "high", "gold": 55, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "calm", "label": "골목 평화", "start": 80, "good": "high", "perSecond": -0.9, "empty": [{"fail": "burn"}]}],
+ "cast": {
+  "j": { "type": "drone", "name": "전집 불판", "at": [-415,502], "brave": true, "solid": false },
+  "n": { "type": "drone", "name": "국수 냄비", "at": [-417,442], "brave": true, "solid": false },
+  "t": { "type": "drone", "name": "토스트 기계", "at": [-420,384], "brave": true, "solid": false },
+  "l": { "type": "studentD", "name": "경기 못 간 응원단", "at": [-418,412], "brave": true },
+  "r": { "type": "resident", "name": "경기를 모르는 관광객", "at": [-421,354], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "첫 주문. 불판, 냄비, 기계를 차례로 살피기",
+   "checkpoint": true,
+   "enter": [{"clock": "14:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "hint": "가까운 곳부터. 늦으면 골목 평화가 줄어듭니다",
+   "talk": [
+    { "who": "j", "text": "전 뒤집기", "do": [{"add": {"a": 1}},{"gauge": {"calm": 10}},{"say": [[null,"완벽한 한 번의 뒤집기. 아무도 못 봤습니다. 경기 때문에요."]]}] },
+    { "who": "n", "text": "면 건지기", "do": [{"add": {"a": 1}},{"gauge": {"calm": 10}},{"say": [[null,"면이 손을 흔들었습니다. 조금 늦었다는 뜻입니다."]]}] },
+    { "who": "t", "text": "토스트 꺼내기", "do": [{"add": {"a": 1}},{"gauge": {"calm": 10}},{"say": [[null,"토스트가 튀어 올랐습니다. 간판보다 높이요."]]}] }
+   ],
+   "goal": { "var": {"name": "a", "is": 3} }
+  },
+  {
+   "id": "q1",
+   "objective": "경기를 모르는 관광객",
+   "checkpoint": true,
+   "ask": {
+    "who": "r",
+    "text": "거리에 왜 아무도 없어요? 무슨 일 났어요?",
+    "seconds": 14,
+    "answers": [{"text": "공 하나 때문이에요", "do": [{"gauge": {"calm": 6}},{"say": [["경기를 모르는 관광객", "공 하나에 동네가 비어요? …좋은 공이네요."]]},{"goto": "two"}]},{"text": "제가 다 샀어요", "do": [{"gauge": {"calm": 4}},{"say": [["경기를 모르는 관광객", "젊은 분이 대단하시네요! 전 하나, 국수 하나, 토스트 하나 주세요!"]]},{"goto": "two"}]},{"text": "다들 응원하러 갔어요", "do": [{"gauge": {"calm": 8}},{"say": [["경기를 모르는 관광객", "그럼 저도 응원할래요. 전 부치는 분을요. 파이팅!"]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "주문 폭주! 세 접시를 순서대로 나르기",
+   "checkpoint": true,
+   "hint": "전, 국수, 토스트. 그릇이 뜨거울 때",
+   "rules": [
+    { "type": "collect", "items": [[-415,502],[-417,442],[-420,384],[-421,354]], "label": "접시", "count": "n", "take": [{"gauge": {"calm": 7}}] },
+    { "type": "timer", "seconds": 80, "label": "손님 인내심", "end": [{"gauge": {"calm": -20}},{"time": 40}] }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["경기 못 간 응원단", "저 라디오 들고 있어요! 우리 지금… 비겨요! 으아아!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  { "id": "goal", "objective": "멀리서 함성이 들린다", "checkpoint": true, "talk": [{"who": "l", "text": "라디오 같이 듣기", "do": [{"goto": "radio"}]}] },
+  {
+   "id": "radio",
+   "objective": "라디오 앞에서 숨죽이기",
+   "checkpoint": true,
+   "hint": "5초 동안 가만히. 중계가 잘 안 잡힙니다",
+   "on": [{"when": {"after": 2}, "do": [{"say": [["라디오", "…마지막 공격입니다! 달립니다! 치직… 치지직… 들어갔…"]]}]}],
+   "goal": { "all": [{"still": 5},{"after": 5}] },
+   "leave": [{"say": [["경기 못 간 응원단", "들어갔대요?! 뭐가요?! 누가요?! 건전지이이!"]]}]
+  },
+  {
+   "id": "three",
+   "objective": "결과를 알 방법. 골목에서 건전지 찾기",
+   "checkpoint": true,
+   "rules": [{"type": "collect", "items": [[-419,400],[-418,427],[-416,457]], "label": "건전지", "count": "k"}],
+   "on": [
+    { "when": {"var": {"name": "k", "is": 1}}, "do": [{"say": [["나", "이건 국수집 저울 거. 잠깐 빌립니다."]]}] },
+    { "when": {"var": {"name": "k", "is": 2}}, "do": [{"say": [[null,"함성이 언덕을 넘어옵니다. 기쁜 소리인지 슬픈 소리인지 비슷합니다."]]}] }
+   ],
+   "goal": { "var": {"name": "k", "is": 3} }
+  },
+  {
+   "id": "crowd",
+   "objective": "사람들이 돌아온다! 불판 앞으로",
+   "checkpoint": true,
+   "to": [-415,502],
+   "enter": [{"gauge": {"calm": 15}},{"boost": {"seconds": 3, "speed": 8.4}}],
+   "rules": [{"type": "crowd", "style": "oncoming", "from": [-416,472], "to": [-413,532], "count": 5}],
+   "goal": { "near": {"to": [-415,502], "r": 4} }
+  },
+  {
+   "id": "q2",
+   "objective": "이모가 묻는다",
+   "enter": [{"say": [["복자 이모", "(전화) 졌다! 아니, 이겼다! 아니, 비겼나? 아무튼 재밌었다!"]]}],
+   "ask": {
+    "who": "l",
+    "text": "결과가 뭐예요?! 사람마다 말이 달라요!",
+    "seconds": 16,
+    "answers": [{"text": "배고픈 쪽이 이겼어", "do": [{"say": [["경기 못 간 응원단", "그럼 우리 골목이 우승이네요! 전 스무 장이요!"]]},{"goto": "end"}]},{"text": "내년에 같이 가자", "do": [{"say": [["경기 못 간 응원단", "…그럼 오늘은 연습이었네요. 라디오 응원 연습."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 7000, "credits": 1 }
+}

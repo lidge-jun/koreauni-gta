@@ -1,0 +1,95 @@
+{
+ "format": 1,
+ "id": "story.s5-dawn",
+ "title": "새해는 고개 위에서",
+ "at": [-408,205],
+ "prompt": "해돋이 보러 가기",
+ "when": { "done": "story.s5-menu" },
+ "vars": { "n": 0 },
+ "intro": [["복자 이모", "가게 문 열고 처음 쉬는 날이다. 해 보러 가자. 차는 빌렸어."],["모수진", "일출 7시 46분. 구름 확률 62%. …그래도 갈 거죠?"],["한결 선배", "나 작년에도 갔는데 못 봤어. 재작년에도. 그 전에도."]],
+ "success": ["구름이 가렸습니다. 그래도 그쪽 하늘이 제일 밝았습니다."],
+ "gold": ["구름이 딱 3초 갈라졌습니다. 한결 선배가 8년 만에 첫 해를 봤습니다."],
+ "fail": { "time": "해가 먼저 출근했습니다. 떡국은 남아 있습니다.", "downed": "새해 첫 병원 손님이 됐습니다. 떡국이 나왔습니다.", "caught": "새해 첫 상담입니다. 구 조교가 덕담을 했습니다. 짧게요." },
+ "rules": [{"type": "timer", "seconds": 420, "label": "해 뜨는 시각"}],
+ "cast": {
+  "b": { "type": "van", "at": [-407,213], "yaw": 1.06 },
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-606,-150], "brave": true, "later": true },
+  "su": { "type": "studentB", "name": "모수진", "at": [-604,-152], "brave": true, "later": true },
+  "bok": { "type": "shopkeeper", "name": "복자 이모", "at": [-608,-152], "brave": true, "later": true },
+  "x": { "type": "studentA", "name": "연락 두절 조원", "at": [-582,-88], "brave": true, "later": true }
+ },
+ "steps": [
+  {
+   "id": "in",
+   "objective": "다 같이 차에 타기",
+   "checkpoint": true,
+   "enter": [{"clock": "06:40"},{"weather": {"to": "cloudy", "seconds": 5}},{"seat": "b"},{"say": [["연락 두절 조원 (전화)", "저 거의 다 왔어요! 진짜로요! 이번엔 진짜 거의 다!"]]}],
+   "goal": { "after": 4 }
+  },
+  {
+   "id": "up",
+   "objective": "깜깜한 고갯길 오르기",
+   "checkpoint": true,
+   "to": [-606,-148],
+   "goal": { "all": [{"near": {"to": [-606,-148], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "enter": [{"seat": "b"}],
+   "hint": "뒷자리에 떡국 냄비가 있습니다. 부드럽게",
+   "on": [
+    { "when": {"after": 9}, "do": [{"say": [["복자 이모", "작년 이맘때는 간판 뗄 생각만 했는데. 사람 일 모르지."]]}] },
+    { "when": {"after": 22}, "do": [{"say": [["모수진", "구름 확률 71%로 올랐어요. …말하지 말 걸 그랬나요?"],["한결 선배", "아니, 말해. 나는 확률에 져 본 적이 없어. 늘 졌거든."]]}] },
+    { "when": {"after": 38}, "do": [{"say": [[null,"라디오에서 누군가 새해 첫 곡을 틉니다. 드럼 소리가 낯익습니다."]]}] }
+   ]
+  },
+  {
+   "id": "walk",
+   "objective": "언덕 끝까지 다 같이 걷기",
+   "checkpoint": true,
+   "to": [-582,-88],
+   "hint": "너무 앞서가면 놓칩니다. 이모가 냄비를 들고 있습니다",
+   "enter": [{"spawn": ["han", "su", "bok", "x"]}],
+   "rules": [{"type": "followers", "who": ["han", "su", "bok"], "count": "n", "gap": 1.4, "speed": 4.6, "stray": 34}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["복자 이모", "무릎아, 너도 새해 복 많이 받아라. 좀 버텨라."]]}]}],
+   "goal": { "near": {"to": [-582,-88], "r": 10} }
+  },
+  {
+   "id": "x",
+   "objective": "먼저 와 있던 사람",
+   "checkpoint": true,
+   "talk": [{"who": "x", "text": "어깨 두드리기", "do": [{"say": [["연락 두절 조원", "…저 새벽 네 시에 왔어요. 늦을까 봐요. 처음으로 1등이에요."],["모수진", "기록할게요. 이건 정말로 기록할게요."]]},{"goto": "wish"}]}]
+  },
+  {
+   "id": "wish",
+   "objective": "소원을 말하는 순서",
+   "checkpoint": true,
+   "ask": {
+    "who": "han",
+    "text": "야, 구름이 안 비키네. 그냥 소원부터 말하자. 네 거부터.",
+    "seconds": 20,
+    "answers": [{"text": "다 같이 졸업하기", "do": [{"say": [["한결 선배", "…나도 끼워 주는 거지? 그럼 구름 상관없다, 이제."]]},{"goto": "sun"}]},{"text": "내년에도 여기 오기", "do": [{"say": [["복자 이모", "냄비는 내가 들고 올 테니 다들 다리만 챙겨 와."]]},{"goto": "sun"}]},{"text": "비밀이요", "do": [{"say": [["모수진", "비밀 소원이 이뤄질 확률이 더 높대요. 출처는 저예요."]]},{"goto": "sun"}]}]
+   }
+  },
+  {
+   "id": "sun",
+   "objective": "해가 있을 자리를 보며 9초 서 있기",
+   "checkpoint": true,
+   "hint": "움직이지 말고 동쪽을 보세요",
+   "enter": [{"clock": "07:44"}],
+   "on": [{"when": {"after": 5}, "do": [{"weather": {"to": "clear", "seconds": 4}},{"say": [[null,"구름 가장자리가 금색으로 타기 시작합니다."]]}]}],
+   "goal": { "all": [{"still": 9},{"after": 9}] }
+  },
+  {
+   "id": "soup",
+   "objective": "고개 위의 떡국",
+   "enter": [{"clock": "07:50"},{"say": [["한결 선배", "봤다! 봤어! 3초! 8년 만에 3초!"]]}],
+   "ask": {
+    "who": "bok",
+    "text": "자, 한 그릇씩. 먹으면 한 살 먹는다. 무를 사람?",
+    "seconds": 18,
+    "answers": [{"text": "두 그릇 주세요", "do": [{"say": [["복자 이모", "두 살 먹겠다고? 졸업이 급한가 보네. 옜다, 꼬투리도 넣었다."]]},{"goto": "end"}]},{"text": "반 그릇만요", "do": [{"say": [["복자 이모", "반 살? 그래, 천천히 커라. 안 늦어."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 1 },
+ "medal": { "by": "time", "better": "low", "gold": 200, "unit": "초" },
+ "chapter": "5학기 겨울 · 불 꺼진 골목"
+}

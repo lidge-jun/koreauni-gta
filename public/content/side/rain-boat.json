@@ -1,0 +1,100 @@
+{
+ "format": 1,
+ "id": "side.rain-boat",
+ "title": "종이배 세계 선수권",
+ "at": [-258,-20],
+ "prompt": "빗물에 종이배 띄우기",
+ "when": { "weather": "rain" },
+ "intro": [["우비 입은 꼬마", "비 오는 날만 열려요. 우승하면 이름을 기둥에 적어요."],["나", "참가비는?"],["우비 입은 꼬마", "종이요. 젖어도 되는 걸로. 성적표 많이 쓰던데."]],
+ "success": ["결승선을 넘었습니다. 기둥에 이름이 적혔습니다. 비가 그치면 지워집니다."],
+ "gold": ["세계 신기록입니다. 이 세계는 언덕 하나 크기입니다."],
+ "fail": { "sunk": "배가 가라앉았습니다. 성적표였으니 처음은 아닙니다.", "downed": "배보다 먼저 떠내려갔습니다.", "caught": "성적표로 만든 배가 증거로 남았습니다." },
+ "reward": { "money": 6000, "credits": 0, "flags": ["boat"] },
+ "medal": { "by": "gauge:dry", "better": "high", "gold": 55, "unit": "%" },
+ "vars": { "n": 0, "k": 0 },
+ "places": { "e": [-309,132] },
+ "cast": {
+  "kid": { "type": "studentD", "name": "우비 입은 꼬마", "at": [-255,-18], "brave": true },
+  "boat": { "type": "drone", "name": "종이배", "at": [-257,-14], "brave": true, "later": true, "solid": false },
+  "ri": { "type": "studentB", "name": "라이벌 꼬마", "at": [-262,-16], "brave": true },
+  "gr": { "type": "resident", "name": "하수구 지키는 어르신", "at": [-225,43], "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "dry", "label": "배 상태", "start": 85, "good": "high", "perSecond": -0.4, "empty": [{"fail": "sunk"}]}],
+ "steps": [
+  {
+   "id": "fold",
+   "objective": "어떤 종이로 접을까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "kid",
+    "text": "종이를 고르세요. 신중하게요. 저는 작년에 만화책으로 졌어요.",
+    "seconds": 18,
+    "answers": [{"text": "성적표", "do": [{"gauge": {"dry": -8}},{"say": [["우비 입은 꼬마", "무거운 과거네요. 그래도 빠를 거예요. 도망치니까."]]},{"goto": "one"}]},{"text": "전단지", "do": [{"gauge": {"dry": 12}},{"say": [["우비 입은 꼬마", "코팅지! 어른은 역시 비겁해요. 좋은 뜻으로요."]]},{"goto": "one"}]},{"text": "러브레터 초안", "do": [{"say": [["우비 입은 꼬마", "누구한테요? …아, 안 보냈구나. 배가 대신 가겠네요."]]},{"goto": "one"}]}]
+   }
+  },
+  {
+   "id": "one",
+   "objective": "종이배 옆에서 함께 뛰기",
+   "checkpoint": true,
+   "hint": "배 곁 6m 안에 있어야 물길을 잡아 줍니다",
+   "to": "boat",
+   "enter": [
+    { "remove": ["boat"] },
+    { "spawn": ["boat"] },
+    { "place": {"to": [-258,-20]} },
+    { "walk": {"who": "boat", "to": [-242,22], "speed": 3, "then": [{"walk": {"who": "boat", "to": [-225,43], "speed": 2.4}}]} },
+    { "say": [["라이벌 꼬마", "제 배 이름은 \"번개 3호\"예요. 1호와 2호는 천재지변이었어요."]] }
+   ],
+   "rules": [
+    { "type": "near", "who": "boat", "r": 6, "seconds": 17, "done": [{"goto": "leaf"}] },
+    { "type": "random", "every": [5,8], "most": 3, "pick": [{"do": [{"gauge": {"dry": -4}},{"say": [[null,"큰 빗방울이 돛대를 때렸습니다."]]}]},{"do": [{"gauge": {"dry": 5}},{"say": [[null,"물살이 고르게 흐릅니다. 배가 허리를 폈습니다."]]}]}] }
+   ]
+  },
+  {
+   "id": "leaf",
+   "objective": "물길을 막은 낙엽 치우기",
+   "checkpoint": true,
+   "hint": "배가 도착하기 전에 다섯 군데",
+   "enter": [{"walk": {"who": "boat", "to": [-225,43], "speed": 1.4}}],
+   "rules": [
+    { "type": "collect", "items": [[-242,22],[-235,32],[-225,43],[-232,54],[-238,65]], "label": "낙엽 더미", "count": "n" },
+    { "type": "wind", "x": -0.8, "z": 1.2, "gust": 1 }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["우비 입은 꼬마", "그건 낙엽이 아니라 제 장화예요! 한 짝 여기 있었네!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 5} }
+  },
+  {
+   "id": "drain",
+   "objective": "하수구 앞의 어르신",
+   "checkpoint": true,
+   "ask": {
+    "who": "gr",
+    "text": "여기가 난코스지. 배가 셋 중 하나는 빨려 들어가.",
+    "seconds": 16,
+    "answers": [{"text": "막아 주세요", "do": [{"gauge": {"dry": 6}},{"say": [["하수구 지키는 어르신", "내 우산으로 막지. 나는 어차피 젖으러 나왔어."]]},{"goto": "two"}]},{"text": "어르신도 띄워 보셨어요?", "do": [{"gauge": {"dry": 14}},{"say": [["하수구 지키는 어르신", "60년 전 챔피언이야. 저 기둥에 있어. 비 올 때만 보여."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "마지막 직선. 라이벌 배와 경주",
+   "checkpoint": true,
+   "to": "@e",
+   "hint": "번개 3호보다 먼저 결승선으로",
+   "enter": [{"place": {"to": [-238,65]}},{"remove": ["boat"]},{"spawn": ["boat"]},{"say": [["라이벌 꼬마", "번개 3호, 전속력! 어… 반대로 가네? 야!"]]}],
+   "rules": [
+    { "type": "rival", "who": "ri", "to": "@e", "speed": 4.1, "delay": 2, "arrive": [{"gauge": {"dry": -20}},{"say": [["라이벌 꼬마", "제가 이겼… 배는 어디 갔죠?"]]}] },
+    { "type": "crowd", "style": "oncoming", "from": [-238,65], "to": "@e", "count": 3 }
+   ],
+   "goal": { "near": {"to": "@e", "r": 5} }
+  },
+  {
+   "id": "name",
+   "objective": "기둥에 적을 이름",
+   "ask": {
+    "text": "빗물로 쓰는 이름입니다. 무엇이라고 적을까요?",
+    "seconds": 18,
+    "answers": [{"text": "내 이름", "do": [{"say": [[null,"옆에 희미한 글씨. \"여기까지 옴. 1966.\""]]},{"goto": "end"}]},{"text": "배 이름", "do": [{"say": [["우비 입은 꼬마", "\"안 보낸 편지호\"? 좋은데요. 이제 보낸 거네요."]]},{"goto": "end"}]},{"text": "꼬마 이름", "do": [{"say": [["우비 입은 꼬마", "…저 처음 이겨 봐요. 종이는 언니 오빠가 했지만요."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

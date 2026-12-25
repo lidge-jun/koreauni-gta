@@ -1,0 +1,91 @@
+{
+ "format": 1,
+ "id": "side.park-shadow",
+ "title": "공원 그림자 극장",
+ "at": [48,340],
+ "prompt": "그림자극 소품 구하기",
+ "when": { "all": [{"night": true},{"done": "story.s5-names"}] },
+ "vars": { "n": 0 },
+ "intro": [["그림자극 할아버지", "호랑이 역이 도망갔어! 종이 호랑이가 바람에!"],["나", "공연은 언제인데요?"],["그림자극 할아버지", "관객이 벌써 앉아 있어. 셋. 하나는 비둘기고."]],
+ "success": ["막이 내렸습니다. 관객 셋이 기립했습니다. 비둘기는 원래 서 있었습니다."],
+ "gold": ["호랑이 그림자가 진짜처럼 움직였습니다. 진짜 호랑이가 도왔다는 소문입니다."],
+ "fail": { "boo": "관객이 집에 갔습니다. 비둘기만 끝까지 봤습니다.", "downed": "\"쓰러진 나그네\" 역을 훌륭히 해냈습니다.", "caught": "그림자 조교가 나왔습니다. 진짜였습니다." },
+ "medal": { "by": "gauge:show", "better": "high", "gold": 70, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "show", "label": "관객 집중", "start": 60, "good": "high", "perSecond": -0.5, "empty": [{"fail": "boo"}]}],
+ "cast": {
+  "o": { "type": "resident", "name": "그림자극 할아버지", "at": [50,338], "brave": true },
+  "k": { "type": "studentD", "name": "맨 앞줄 꼬마", "at": [36,321], "brave": true },
+  "t": { "type": "drone", "name": "종이 호랑이", "at": [17,302], "brave": true, "solid": false, "later": true },
+  "w": { "type": "resident", "name": "종이 가게 할머니", "at": [-38,282], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "t",
+   "objective": "날아간 종이 호랑이 쫓기",
+   "checkpoint": true,
+   "to": "t",
+   "hint": "바람이 멎을 때 잡으세요",
+   "enter": [
+    { "clock": "20:30" },
+    { "weather": {"to": "clear", "seconds": 5} },
+    { "spawn": ["t"] },
+    { "walk": {"who": "t", "to": [-12,293], "speed": 4.2, "then": [{"walk": {"who": "t", "to": [-38,282], "speed": 4.4, "then": [{"stop": ["t"]}]}}]} }
+   ],
+   "goal": { "near": {"to": "t", "r": 2.4} },
+   "leave": [{"stop": ["t"]},{"say": [["나", "꼬리가 찢어졌네. 호랑이가 토끼가 됐어."]]}]
+  },
+  { "id": "w", "objective": "종이 가게에서 꼬리 고치기", "checkpoint": true, "enter": [{"remove": ["t"]}], "talk": [{"who": "w", "text": "꼬리 부탁하기", "do": [{"goto": "wq"}]}] },
+  {
+   "id": "wq",
+   "objective": "어떤 종이로 꼬리를 만들까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "w",
+    "text": "달력 종이, 편지지, 전단지. 하나 골라.",
+    "seconds": 16,
+    "answers": [{"text": "달력 종이", "do": [{"gauge": {"show": 10}},{"say": [["종이 가게 할머니", "작년 12월이네. 꼬리에 크리스마스가 있는 호랑이야."]]},{"goto": "back"}]},{"text": "편지지", "do": [{"gauge": {"show": 14}},{"say": [["종이 가게 할머니", "못 부친 편지야. 이렇게라도 나가네. 멀리는 못 가도."]]},{"goto": "back"}]},{"text": "전단지", "do": [{"gauge": {"show": 6}},{"say": [["종이 가게 할머니", "\"전 품목 반값\" 호랑이. 싸 보여도 빨라."]]},{"goto": "back"}]}]
+   }
+  },
+  {
+   "id": "back",
+   "objective": "관객이 일어나기 전에 돌아가기",
+   "checkpoint": true,
+   "to": [48,340],
+   "enter": [{"give": {"item": "tiger", "label": "종이 호랑이"}},{"boost": {"seconds": 3, "speed": 8.4}}],
+   "rules": [{"type": "carry", "item": "tiger", "label": "종이 호랑이"},{"type": "wind", "x": -1.4, "z": 0.8, "gust": 1.4}],
+   "goal": { "near": {"to": [48,340], "r": 4} }
+  },
+  {
+   "id": "act1",
+   "objective": "1막. 호랑이의 걸음 연기하기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 느릿느릿, 묵직하게",
+   "enter": [{"drop": true},{"freeze": true},{"say": [["그림자극 할아버지", "옛날 옛날, 언덕이 지금보다 두 배 높던 때였지…"]]}],
+   "rules": [{"type": "rhythm", "bpm": 66, "keys": ["A", "D"], "gauge": "show", "hit": 5, "miss": 2}],
+   "on": [{"when": {"after": 9}, "do": [{"say": [["맨 앞줄 꼬마", "호랑이가 언덕에서 숨차 해요! 우리 아빠 같아!"]]}]}],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "q",
+   "objective": "대본 두 장이 바람에 날아갔다!",
+   "checkpoint": true,
+   "ask": {
+    "who": "k",
+    "text": "그래서 호랑이가 어떻게 됐어요?!",
+    "seconds": 14,
+    "answers": [{"text": "언덕을 깎아 버렸어", "do": [{"gauge": {"show": 8}},{"say": [["그림자극 할아버지", "(귓속말) 그런 내용 아닌데… 더 좋네! 그렇게 가자."]]},{"goto": "act2"}]},{"text": "친구가 업어 줬어", "do": [{"gauge": {"show": 16}},{"say": [["맨 앞줄 꼬마", "누가요? 토끼가? …힘센 토끼다!"]]},{"goto": "act2"}]},{"text": "아직 오르는 중이야", "do": [{"gauge": {"show": 12}},{"say": [["맨 앞줄 꼬마", "지금도요? 그럼 지금 저 언덕에 있어요?!"]]},{"goto": "act2"}]}]
+   }
+  },
+  {
+   "id": "act2",
+   "objective": "2막. 마지막 도약",
+   "hint": "빨라집니다! 박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 120, "keys": ["A", "W", "D", "Space"], "gauge": "show", "hit": 4, "miss": 2}],
+   "goal": { "after": 14 },
+   "leave": [{"freeze": false},{"say": [["맨 앞줄 꼬마", "또요! 내일도요! 비둘기도 또 보고 싶대요!"]]}]
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

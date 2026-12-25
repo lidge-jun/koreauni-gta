@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "activities": [
+    {
+      "id": "ku-cheer-battle",
+      "kind": "cheer",
+      "title": "민족고대 응원전 리듬 배틀",
+      "zone": "중앙광장 · 정문 앞",
+      "offer": "응원전 리듬 배틀 시작",
+      "at": [-30.0, -28.0],
+      "yaw": 0.83,
+      "radius": 2.8,
+      "reward": {
+        "money": 8000,
+        "credits": 1,
+        "fame": 10
+      },
+      "lines": {
+        "start": [
+          ["응원단장", "뱃노래부터 민족의 아리아까지! 정문 앞 함성으로 북악산을 울려 보자!"]
+        ],
+        "success": [
+          ["응원단장", "민족고대! 이 박자 그대로 입실렌티 무대에 올라가도 되겠어!"]
+        ],
+        "fail": {
+          "offbeat": ["응원단장", "박자가 엇나갔어! 북소리 듣고 다시 호흡 맞춰 보자."],
+          "downed": ["응원단장", "열정이 과했네, 잠깐 숨 돌리고 다시 와!"],
+          "quit": ["응원단장", "응원단은 언제든 여기서 기다릴게!"]
+        }
+      },
+      "params": {
+        "sections": [
+          {
+            "name": "뱃노래",
+            "bpm": 108,
+            "pattern": ["W", "A", "D", "W", "S", "D", "A", "SPACE"]
+          },
+          {
+            "name": "민족의 아리아",
+            "bpm": 124,
+            "pattern": ["W", "D", "S", "SPACE", "A", "W", "D", "SPACE"]
+          }
+        ],
+        "perfectS": 0.12,
+        "goodS": 0.24,
+        "needHits": 10,
+        "crowdCount": 18,
+        "cheers": [
+          "민족고대!",
+          "뱃노래 좋다!",
+          "민족의 아리아!",
+          "입실렌티!",
+          "고대 화이팅!"
+        ]
+      }
+    },
+    {
+      "id": "ku-bungeoppang-stall",
+      "kind": "bungeoppang",
+      "title": "참살이길 심야 붕어빵·호떡 장사",
+      "zone": "참살이길 포장마차",
+      "offer": "붕어빵·호떡 일일 알바 시작",
+      "at": [-410.5, 403.5],
+      "yaw": -1.57,
+      "radius": 2.6,
+      "reward": {
+        "money": 9500,
+        "credits": 0,
+        "fame": 8
+      },
+      "lines": {
+        "start": [
+          ["포장마차 사장님", "밤바람 불어서 줄이 길어졌어! 황금 구간에서 E로 딱 뒤집고 내주면 돼!"]
+        ],
+        "success": [
+          ["포장마차 사장님", "손끝이 예술이네! 참살이길 심야 맛집으로 소문나겠어."]
+        ],
+        "fail": {
+          "burned": ["포장마차 사장님", "어이쿠, 연기가 너무 난다! 불 조절 다시 익히고 오자."],
+          "time": ["포장마차 사장님", "막차 시간이라 손님들이 가버렸네. 내일 밤에 또 도와줘!"],
+          "downed": ["포장마차 사장님", "괜찮아? 화상 입기 전에 쉬어!"],
+          "quit": ["포장마차 사장님", "알겠어, 나머지는 내가 마저 구울게!"]
+        }
+      },
+      "params": {
+        "limitS": 110,
+        "maxBurns": 3,
+        "orders": [
+          {
+            "menu": "팥 붕어빵",
+            "customer": "야근 대학원생",
+            "cookRate": 0.34,
+            "goldMin": 0.56,
+            "goldMax": 0.84,
+            "pay": 2000
+          },
+          {
+            "menu": "슈크림 붕어빵",
+            "customer": "새내기",
+            "cookRate": 0.38,
+            "goldMin": 0.58,
+            "goldMax": 0.82,
+            "pay": 2200
+          },
+          {
+            "menu": "꿀 호떡",
+            "customer": "동아리 선배",
+            "cookRate": 0.42,
+            "goldMin": 0.6,
+            "goldMax": 0.82,
+            "pay": 2500
+          },
+          {
+            "menu": "씨앗 호떡",
+            "customer": "안암 단골",
+            "cookRate": 0.45,
+            "goldMin": 0.62,
+            "goldMax": 0.82,
+            "pay": 2800
+          }
+        ]
+      }
+    },
+    {
+      "id": "ku-cram-session",
+      "kind": "cram",
+      "title": "중앙도서관·하나스퀘어 밤샘 벼락치기",
+      "zone": "중앙도서관 열람실 · 하나스퀘어 라운지",
+      "offer": "밤샘 벼락치기 시작",
+      "at": [14.89, -304.12],
+      "y": 17.22,
+      "altSpots": [
+        {
+          "label": "하나스퀘어 B1 밤샘 라운지",
+          "at": [-714.17, 364.91],
+          "y": 2.2,
+          "yaw": 0.54
+        }
+      ],
+      "yaw": 2.42,
+      "radius": 2.6,
+      "reward": {
+        "money": 6500,
+        "credits": 2,
+        "fame": 9
+      },
+      "lines": {
+        "start": [
+          ["나", "내일 아침 전공 시험. 졸음보다 내 의지가 세다… 아마도."]
+        ],
+        "success": [
+          ["나", "전 범위 정독 완료! 이제 시험지 보기 전까진 A+ 확정이다."]
+        ],
+        "fail": {
+          "asleep": ["나", "책상에 이마 자국이 선명하다… 결국 기절해 버렸다."],
+          "time": ["나", "창밖이 밝아온다. 여기까지가 오늘의 한계다."],
+          "downed": ["나", "체력이 바닥났다. 건강부터 챙기자."],
+          "quit": ["나", "잠깐 바람 좀 쐬고 다시 앉자."]
+        }
+      },
+      "params": {
+        "limitS": 95,
+        "drowsyRate": 0.055,
+        "drowsyRamp": 0.045,
+        "gainPerHit": 9.5,
+        "wakePerHit": 0.075,
+        "wrongPenalty": 0.08,
+        "baseCoffees": 2,
+        "coffeeWake": 0.45,
+        "coffeeBoostS": 6,
+        "coffeeMult": 1.5
+      }
+    },
+    {
+      "id": "ku-shuttle-driver",
+      "kind": "shuttle",
+      "title": "고대 순환 셔틀버스 일일 기사",
+      "zone": "정문 → 경영 → 인문 → 의과대 → 안암병원",
+      "offer": "순환 셔틀버스 일일 운행 시작",
+      "at": [14.0, 16.0],
+      "yaw": -1.62,
+      "radius": 3.0,
+      "reward": {
+        "money": 13000,
+        "credits": 1,
+        "fame": 12
+      },
+      "lines": {
+        "start": [
+          ["배차 담당자", "정문 출발해서 경영·인문·의과대 거쳐 안암병원까지! 정시 정차 부탁해요."]
+        ],
+        "success": [
+          ["승객들", "정시 도착 감사합니다! 오늘 셔틀 승차감 최고였어요!"]
+        ],
+        "fail": {
+          "time": ["배차 담당자", "배차 간격이 너무 벌어졌어요. 다음 순환에서 다시 도전해요."],
+          "rough": ["승객들", "기사님, 손잡이가 떨어지겠어요! 일단 여기서 내릴게요."],
+          "downed": ["배차 담당자", "운행 중단! 기사님 몸부터 챙기세요."],
+          "quit": ["배차 담당자", "교대 기사님께 핸들 넘겼습니다."]
+        }
+      },
+      "params": {
+        "limitS": 320,
+        "vehicle": "shuttle",
+        "spawnAt": [9.9, 20.1],
+        "spawnYaw": -1.62,
+        "stopRadius": 9.5,
+        "precisionRadius": 4.8,
+        "dwellS": 0.55,
+        "maxStopSpeed": 1.6,
+        "onTimeBonus": 800,
+        "precisionBonus": 400,
+        "perPassengerBonus": 300,
+        "stops": [
+          { "name": "경영대 정류장", "at": [52.2, -180.9], "targetS": 55, "passengers": 4 },
+          { "name": "인문사회관 정류장", "at": [-269.0, 96.0], "targetS": 85, "passengers": 5 },
+          { "name": "의과대학 정류장", "at": [-577.4, 215.0], "targetS": 85, "passengers": 4 },
+          { "name": "안암병원 종점", "at": [-646.3, 189.7], "targetS": 60, "passengers": 5 }
+        ]
+      }
+    },
+    {
+      "id": "ku-scooter-blitz",
+      "kind": "scooter",
+      "title": "법후·참살이 스쿠터 번개 배달 챌린지",
+      "zone": "법후 원룸촌 → 참살이길",
+      "offer": "스쿠터 번개 배달 챌린지 시작",
+      "at": [-380.0, 86.0],
+      "yaw": 3.0,
+      "radius": 2.8,
+      "reward": {
+        "money": 11000,
+        "credits": 1,
+        "fame": 11
+      },
+      "lines": {
+        "start": [
+          ["배달 소장", "법후에서 참살이까지 3연속 번개 콜이야! 부딪히면 음식 망가지니까 조심해서 밟아!"]
+        ],
+        "success": [
+          ["배달 소장", "3연속 번개 완료! 별점 5점 리뷰가 벌써 세 개 달렸어!"]
+        ],
+        "fail": {
+          "ruined": ["손님", "음식이 다 쏟아져서 왔어요… 이건 못 먹겠네요."],
+          "time": ["손님", "너무 늦어서 그냥 컵라면 뜯었습니다."],
+          "downed": ["배달 소장", "넘어졌어?! 배달보다 안전이 먼저야!"],
+          "quit": ["배달 소장", "오케이, 남은 콜은 다른 라이더한테 넘길게."]
+        }
+      },
+      "params": {
+        "vehicle": "scooter",
+        "spawnAt": [-383.0, 85.0],
+        "spawnYaw": 3.0,
+        "arriveRadius": 9.5,
+        "maxStopSpeed": 2.6,
+        "collisionScale": 5.0,
+        "minDamage": 6,
+        "maxDamage": 32,
+        "deliveries": [
+          { "name": "개운사길 원룸", "food": "제육덮밥", "at": [-397.8, 213.3], "limitS": 55, "tip": 1500 },
+          { "name": "참살이길 남단", "food": "마라탕 세트", "at": [-411.5, 509.9], "limitS": 75, "tip": 2000 },
+          { "name": "참살이길 북단 자취방", "food": "치킨·감튀", "at": [-418.6, 300.0], "limitS": 60, "tip": 2200 }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+ "format": 1,
+ "id": "story.s4-train",
+ "title": "끝없는 기차, 꺼진 간판",
+ "chapter": "4학기 늦가을 · 정기전 주간",
+ "at": [-403,606],
+ "prompt": "뒤풀이 기차 맨 앞에 서기",
+ "when": { "all": [{"done": "story.s4-spy"},{"done": "story.s4-eve"}] },
+ "intro": [["한결 선배", "정기전 끝! 누가 이겼는지는 아무도 기억 못 해!"],["복자 이모", "학생! 저 사람들 우리 가게 앞으로 끌고 와. 싹 다."],["나", "몇 명이나요?"],["복자 이모", "세지 말고 끌고 와."]],
+ "success": ["가게가 꽉 찼습니다. 이모가 뒤돌아서 눈을 비볐습니다. 양파 때문이라고 합니다."],
+ "gold": ["기차가 참살이길을 두 바퀴 감았습니다. 골목이 잠깐 놀이동산이었습니다."],
+ "fail": { "play": "기차가 중간에 해산했습니다. 다들 다른 역에서 내렸답니다.", "time": "손님들이 젓가락을 씹기 시작했습니다.", "downed": "기차에 치였습니다. 사람 기차라 다행입니다.", "caught": "무임승차로 적발됐습니다." },
+ "reward": { "money": 10000, "credits": 2, "flags": ["train-night"] },
+ "medal": { "by": "time", "better": "low", "gold": 170, "unit": "초" },
+ "vars": { "n": 0 },
+ "cast": {
+  "bok": { "type": "shopkeeper", "name": "복자 이모", "at": [-416,372], "later": true, "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-420,350], "later": true, "brave": true }
+ },
+ "steps": [
+  {
+   "id": "train",
+   "play": { "activity": "train", "override": {"limitS": 170, "params": {"need": 15, "rivals": 6}} },
+   "enter": [{"clock": "21:00"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "serve",
+   "checkpoint": true,
+   "objective": "접시 여섯 개 나르기",
+   "hint": "부딪히면 단무지가 날아갑니다",
+   "enter": [{"spawn": ["bok", "gu"]},{"say": [["복자 이모", "앉은 순서대로 줘! 앉은 순서는 나도 몰라!"]]}],
+   "rules": [
+    { "type": "timer", "seconds": 75, "label": "손님 인내심" },
+    { "type": "collect", "items": [[-415,392],[-421,382],[-414,372],[-420,362],[-414,354],[-421,345]], "label": "주문", "count": "n", "r": 1.8 },
+    { "type": "crowd", "style": "standing", "from": [-415,410], "to": [-420,350], "count": 8 }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["구 조교", "저도 손님입니다. 오늘은 조교가 아니라 배고픈 사람입니다."]]}]}],
+   "goal": { "var": {"name": "n", "is": 6} }
+  },
+  {
+   "id": "after",
+   "objective": "이모와 이야기하기",
+   "to": "bok",
+   "talk": [
+    { "who": "bok", "text": "설거지 도와주기", "do": [{"say": [["복자 이모", "20년 했는데 이렇게 찬 건 처음이다."],["복자 이모", "근데 다들 졸업하면 안 와. 얼굴 외우면 가고, 외우면 가고."],["나", "…저는 졸업이 좀 멀었어요."],["복자 이모", "그건 좋은 게 아니야. 그릇이나 헹궈."]]},{"finish": true}] }
+   ]
+  }
+ ]
+}

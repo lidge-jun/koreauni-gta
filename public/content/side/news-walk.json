@@ -1,0 +1,76 @@
+{
+ "format": 1,
+ "id": "side.news-walk",
+ "title": "걸으면서만 대답하는 사람",
+ "at": [-219, -95],
+ "prompt": "학보사 인터뷰 대신 하기",
+ "when": { "done": "story.s1-shout" },
+ "intro": [["학보사 기자", "저분은 멈추면 대답을 안 해요. 걸을 때만 말해요. 저는 구두라서…"],["나", "저분이 누군데요?"],["학보사 기자", "산책 동아리 초대 회장이요. 회원은 한 명이에요."]],
+ "success": ["인터뷰 완료. 기사 제목은 \"걷다 보면 말이 된다\"입니다."],
+ "gold": ["인터뷰 완료. 산책 동아리 회원이 두 명이 됐습니다."],
+ "fail": { "gone": "회장님이 모퉁이를 돌았습니다. 기사에는 뒷모습만 실립니다.", "downed": "기사 제목이 \"취재 중 쓰러져\"로 바뀌었습니다.", "caught": "취재원 보호를 위해 아무 말도 하지 않았습니다." },
+ "reward": { "money": 7000, "credits": 0, "flags": ["news"] },
+ "medal": { "by": "var:good", "better": "high", "gold": 3, "unit": "점" },
+ "vars": { "good": 0 },
+ "places": { "a": [-151,-120], "b": [-100,-80], "c": [-60,-45] },
+ "cast": {
+  "w": { "type": "resident", "name": "산책 회장", "at": [-216,-104], "brave": true, "solid": false },
+  "r": { "type": "studentB", "name": "학보사 기자", "at": [-221, -97], "brave": true }
+ },
+ "on": [{"when": {"far": {"to": "w", "r": 32}}, "do": [{"fail": "gone"}]}],
+ "steps": [
+  {
+   "id": "a",
+   "checkpoint": true,
+   "objective": "걷는 속도를 맞춰 옆에 붙기",
+   "to": "w",
+   "hint": "앞서지도 뒤처지지도 않게",
+   "enter": [{"walk": {"who": "w", "to": "@a", "speed": 3.4}}],
+   "rules": [{"type": "near", "who": "w", "r": 3.5, "seconds": 7, "done": [{"goto": "q1"}]}]
+  },
+  {
+   "id": "q1",
+   "objective": "첫 질문 고르기",
+   "ask": {
+    "text": "첫 질문은?",
+    "seconds": 7,
+    "answers": [{"text": "왜 걸으세요?", "do": [{"say": [["산책 회장", "앉아 있으면 생각이 엉덩이에 고여."]]},{"goto": "b"}]},{"text": "어디 가세요?", "do": [{"add": {"good": 1}},{"say": [["산책 회장", "좋은 질문이야. 40년째 모르고 있지."]]},{"goto": "b"}]}]
+   }
+  },
+  {
+   "id": "b",
+   "checkpoint": true,
+   "objective": "다시 옆에 붙기",
+   "to": "w",
+   "enter": [{"walk": {"who": "w", "to": "@b", "speed": 4}}],
+   "rules": [{"type": "near", "who": "w", "r": 3.5, "seconds": 7, "done": [{"goto": "q2"}]}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["산책 회장", "이 구간은 좀 빨라. 내리막이 등을 밀거든."]]}]}]
+  },
+  {
+   "id": "q2",
+   "objective": "두 번째 질문",
+   "ask": {
+    "text": "다음 질문은?",
+    "seconds": 7,
+    "answers": [{"text": "기억나는 길은?", "do": [{"add": {"good": 1}},{"say": [["산책 회장", "비 오는 날 이 광장. 물에 잠긴 계단에서 누가 울고 있더군. 같이 걸었지."]]},{"goto": "c"}]},{"text": "취미는요?", "do": [{"say": [["산책 회장", "…지금 하고 있네만."]]},{"goto": "c"}]}]
+   }
+  },
+  {
+   "id": "c",
+   "checkpoint": true,
+   "objective": "마지막으로 한 번 더",
+   "to": "w",
+   "enter": [{"walk": {"who": "w", "to": "@c", "speed": 3}}],
+   "rules": [{"type": "near", "who": "w", "r": 3.5, "seconds": 7, "done": [{"goto": "q3"}]}]
+  },
+  {
+   "id": "q3",
+   "objective": "마지막 질문",
+   "ask": {
+    "text": "마지막 질문은?",
+    "seconds": 8,
+    "answers": [{"text": "회원 모집하세요?", "do": [{"add": {"good": 1}},{"say": [["산책 회장", "자네는 이미 300미터를 걸었어. 가입 조건이 그거야."]]},{"goto": "end"}]},{"text": "사진 한 장만요", "do": [{"say": [["산책 회장", "흔들려도 괜찮으면. 나는 안 멈춰."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

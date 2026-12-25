@@ -1,0 +1,68 @@
+{
+ "format": 1,
+ "id": "story.s7-suit",
+ "title": "정장은 구겨지지 않는다",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-24,-268],
+ "prompt": "면접장으로 출발하기",
+ "when": { "done": "story.s6-tiger" },
+ "intro": [["휴대폰", "[면접 안내] 주식회사 그럭저럭. 10시 정각, 경영대 광장."],["나", "지원 동기… 지원 동기… 왜 지원했더라?"],["한결 선배", "어, 너도? 나도 거기 썼어. 처음 써 봤어, 자소서."]],
+ "success": ["\"그럭저럭 합격\" 통지가 왔습니다. 회사 이름인지 평가인지 모르겠습니다."],
+ "gold": ["정장에 주름 하나 없습니다. 면접관이 다리미냐고 물었습니다."],
+ "fail": { "time": "10시 1분. 회사가 그럭저럭 문을 닫았습니다.", "dirty": "정장이 체육복이 됐습니다.", "downed": "면접관이 병문안을 왔습니다. 가산점은 없습니다.", "caught": "면접 대신 상담을 봤습니다. 질문은 비슷했습니다." },
+ "reward": { "money": 9000, "credits": 1, "flags": ["interview"] },
+ "medal": { "by": "gauge:suit", "better": "high", "gold": 80, "unit": "%" },
+ "vars": { "n": 0, "help": 0 },
+ "places": { "hall": [36,-222], "start": [-24,-268] },
+ "cast": { "han": {"type": "studentC", "name": "한결 선배", "at": [-21,-264], "brave": true}, "boss": {"type": "resident", "name": "면접관", "at": [40,-226], "brave": true} },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "suit",
+   "label": "정장 상태",
+   "start": 100,
+   "good": "high",
+   "changes": [{"on": "bump", "add": -14},{"on": "land", "add": -6}],
+   "empty": [{"fail": "dirty"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "run",
+   "checkpoint": true,
+   "objective": "넥타이, 이력서, 구두를 챙기며 면접장으로",
+   "hint": "부딪히면 구겨집니다. 급해도 사람은 피하세요",
+   "rules": [
+    { "type": "timer", "seconds": 80, "label": "10시까지" },
+    { "type": "collect", "items": [[-27,-237],[10,-226],[17,-212]], "label": "면접 준비물", "count": "n", "r": 2 },
+    { "type": "crowd", "style": "crossing", "from": "@start", "to": "@hall", "count": 3 },
+    { "type": "random", "every": [8,12], "most": 2, "pick": [{"do": [{"say": [["비둘기", "구구. (넥타이가 마음에 든다는 뜻)"]]},{"gauge": {"suit": -8}}]},{"do": [{"say": [["지나가던 후배", "선배님 화이팅! 등에 가격표 있어요!"]]},{"boost": {"seconds": 2, "speed": 8.4}}]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 3} },
+   "enter": [{"clock": "09:20"},{"weather": {"to": "cloudy", "seconds": 6}}]
+  },
+  { "id": "arrive", "objective": "면접장에 들어가기", "to": "@hall", "goal": {"near": {"to": "@hall", "r": 4}} },
+  {
+   "id": "q1",
+   "checkpoint": true,
+   "objective": "첫 번째 질문",
+   "ask": {
+    "who": "boss",
+    "text": "본인의 단점을 장점처럼 말해 보세요.",
+    "seconds": 8,
+    "answers": [{"text": "솔직합니다", "do": [{"say": [["면접관", "그게 왜 단점이죠?"],["나", "지원 동기가 없거든요."],["면접관", "…솔직하시네."]]},{"goto": "q2"}]},{"text": "호랑이를 탑니다", "do": [{"say": [["면접관", "출퇴근도요? 주차비 지원은 어렵습니다."]]},{"goto": "q2"}]},{"text": "단점이 없습니다", "do": [{"gauge": {"suit": -10}},{"say": [["면접관", "방금 하나 찾았습니다."]]},{"goto": "q2"}]}]
+   }
+  },
+  {
+   "id": "q2",
+   "objective": "옆자리 한결 선배 돕기",
+   "enter": [{"walk": {"who": "han", "to": [38,-222], "speed": 4}},{"say": [["면접관", "옆 지원자분. 학교를 8년 다닌 이유는요?"],["한결 선배", "그게… 저… 자리를 비우면… 어…"]]}],
+   "ask": {
+    "text": "한결 선배가 얼어붙었습니다. 어떻게 할까?",
+    "seconds": 12,
+    "answers": [{"text": "대신 말한다", "do": [{"set": {"help": 1}},{"flag": "han-helped"},{"say": [["나", "이 사람한테 길을 물어본 신입생이 천 명은 될 겁니다. 다 틀리게 알려 줬지만, 아무도 안 잃어버렸어요."],["면접관", "…그런 사람이 필요한 부서가 있는데."]]},{"goto": "end1"}]},{"text": "기다려 준다", "do": [{"say": [["한결 선배", "…무서워서요. 나가면 아무도 저를 모를까 봐."],["면접관", "저희 회사도 아무도 모릅니다. 잘 맞겠네요."]]},{"goto": "end1"}]}]
+   }
+  },
+  { "id": "end1", "objective": "결과 기다리기", "enter": [{"say": [["면접관", "두 분 다 그럭저럭 마음에 듭니다. 회사 이름이 그래서요."],["한결 선배", "야… 나 붙으면 졸업해야 되네?"]]}], "goal": {"after": 7} }
+ ]
+}

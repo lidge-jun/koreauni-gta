@@ -1,0 +1,42 @@
+import type { ModuleFactory } from '../contracts/loop.ts';
+import { createModule as world } from '../world/module.ts';
+import { createModule as physics } from '../physics/module.ts';
+import { createSimModule } from '../sim/module.ts';
+import { createModule as city } from '../city/module.ts';
+import { createModule as campus } from '../places/campus/module.ts';
+import { createModule as bizInchon } from '../places/biz_inchon/module.ts';
+import { createModule as poscoLib } from '../places/posco_lib/module.ts';
+import { createModule as skSamsung } from '../places/sk_samsung/module.ts';
+import { createModule as mediaJeonggyeong } from '../places/media_jeonggyeong/module.ts';
+import { createModule as piville } from '../places/piville/module.ts';
+import { createModule as hanaSci } from '../places/hana_sci/module.ts';
+import { createModule as sciencePlaza } from '../places/science_plaza/module.ts';
+import { createModule as anamInteriors } from '../places/anam_interiors/module.ts';
+import { createModule as tripoHeroes } from '../places/tripo_heroes/module.ts';
+import { createModule as chamsariLife } from '../places/chamsari_life/module.ts';
+import { createModule as anamFrontDistrict } from '../places/anam_front_district/module.ts';
+import { createModule as campusGates } from '../places/campus_gates/module.ts';
+import { createModule as campusArchDetail } from '../places/campus_arch_detail/module.ts';
+import { createModule as landmarkCraft } from '../places/landmark_craft/module.ts';
+import { createModule as beophuDistrict } from '../places/beophu_district/module.ts';
+import { createModule as humanitiesHall } from '../places/humanities_hall/module.ts';
+import { createModule as worldImpacts } from '../places/world_impacts/module.ts';
+import { createModule as anamAtmosphere } from '../places/anam_atmosphere/module.ts';
+import { createModule as medice } from '../places/medice/module.ts';
+import { createModule as hospitalDistrict } from '../places/hospital_district/module.ts';
+import { createModule as audio } from '../audio/module.ts';
+import { createModule as audioPolish } from '../audio/polish/module.ts';
+import { createModule as actors } from '../actors/module.ts';
+import { createModule as streetLife } from '../actors/street_life/module.ts';
+import { createModule as gameplay } from '../gameplay/module.ts';
+import { createModule as dynamicEvents } from '../gameplay/dynamic_events/module.ts';
+import { createModule as kuActivities } from '../gameplay/ku_activities/module.ts';
+import { createModule as worldInteractions } from '../gameplay/world_interactions/module.ts';
+import { createModule as npcInteractions } from '../gameplay/npc_interactions/module.ts';
+import { createModule as ui } from '../ui/module.ts';
+import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
+
+const sim = createSimModule();
+
+/** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, landmarkCraft, beophuDistrict, humanitiesHall, hospitalDistrict, actors, streetLife, worldImpacts, anamAtmosphere, ui, phoneApps, audio, audioPolish];

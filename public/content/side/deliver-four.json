@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "side.deliver-four",
+ "title": "네 집 살림",
+ "at": [-399,434],
+ "prompt": "네 집 배달 한 번에 받기",
+ "when": { "done": "delivery" },
+ "repeat": true,
+ "intro": [["졸업김밥", "네 집인데 순서는 안 정했어. 하나는 국, 하나는 빙수야. 알아서 해."]],
+ "success": ["네 집 모두 받았습니다. 한 집은 두 번 받을 뻔했습니다."],
+ "gold": ["국은 뜨겁고 빙수는 찹니다. 물리학과가 비결을 묻습니다."],
+ "fail": { "melt": "빙수가 빙수였던 것이 됐습니다.", "downed": "배달 가방이 당신을 덮어 줬습니다.", "caught": "배달 가방을 압수당했습니다. 식기 전에요." },
+ "reward": { "money": 14000, "credits": 0, "flags": ["cap-cooler"], "note": "보냉 가방: 배달 온도가 천천히 떨어집니다" },
+ "medal": { "by": "gauge:ice", "better": "high", "gold": 52, "unit": "%" },
+ "vars": { "n": 0, "soup": 0 },
+ "cast": {
+  "bike": { "type": "scooter", "at": [-406,441] },
+  "o1": { "type": "resident", "name": "빙수 손님", "at": [-339,199], "brave": true },
+  "o2": { "type": "studentA", "name": "국밥 손님", "at": [-421,262], "brave": true },
+  "o3": { "type": "studentB", "name": "김밥 손님", "at": [-429.9,59.5], "brave": true },
+  "o4": { "type": "studentD", "name": "떡볶이 손님", "at": [-396,204], "brave": true }
+ },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "ice",
+   "label": "빙수 상태",
+   "start": 100,
+   "good": "high",
+   "perSecond": -0.42,
+   "changes": [{"on": "crash", "add": -12}],
+   "empty": [{"fail": "melt"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "ride",
+   "checkpoint": true,
+   "objective": "네 집 돌기",
+   "hint": "빙수를 먼저 갈지, 가까운 집을 먼저 갈지 고르세요",
+   "enter": [{"seat": "bike"}],
+   "rules": [{"type": "collect", "items": ["o1", "o2", "o3", "o4"], "label": "손님", "count": "n", "r": 11}],
+   "on": [
+    { "when": {"near": {"to": "o1", "r": 12}}, "do": [{"say": [["빙수 손님", "아직 얼음이네요? 저 추운데 왜 시켰을까요."]]},{"gauge": {"ice": 12}}] },
+    { "when": {"near": {"to": "o2", "r": 12}}, "do": [{"say": [["국밥 손님", "국밥이 저보다 먼저 땀을 흘리네요."]]}] },
+    { "when": {"near": {"to": "o3", "r": 12}}, "do": [{"say": [["김밥 손님", "팔뚝만 하다더니 제 팔뚝이 작아 보여요."]]}] },
+    { "when": {"near": {"to": "o4", "r": 12}}, "do": [{"say": [["떡볶이 손님", "현관까지만요. 제 얼굴이 떡볶이라서요."]]}] },
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["휴대폰", "[졸업김밥] 아 참, 문 두드리지 마. 넷 다 시험기간이야."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 4} }
+  }
+ ]
+}

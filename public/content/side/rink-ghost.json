@@ -1,0 +1,105 @@
+{
+ "format": 1,
+ "id": "side.rink-ghost",
+ "title": "혼자 도는 정빙기",
+ "at": [-672,-563],
+ "prompt": "링크 야간 경비 대신 서기",
+ "when": { "all": [{"night": true},{"credits": 15}] },
+ "intro": [["링크 경비 아저씨", "밤 11시마다 정빙기가 혼자 켜져. 난 오늘 쉬는 날이야. 방금 정했어."],["나", "귀신이에요?"],["링크 경비 아저씨", "귀신이 얼음을 이렇게 잘 닦을 리가 없어."]],
+ "success": ["범인은 은퇴한 정빙사였습니다. 이제 월요일 밤마다 정식으로 출근합니다."],
+ "gold": ["한 번도 들키지 않았습니다. 정빙사가 \"귀신인 줄 알았다\"고 했습니다."],
+ "fail": { "seen": "그림자가 불을 끄고 사라졌습니다. 얼음만 반짝입니다.", "downed": "얼음이 베개였습니다.", "caught": "경비가 경비에게 잡혔습니다." },
+ "reward": { "money": 10000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 130, "unit": "초" },
+ "vars": { "n": 0 },
+ "cast": {
+  "gd": { "type": "resident", "name": "링크 경비 아저씨", "at": [-674,-561], "brave": true },
+  "z": { "type": "resident", "name": "모자 쓴 그림자", "at": [-642,-482], "brave": true, "later": true, "patrol": [[-642,-482],[-622,-505]], "speed": 1 },
+  "mc": { "type": "resurfacer", "name": "정빙기", "at": [-627,-526], "drive": true, "later": true }
+ },
+ "rules": [{"type": "gauge", "id": "eyes", "label": "들킴", "start": 0, "good": "low", "full": [{"fail": "seen"}]}],
+ "steps": [
+  {
+   "id": "clue",
+   "objective": "얼음 조각을 따라 단서 네 개 찾기",
+   "checkpoint": true,
+   "enter": [{"clock": "22:50"}],
+   "rules": [{"type": "collect", "items": [[-672,-563],[-650,-546],[-638,-536],[-627,-526]], "label": "단서", "count": "n"}],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 1}}, "do": [{"say": [["나", "귤껍질. 귀신은 귤을 안 까먹지. 아마도."]]}] },
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "손으로 뜬 장갑. 엄지가 닳았네. 운전대를 오래 잡은 사람."]]}] },
+    { "when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["나", "옛날 하키 표. \"1988년 결승. 얼음 상태 최고.\""]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "hide",
+   "objective": "시동 소리! 소리 나는 쪽으로 숨어 가기",
+   "checkpoint": true,
+   "to": [-622,-505],
+   "hint": "그림자가 돌아선 사이에 움직이세요. C로 웅크리면 덜 보입니다",
+   "enter": [{"spawn": ["z"]}],
+   "rules": [{"type": "stealth", "id": "eyes", "watchers": ["z"], "range": 11, "angle": 80, "fill": 3.4, "cool": 5}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [[null,"그림자가 콧노래를 부릅니다. 왈츠입니다. 정빙기 속도와 같습니다."]]}]}],
+   "goal": { "near": {"to": [-622,-505], "r": 3} }
+  },
+  {
+   "id": "q1",
+   "objective": "그림자의 정체를 추리하기",
+   "checkpoint": true,
+   "ask": {
+    "text": "귤, 닳은 장갑, 1988년 표, 왈츠. 누구일까?",
+    "seconds": 20,
+    "answers": [{"text": "하키 선수 귀신", "do": [{"say": [["나", "귀신이면 장갑 엄지가 안 닳지. 다시."]]},{"goto": "q1"}]},{"text": "옛날 정빙사", "do": [{"say": [["나", "얼음을 닦던 사람이 얼음을 못 잊은 거네."]]},{"goto": "ride"}]},{"text": "귤 장수", "do": [{"say": [["나", "귤 장수가 왈츠를… 아예 없는 이야기는 아니지만. 다시."]]},{"goto": "q1"}]}],
+    "silence": [{"goto": "ride"}]
+   }
+  },
+  {
+   "id": "ride",
+   "objective": "달아나는 정빙기 앞질러 막기",
+   "checkpoint": true,
+   "to": "mc",
+   "hint": "시속 9km입니다. 급할 것 없습니다",
+   "enter": [
+    { "remove": ["z", "mc"] },
+    { "spawn": ["mc"] },
+    { "walk": {"who": "mc", "to": [-650,-546], "speed": 2.6, "then": [{"walk": {"who": "mc", "to": [-672,-563], "speed": 2.2, "then": [{"stop": ["mc"]}]}}]} },
+    { "say": [["모자 쓴 그림자", "들켰다! 전속력으로 후퇴! …전속력이 이거야!"]] }
+   ],
+   "goal": { "near": {"to": "mc", "r": 4} },
+   "leave": [{"stop": ["mc"]}]
+  },
+  {
+   "id": "talk1",
+   "objective": "은퇴한 정빙사의 이야기",
+   "checkpoint": true,
+   "ask": {
+    "who": "z",
+    "text": "36년을 닦았어. 은퇴하니까 밤에 잠이 안 와. 얼음 소리가 안 나서.",
+    "seconds": 18,
+    "answers": [{"text": "매일 오세요", "do": [{"say": [["모자 쓴 그림자", "매일은 허리가 안 돼. 월요일만. 월요일 얼음이 제일 외로워."]]},{"goto": "waltz"}]},{"text": "저한테 가르쳐 주세요", "do": [{"say": [["모자 쓴 그림자", "…제자는 처음인데. 왈츠는 출 줄 아나?"]]},{"goto": "waltz"}]}]
+   }
+  },
+  {
+   "id": "waltz",
+   "objective": "왈츠 박자로 얼음 닦는 법 배우기",
+   "checkpoint": true,
+   "hint": "세 박자에 맞춰 누르세요. 쿵, 짝, 짝",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "ice", "label": "얼음", "start": 10, "good": "high"},{"type": "rhythm", "bpm": 108, "keys": ["W", "A", "D"], "gauge": "ice", "hit": 5, "miss": 1}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["모자 쓴 그림자", "얼음은 밀면 안 돼. 부탁하는 거야. 짝, 짝."]]}]}],
+   "goal": { "after": 18 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "end1",
+   "objective": "경비 아저씨에게 뭐라고 보고할까?",
+   "ask": {
+    "who": "gd",
+    "text": "(전화) 귀신 맞지? 그렇지? 나 내일도 쉴까?",
+    "seconds": 18,
+    "answers": [{"text": "귀신이 취직했어요", "do": [{"say": [["링크 경비 아저씨", "뭐? 4대 보험은? …아니, 귀신이 왜 나보다 성실해?"]]},{"goto": "end"}]},{"text": "귤 좋아하는 귀신이요", "do": [{"say": [["링크 경비 아저씨", "…형님이구나. 형님이면 됐어. 귤 사다 놔야겠네."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

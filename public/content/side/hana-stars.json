@@ -1,0 +1,95 @@
+{
+ "format": 1,
+ "id": "side.hana-stars",
+ "title": "땅에 떨어진 별자리",
+ "at": [-718,366],
+ "prompt": "하나스퀘어 별자리 찾기",
+ "when": { "all": [{"night": true},{"done": "story.s4-wave"}] },
+ "vars": { "n": 0 },
+ "intro": [["천문 동아리", "하늘이 흐려서 별을 못 보면, 땅에 만들면 되죠!"],["나", "어떻게요?"],["천문 동아리", "사람이 별이에요. 자리만 맞춰 서면요. 다섯 명이 모자라요."]],
+ "success": ["땅 위에 북두칠성이 떴습니다. 하늘의 것보다 조금 시끄럽습니다."],
+ "gold": ["구름이 걷혔을 때 하늘과 땅의 별자리가 딱 겹쳤습니다."],
+ "fail": { "lost": "별 하나가 집에 갔습니다. 유성이라고 부르기로 했습니다.", "downed": "누운 별이 됐습니다. 자리는 맞았습니다.", "caught": "구 조교가 북극성 자리에 섰습니다. 안 움직였습니다." },
+ "cast": {
+  "o": { "type": "studentB", "name": "천문 동아리", "at": [-716,364], "brave": true },
+  "a": { "type": "studentA", "name": "조깅하던 사람", "at": [-731,394], "brave": true, "patrol": [[-731,394],[-728,422]], "speed": 2 },
+  "b": { "type": "resident", "name": "산책하는 할아버지", "at": [-708,324], "brave": true },
+  "c": { "type": "studentD", "name": "울고 있던 신입생", "at": [-705,464], "brave": true },
+  "d": { "type": "studentC", "name": "배달 끝난 사람", "at": [-682,473], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "첫 번째 별 섭외하기",
+   "checkpoint": true,
+   "enter": [{"clock": "22:00"},{"weather": {"to": "cloudy", "seconds": 5}}],
+   "hint": "가까운 두 사람에게 별이 되어 달라고 하세요",
+   "talk": [
+    { "who": "a", "text": "별이 되어 달라고 하기", "do": [{"add": {"n": 1}},{"stop": ["a"]},{"say": [["조깅하던 사람", "별이요? 심박수 160인데 반짝이는 건 자신 있어요."]]}] },
+    { "who": "b", "text": "별이 되어 달라고 하기", "do": [{"add": {"n": 1}},{"say": [["산책하는 할아버지", "내 나이에 신인 별이라니. 어디 서면 되나?"]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 2} }
+  },
+  { "id": "c", "objective": "벤치에서 울고 있는 신입생", "checkpoint": true, "talk": [{"who": "c", "text": "옆에 앉기", "do": [{"goto": "cq"}]}] },
+  {
+   "id": "cq",
+   "objective": "신입생에게 뭐라고 할까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "…여기 온 지 석 달인데 아무도 제 이름을 몰라요.",
+    "seconds": 18,
+    "answers": [{"text": "별이 필요해, 너로", "do": [{"say": [["울고 있던 신입생", "제가요? …별은 이름 있어요? 저 제 이름으로 해도 돼요?"]]},{"goto": "d"}]},{"text": "나도 그랬어", "do": [{"say": [["울고 있던 신입생", "지금은요?"],["나", "지금은 도망가면 이름이 들려. 여러 명이 불러."]]},{"goto": "d"}]}]
+   }
+  },
+  {
+   "id": "d",
+   "objective": "신입생과 함께 마지막 별 데리러 가기",
+   "checkpoint": true,
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["c"], "count": "n", "gap": 1.4, "speed": 5.4, "stray": 26, "lost": [{"fail": "lost"}]}],
+   "talk": [{"who": "d", "text": "별이 되어 달라고 하기", "do": [{"say": [["배달 끝난 사람", "오늘 별점 1개 받았는데, 별이 돼 달라고요? …갈게요."]]},{"goto": "back"}]}]
+  },
+  {
+   "id": "back",
+   "objective": "별 둘을 데리고 하나스퀘어로",
+   "checkpoint": true,
+   "to": [-718,368],
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["c", "d"], "count": "n", "gap": 1.4, "speed": 5.4, "stray": 30, "lost": [{"fail": "lost"}]}],
+   "on": [
+    { "when": {"after": 7}, "do": [{"say": [["배달 끝난 사람", "저는 무슨 자리예요?"],["울고 있던 신입생", "국자 손잡이요! 제 옆이에요!"]]}] },
+    { "when": {"after": 16}, "do": [{"say": [["나", "벌써 둘이 이름을 부르네."]]}] }
+   ],
+   "goal": { "near": {"to": [-718,368], "r": 5} }
+  },
+  {
+   "id": "still",
+   "objective": "당신은 마지막 별. 7초 동안 멈추기",
+   "checkpoint": true,
+   "to": [-718,368],
+   "hint": "휴대폰 불을 켜고 그대로 서 있으세요",
+   "enter": [
+    { "walk": {"who": "a", "to": [-722,372], "speed": 3} },
+    { "walk": {"who": "b", "to": [-714,372], "speed": 2} },
+    { "walk": {"who": "c", "to": [-721,362], "speed": 3} },
+    { "walk": {"who": "d", "to": [-713,363], "speed": 3} }
+   ],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["천문 동아리", "완벽해요! 드론으로 보면… 국자가 조금 휘었네요. 그래도 국자예요!"]]}]}],
+   "goal": { "all": [{"near": {"to": [-718,368], "r": 5}},{"still": 7}] },
+   "leave": [{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "q",
+   "objective": "구름이 걷혔다",
+   "ask": {
+    "who": "o",
+    "text": "하늘에 진짜가 나왔어요. 우리 별자리 이름을 지어야 해요.",
+    "seconds": 18,
+    "answers": [{"text": "신입생 이름으로", "do": [{"say": [["울고 있던 신입생", "…이제 다섯 명이 제 이름을 알아요. 하늘도요."]]},{"goto": "end"}]},{"text": "별점 다섯 개", "do": [{"say": [["배달 끝난 사람", "하하… 오늘 받은 것 중에 제일 높은 점수네요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 140, "unit": "초" }
+}

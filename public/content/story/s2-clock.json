@@ -1,0 +1,64 @@
+{
+ "format": 1,
+ "id": "story.s2-clock",
+ "title": "시험 종료 5분 전",
+ "chapter": "2학기 장마 · 빈자리 있음",
+ "at": [-255,-52],
+ "prompt": "멈춘 시계탑 살펴보기",
+ "when": { "done": "story.s2-exam" },
+ "intro": [["시설과 직원", "장마에 모터가 젖었어요. 시계를 사람이 돌려야 합니다."],["나", "안 돌리면요?"],["시설과 직원", "시험이 안 끝나죠."]],
+ "success": ["시간이 다시 흐릅니다. 시험지도 다시 걷힙니다."],
+ "gold": ["시간을 다룬 사람으로 학적부에 기록됐습니다."],
+ "fail": { "play": "학교 전체가 11시 59분에 갇혔습니다.", "downed": "시간이 멈춘 김에 쉬었습니다.", "caught": "구 조교님이 시간을 압수했습니다." },
+ "reward": {
+  "money": 6000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s2-clock-stopped"}, "money": 1500, "note": "5분의 기적을 선물한 자 (+1,500원)" },
+   { "when": {"flag": "s2-clock-fair"}, "money": 1000, "note": "정시 수호자 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 100, "unit": "초" },
+ "vars": { "stop": 0 },
+ "places": { "exit": [-218,-120] },
+ "cast": {
+  "staff": { "type": "resident", "name": "시설과 직원", "at": [-259,-46], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-250,-60], "later": true, "brave": true },
+  "s1": { "type": "studentA", "name": "시험 보던 학생", "at": [-256,-44], "later": true, "brave": true }
+ },
+ "steps": [
+  { "id": "pedal", "play": {"activity": "clock", "override": {"limitS": 90}}, "enter": [{"weather": {"to": "cloudy", "seconds": 6}}] },
+  {
+   "id": "choice",
+   "objective": "5분을 어떻게 할지 정하기",
+   "enter": [{"spawn": ["s1"]}],
+   "ask": {
+    "who": "s1",
+    "text": "저 마지막 문제만 남았는데… 5분만 멈춰 주시면 안 돼요?",
+    "seconds": 10,
+    "answers": [
+     {"text": "5분 멈춰 준다", "do": [{"set": {"stop": 1}},{"flag": "s2-clock-stopped"},{"say": [["나", "비둘기가 또 앉았다고 하죠, 뭐."],["시험 보던 학생", "이름이 뭐예요? 제 첫째 이름으로 할게요."]]},{"goto": "flee"}]},
+     {"text": "시간은 공평하다", "do": [{"flag": "s2-clock-fair"},{"say": [["시험 보던 학생", "맞는 말이라 더 슬프네요."],[null,"학생이 뛰어갑니다. 4분 12초 만에 다 풀었다고 합니다."]]},{"goto": "fair"}]}
+    ]
+   }
+  },
+  {
+   "id": "flee",
+   "checkpoint": true,
+   "objective": "다람쥐길로 빠져나가기",
+   "to": "@exit",
+   "hint": "조교는 벽을 못 봅니다. 모퉁이를 쓰세요",
+   "enter": [{"spawn": ["gu"]},{"say": [["구 조교", "시험 시간이 5분 늘었습니다. 자연 현상입니까?"]]}],
+   "rules": [
+    { "type": "chaser", "who": ["gu"], "speed": 5.6, "delay": 2.5 },
+    { "type": "random", "every": [4,6], "most": 1, "pick": [{"do": [{"say": [["강의실 창문", "고맙습니다아! 살려 주셨어요!"],["구 조교", "증인이 서른 명이나 되는군요."]]}]}] }
+   ],
+   "bonus": [
+    { "id": "s2-clock-clean-flee", "label": "구 조교 추격 22초 내 따돌리기", "on": "leave", "when": {"not": {"after": 22}}, "money": 2000, "gold": 12, "line": ["구 조교", "시계도 멈추더니 발걸음도 빠르군요… 기록해 두겠습니다."] }
+   ],
+   "goal": { "near": {"to": "@exit", "r": 4} },
+   "next": "end"
+  },
+  { "id": "fair", "objective": "정오 종소리 듣기", "enter": [{"clock": "12:00"},{"say": [[null,"정오. 종이 울리고, 전교생이 동시에 배고파졌습니다."]]}], "bonus": [{"id": "s2-clock-punctual", "label": "정오 정각 사수", "on": "leave", "when": {"flag": "s2-clock-fair"}, "money": 1000, "gold": 8}], "goal": {"after": 5} }
+ ]
+}

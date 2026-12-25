@@ -1,0 +1,45 @@
+{
+ "format": 1,
+ "id": "side.rival-copy",
+ "title": "마지막 한 부",
+ "at": [-34,-246],
+ "prompt": "마지막 남은 족집게 노트 쫓기",
+ "when": { "done": "story.s2-seat" },
+ "intro": [["모수진", "인쇄소에 노트가 한 부 남았어요. 규칙: 잡으면 뺏기, 뺏기면 쫓기."],["나", "같이 보면 되잖아요."],["모수진", "그럼 재미없잖아요. …어? 방금 제가 재미라고 했어요?"]],
+ "success": ["노트는 반으로 나눴습니다. 앞 절반은 모수진, 뒤 절반은 당신. 시험은 가운데에서 나왔습니다."],
+ "gold": ["모수진이 처음으로 숨을 헐떡였습니다. 심박수를 재더니 웃었습니다."],
+ "fail": { "gone": "모수진이 도서관에 들어갔습니다. 거긴 그녀의 영토입니다.", "downed": "노트는 시험에 안 나옵니다. 이것도요.", "caught": "노트는 증거품이 됐습니다." },
+ "reward": { "money": 9000, "credits": 0, "flags": ["rival-2"], "note": "모수진이 접수기에 대신 소명서를 내 줍니다" },
+ "medal": { "by": "time", "better": "low", "gold": 45, "unit": "초" },
+ "vars": {  },
+ "places": { "p": [-92,-252], "q": [-122,-196], "home": [-24,-268] },
+ "cast": { "su": {"type": "studentB", "name": "모수진", "at": [-42,-247], "brave": true, "solid": false} },
+ "steps": [
+  {
+   "id": "chase",
+   "checkpoint": true,
+   "objective": "노트를 든 모수진 붙잡기",
+   "to": "su",
+   "hint": "곧장 쫓지 말고 갈 곳을 예상하세요",
+   "enter": [
+    { "remove": ["su"] },
+    { "spawn": ["su"] },
+    { "walk": {"who": "su", "to": "@p", "speed": 6.3, "then": [{"walk": {"who": "su", "to": "@q", "speed": 6, "then": [{"walk": {"who": "su", "to": "@home", "speed": 5.6, "then": [{"fail": "gone"}]}}]}}]} }
+   ],
+   "on": [{"when": {"after": 10}, "do": [{"say": [["모수진", "지금 저보다 초속 0.9미터 빠르시네요! 계산상 11초 뒤에 잡혀요!"]]}]}],
+   "goal": { "near": {"to": "su", "r": 2} }
+  },
+  {
+   "id": "flee",
+   "checkpoint": true,
+   "objective": "이제 내가 도망칠 차례. 도서관까지",
+   "to": "@home",
+   "enter": [{"give": {"item": "note", "label": "족집게 노트"}},{"say": [["모수진", "잡혔네요. 규칙대로, 3초 뒤에 갑니다. 하나, 셋."],["나", "둘은요?!"]]}],
+   "rules": [
+    { "type": "carry", "item": "note", "label": "족집게 노트", "top": 7.2 },
+    { "type": "chaser", "who": ["su"], "speed": 6.1, "delay": 2.4, "hold": 0.5, "caught": [{"drop": true},{"say": [["모수진", "잡았다! …방금 저 소리 질렀어요?"]]},{"goto": "end"}] }
+   ],
+   "goal": { "near": {"to": "@home", "r": 4} }
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+{
+ "format": 1,
+ "id": "story.s3-team",
+ "title": "발표는 내일, 조원은 어디에",
+ "chapter": "3학기 가을 · 연락 두절",
+ "at": [-372,210],
+ "prompt": "조원 넷을 태우러 출발하기",
+ "when": { "done": "story.s3-cook" },
+ "intro": [["모수진", "조원 네 명, 위치 네 곳, 남은 시간 10분. 순서는 맡길게요."],["나", "수진 씨는요?"],["모수진", "저는 이미 발표장입니다. 어제부터요."]],
+ "success": ["발표 끝. 조원 전원이 처음으로 한자리에 있었습니다."],
+ "gold": ["교수님이 웃었습니다. 목격자가 많아 부정할 수 없습니다."],
+ "fail": { "play": "발표장에 도착한 건 교수님뿐이었습니다.", "cold": "교수님이 시계를 봤습니다. 벽시계가 아니라 달력을요.", "downed": "발표 자료 마지막 장이 됐습니다.", "caught": "발표 대신 진술을 했습니다." },
+ "reward": { "money": 8000, "credits": 2, "flags": ["team-done"] },
+ "medal": { "by": "gauge:face", "better": "high", "gold": 80, "unit": "%" },
+ "vars": { "good": 0 },
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-616,364], "later": true, "brave": true },
+  "prof": { "type": "resident", "name": "지도교수", "at": [-604,352], "later": true, "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "face", "label": "교수님 표정", "start": 55, "good": "high", "empty": [{"fail": "cold"}]}],
+ "steps": [
+  { "id": "pickup", "play": {"activity": "team", "override": {"limitS": 640}}, "enter": [{"clock": "08:20"},{"weather": {"to": "cloudy", "seconds": 6}}] },
+  {
+   "id": "q1",
+   "checkpoint": true,
+   "objective": "첫 질문에 대답하기",
+   "enter": [{"spawn": ["su", "prof"]},{"say": [["지도교수", "제목이 \"호랑이의 이해\"인데, 이해했습니까?"]]}],
+   "ask": {
+    "who": "prof",
+    "text": "핵심을 한 문장으로 말해 보세요.",
+    "seconds": 7,
+    "answers": [{"text": "호랑이는 큽니다", "do": [{"gauge": {"face": 14}},{"say": [["지도교수", "…짧군. 좋아. 다들 이게 안 돼."]]},{"goto": "q2"}]},{"text": "다음 장에서 설명", "do": [{"gauge": {"face": -10}},{"say": [["지도교수", "다음 장도 제목이던데."]]},{"goto": "q2"}]},{"text": "조원이 압니다", "do": [{"gauge": {"face": -16}},{"say": [["연락 두절 조원", "저요? 저 오늘 처음 뵙는데요?"]]},{"goto": "q2"}]}],
+    "silence": [{"gauge": {"face": -20}},{"say": [["지도교수", "침묵도 답이지. 점수는 없지만."]]},{"goto": "q2"}]
+   }
+  },
+  {
+   "id": "q2",
+   "objective": "두 번째 질문에 대답하기",
+   "ask": {
+    "who": "prof",
+    "text": "이 그래프의 출처는?",
+    "seconds": 7,
+    "answers": [{"text": "직접 탔습니다", "do": [{"gauge": {"face": 18}},{"say": [["지도교수", "현장 연구! 안장 자국까지 있군."]]},{"goto": "body"}]},{"text": "인터넷이요", "do": [{"gauge": {"face": -14}},{"say": [["지도교수", "인터넷 어디? 인터넷은 넓네."]]},{"goto": "body"}]},{"text": "수진 씨요", "do": [{"gauge": {"face": 6}},{"say": [["모수진", "제 메모입니다. 오차 범위도 적었습니다."]]},{"goto": "body"}]}],
+    "silence": [{"gauge": {"face": -20}},{"say": [[null,"빔프로젝터만 윙윙거립니다."]]},{"goto": "body"}]
+   }
+  },
+  {
+   "id": "body",
+   "checkpoint": true,
+   "objective": "꺼진 빔프로젝터 대신 몸으로 발표하기",
+   "enter": [{"freeze": true},{"say": [[null,"빔프로젝터가 꺼졌습니다. 남은 건 팔다리입니다."],["모수진", "제가 말로 할게요. 그쪽은 호랑이를 맡으세요."]]}],
+   "rules": [{"type": "rhythm", "bpm": 88, "keys": ["W", "A", "S", "D"], "gauge": "face", "hit": 4, "miss": 4}],
+   "on": [
+    { "when": {"streak": 3}, "do": [{"say": [["모수진", "지금 보시는 것은 도약입니다. 실제로는 더 멋집니다."]]}] },
+    { "when": {"streak": 6}, "do": [{"say": [["지도교수", "저 학생, 호랑이보다 호랑이 같군."]]}] }
+   ],
+   "goal": { "any": [{"streak": 8},{"gauge": {"id": "face", "atLeast": 92}},{"after": 32}] },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "who",
+   "objective": "마지막 질문",
+   "ask": {
+    "who": "prof",
+    "text": "조장이 누구지?",
+    "seconds": 10,
+    "answers": [{"text": "접니다", "do": [{"gauge": {"face": 6}},{"say": [["지도교수", "고생했네. 얼굴에 다 쓰여 있어."]]},{"goto": "end"}]},{"text": "모두가 조장입니다", "do": [{"say": [["지도교수", "그 말을 한 조는 항상 조장이 하나였네."]]},{"goto": "end"}]},{"text": "수진 씨입니다", "do": [{"flag": "sujin-credit"},{"gauge": {"face": 10}},{"say": [["모수진", "…사실 관계가 맞습니다. 고맙습니다. 처음 들어 봤어요, 그 말."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

@@ -1,0 +1,107 @@
+{
+ "format": 1,
+ "id": "story.s1-pool",
+ "title": "수영장은 지하 2층",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "at": [-60,-45],
+ "prompt": "한결 선배에게 길 묻기",
+ "when": { "done": "story.s1-map" },
+ "intro": [["한결 선배", "첫 과제다. 중앙광장 지하 수영장에서 만나."],["나", "지하에 수영장이 있어요?"],["한결 선배", "그럼. 다들 알아."]],
+ "success": ["수영장은 없습니다. 이제 당신도 모르는 척할 자격이 생겼습니다."],
+ "gold": ["전통이 이어졌습니다. 신입생 한 명이 수영모를 샀습니다."],
+ "fail": { "downed": "물도 없는데 허우적거렸습니다.", "caught": "구 조교님이 수영장 위치를 물었습니다. 이제 둘 다 모릅니다." },
+ "reward": {
+  "money": 4000,
+  "credits": 1,
+  "flags": ["pool-joke"],
+  "branches": [
+   { "when": {"flag": "s1-pool-lied"}, "money": 1000, "note": "지하 2층 전설 전파자 (+1,000원)" },
+   { "when": {"flag": "s1-pool-truth"}, "money": 1000, "note": "솔직한 선배의 고백 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 85, "unit": "초" },
+ "vars": { "heard": 0, "lied": 0 },
+ "places": { "hide": [-89,65] },
+ "cast": {
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-57,-48], "brave": true },
+  "w1": { "type": "studentA", "name": "분수 앞 학생", "at": [-45,-20], "brave": true },
+  "w2": { "type": "studentD", "name": "잔디 학생", "at": [-100,-80], "brave": true },
+  "w3": { "type": "studentB", "name": "계단 학생", "at": [-30,-60], "brave": true },
+  "fresh": { "type": "studentD", "name": "새내기", "at": [-68,-38], "later": true, "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-100,-85], "later": true, "brave": true }
+ },
+ "steps": [
+  {
+   "id": "hunt",
+   "objective": "목격자 세 명에게 물어보기",
+   "hint": "셋 다 봤다고 합니다. 서로 다른 곳에서요",
+   "talk": [
+    { "who": "w1", "text": "수영장 어디예요?", "do": [{"say": [["분수 앞 학생", "지하 2층이요. 엘리베이터는 1층까지만 가요. 왜냐고요? 젖어서요."]]},{"add": {"heard": 1}}] },
+    { "who": "w2", "text": "수영장 어디예요?", "do": [{"say": [["잔디 학생", "건강센터에서 등록하세요. 수영모는 개인 지참, 물도 개인 지참."]]},{"add": {"heard": 1}}] },
+    { "who": "w3", "text": "수영장 어디예요?", "do": [{"say": [["계단 학생", "어제 다녀왔어요. 물이 없어서 뛰어다녔지만 운동은 됐어요."]]},{"add": {"heard": 1}}] }
+   ],
+   "goal": { "var": {"name": "heard", "is": 3} },
+   "enter": [{"clock": "12:10"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  { "id": "answer", "objective": "한결 선배에게 돌아가기", "to": "han", "goal": {"near": {"to": "han", "r": 3}} },
+  {
+   "id": "verdict",
+   "objective": "결론 내리기",
+   "ask": {
+    "who": "han",
+    "text": "그래서, 수영장은 어디야?",
+    "seconds": 12,
+    "answers": [
+     {"text": "지하 2층", "do": [{"flag": "s1-pool-tradition"},{"say": [["한결 선배", "합격. 진실보다 전통을 골랐구나."]]},{"goto": "prank"}]},
+     {"text": "그런 거 없잖아요", "do": [{"flag": "s1-pool-skeptic"},{"say": [["한결 선배", "쉿. 그걸 소리 내서 말하면 어떡해. 7년을 지켰는데."]]},{"goto": "prank"}]},
+     {"text": "선배 마음속에요", "do": [{"flag": "s1-pool-heart"},{"say": [["한결 선배", "…그건 좀 맞다. 거긴 물이 차 있어."]]},{"goto": "prank"}]}
+    ]
+   }
+  },
+  {
+   "id": "prank",
+   "checkpoint": true,
+   "objective": "새내기에게 대답하기",
+   "enter": [{"spawn": ["fresh"]},{"say": [["새내기", "저기요! 혹시 수영장이 어디예요?"]]}],
+   "ask": {
+    "who": "fresh",
+    "text": "다들 말이 달라요. 진짜 있긴 있어요?",
+    "seconds": 10,
+    "answers": [
+     {"text": "지하 2층이에요", "do": [{"set": {"lied": 1}},{"flag": "s1-pool-lied"},{"say": [["나", "엘리베이터는 1층까지만 가요. 젖어서."],["새내기", "감사합니다! 과 동기 서른 명 데려올게요!"]]},{"goto": "run"}]},
+     {"text": "그런 건 없어요", "do": [{"flag": "s1-pool-truth"},{"say": [["새내기", "와, 연기 잘하신다. 진짜 있구나. 알려 주실 때까지 따라갈게요."]]},{"goto": "run"}]}
+    ]
+   }
+  },
+  {
+   "id": "run",
+   "objective": "미래관 앞까지 도망치기",
+   "to": "@hide",
+   "hint": "모퉁이를 돌면 시야가 끊깁니다",
+   "enter": [
+    { "if": {"when": {"var": {"name": "lied", "is": 1}}, "then": [{"spawn": ["gu"]},{"say": [["구 조교", "방금 새내기 서른 명이 오리발을 신고 왔습니다. 짚이는 분?"]]}], "else": [{"say": [["새내기", "선배님! 물 온도만요! 물 온도만!"]]}]} }
+   ],
+   "rules": [
+    { "type": "random", "every": [5,8], "most": 2, "pick": [{"do": [{"say": [["지나가던 학생", "거기 수영장 줄이에요? 저도 설게요."]]}]},{"do": [{"say": [[null,"잔디밭 스프링클러가 켜졌습니다. 오늘 가장 수영장에 가까운 순간입니다."]]},{"boost": {"seconds": 2, "speed": 8.6}}]}] }
+   ],
+   "on": [
+    { "when": {"all": [{"var": {"name": "lied", "is": 1}},{"after": 1.5}]}, "do": [{"walk": {"who": "gu", "to": "@hide", "speed": 4.4}}] },
+    { "when": {"all": [{"var": {"name": "lied", "is": 1}},{"near": {"who": "gu", "to": "player", "r": 12}}]}, "do": [{"say": [["구 조교", "거기 멈추세요! 수영모 영수증만 확인하겠습니다!"]]}] },
+    { "when": {"all": [{"var": {"name": "lied", "is": 0}},{"after": 0.5}]}, "do": [{"follow": {"who": ["fresh"], "gap": 3, "speed": 4.9}}] }
+   ],
+   "bonus": [
+    { "id": "s1-pool-fast-escape", "label": "미래관 앞까지 신속 이탈", "on": "leave", "when": {"not": {"after": 28}}, "money": 1500, "gold": 10, "line": ["한결 선배", "도주 속도만큼은 벌써 4학년급이네."] }
+   ],
+   "goal": { "near": {"to": "@hide", "r": 4} }
+  },
+  {
+   "id": "end1",
+   "objective": "숨 고르기",
+   "enter": [
+    { "if": {"when": {"var": {"name": "lied", "is": 1}}, "then": [{"say": [["구 조교", "…수영장이 있으면 좋긴 하겠네요. 다음엔 조용히 거짓말하세요."]]}], "else": [{"say": [["새내기", "졌습니다. 내년엔 제가 후배한테 알려 줄게요. 지하 3층이라고."]]}]} },
+    { "say": [["휴대폰", "[한결] 수고했다. 참고로 나도 1학년 때 수영복 입고 갔어."]] }
+   ],
+   "goal": { "after": 4 }
+  }
+ ]
+}

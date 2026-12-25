@@ -1,0 +1,347 @@
+[
+ {
+  "layer": 0,
+  "id": "asphalt_02",
+  "metres": [
+   3.000000238418579,
+   3.0
+  ],
+  "mean": [
+   0.1165,
+   0.1146,
+   0.1021
+  ],
+  "roughness": 0.77,
+  "authors": [
+   "Rob Tuytel"
+  ]
+ },
+ {
+  "layer": 1,
+  "id": "clean_asphalt",
+  "metres": [
+   2.0999999046325684,
+   2.0999999046325684
+  ],
+  "mean": [
+   0.0604,
+   0.0624,
+   0.063
+  ],
+  "roughness": 0.66,
+  "authors": [
+   "Dimitrios Savva"
+  ]
+ },
+ {
+  "layer": 2,
+  "id": "concrete_pavement_02",
+  "metres": [
+   1.8000000715255737,
+   1.8000000715255737
+  ],
+  "mean": [
+   0.2453,
+   0.2039,
+   0.1644
+  ],
+  "roughness": 0.784,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ },
+ {
+  "layer": 3,
+  "id": "concrete_wall_007",
+  "metres": [
+   2.1599998474121094,
+   2.1599998474121094
+  ],
+  "mean": [
+   0.2574,
+   0.2269,
+   0.1573
+  ],
+  "roughness": 0.774,
+  "authors": [
+   "Charlotte Baglioni",
+   "Dario Barresi",
+   "Rico Cilliers"
+  ]
+ },
+ {
+  "layer": 4,
+  "id": "concrete_floor_worn_001",
+  "metres": [
+   3.0,
+   3.000000238418579
+  ],
+  "mean": [
+   0.0932,
+   0.0945,
+   0.0901
+  ],
+  "roughness": 0.541,
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ]
+ },
+ {
+  "layer": 5,
+  "id": "granite_tile",
+  "metres": [
+   2.299999952316284,
+   2.299999952316284
+  ],
+  "mean": [
+   0.0772,
+   0.078,
+   0.0785
+  ],
+  "roughness": 0.544,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ },
+ {
+  "layer": 6,
+  "id": "granite_tile_03",
+  "metres": [
+   1.8020000457763672,
+   1.8020000457763672
+  ],
+  "mean": [
+   0.1338,
+   0.1087,
+   0.0886
+  ],
+  "roughness": 0.9,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ },
+ {
+  "layer": 7,
+  "id": "brick_pavement_02",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.0867,
+   0.0729,
+   0.0598
+  ],
+  "roughness": 0.88,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ },
+ {
+  "layer": 8,
+  "id": "red_brick",
+  "metres": [
+   1.399999976158142,
+   1.399999976158142
+  ],
+  "mean": [
+   0.2769,
+   0.1389,
+   0.0864
+  ],
+  "roughness": 0.923,
+  "authors": [
+   "Rob Tuytel"
+  ]
+ },
+ {
+  "layer": 9,
+  "id": "brick_wall_10",
+  "metres": [
+   1.8999998569488525,
+   1.8999998569488525
+  ],
+  "mean": [
+   0.0683,
+   0.0415,
+   0.031
+  ],
+  "roughness": 0.787,
+  "authors": [
+   "Dimitrios Savva"
+  ]
+ },
+ {
+  "layer": 10,
+  "id": "painted_plaster_wall",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.4058,
+   0.3674,
+   0.354
+  ],
+  "roughness": 0.919,
+  "authors": [
+   "Amal Kumar"
+  ]
+ },
+ {
+  "layer": 11,
+  "id": "beige_wall_002",
+  "metres": [
+   3.0,
+   3.000000238418579
+  ],
+  "mean": [
+   0.2311,
+   0.1592,
+   0.0926
+  ],
+  "roughness": 0.666,
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ]
+ },
+ {
+  "layer": 12,
+  "id": "long_white_tiles",
+  "metres": [
+   1.2699999809265137,
+   1.2699999809265137
+  ],
+  "mean": [
+   0.6255,
+   0.5803,
+   0.4931
+  ],
+  "roughness": 0.243,
+  "authors": [
+   "Jenelle van Heerden",
+   "Sergej Majboroda"
+  ]
+ },
+ {
+  "layer": 13,
+  "id": "square_tiled_wall",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.22,
+   0.1713,
+   0.1365
+  ],
+  "roughness": 0.724,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ },
+ {
+  "layer": 14,
+  "id": "wood_planks",
+  "metres": [
+   1.499999761581421,
+   1.499999761581421
+  ],
+  "mean": [
+   0.1929,
+   0.1006,
+   0.0418
+  ],
+  "roughness": 0.862,
+  "authors": [
+   "Amal Kumar"
+  ]
+ },
+ {
+  "layer": 15,
+  "id": "box_profile_metal_sheet",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.145,
+   0.019,
+   0.0087
+  ],
+  "roughness": 0.446,
+  "authors": [
+   "Amal Kumar"
+  ]
+ },
+ {
+  "layer": 16,
+  "id": "rusty_metal_02",
+  "metres": [
+   1.0,
+   1.0
+  ],
+  "mean": [
+   0.4134,
+   0.2894,
+   0.1368
+  ],
+  "roughness": 0.423,
+  "authors": [
+   "Rob Tuytel"
+  ]
+ },
+ {
+  "layer": 17,
+  "id": "leafy_grass",
+  "metres": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.3241,
+   0.2387,
+   0.1089
+  ],
+  "roughness": 0.685,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ },
+ {
+  "layer": 18,
+  "id": "dirt_floor",
+  "metres": [
+   2.0699996948242188,
+   2.0699996948242188
+  ],
+  "mean": [
+   0.476,
+   0.2656,
+   0.1307
+  ],
+  "roughness": 0.92,
+  "authors": [
+   "eye-candy.xyz"
+  ]
+ },
+ {
+  "layer": 19,
+  "id": "sakura_bark",
+  "metres": [
+   1.5999999046325684,
+   1.5999999046325684
+  ],
+  "mean": [
+   0.2061,
+   0.1457,
+   0.1025
+  ],
+  "roughness": 0.615,
+  "authors": [
+   "Charlotte Baglioni"
+  ]
+ }
+]

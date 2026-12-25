@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "side.way-vending",
+ "title": "버튼 하나 남은 자판기",
+ "at": [-420,383],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s1-fair" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["목마른 학생", "이 자판기, 이름표가 다 지워졌어요. 버튼은 하나고요."],["나", "뭐가 나오는데요?"],["목마른 학생", "그걸 알면 제가 여기서 20분째 서 있겠어요?"]],
+ "success": ["마지막 캔은 물이었습니다. 이렇게 맛있는 물은 처음입니다."],
+ "gold": ["자판기가 \"감사합니다\"라고 말했습니다. 전원은 꺼져 있었습니다."],
+ "fail": { "downed": "자판기 밑 동전을 줍는 자세로 누웠습니다.", "caught": "자판기가 목격자로 채택됐습니다." },
+ "cast": { "o": {"type": "studentA", "name": "목마른 학생", "at": [-418,384], "brave": true} },
+ "steps": [
+  {
+   "id": "b1",
+   "objective": "버튼 누르는 박자를 찾기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 자판기도 기분이 있습니다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "vm", "label": "자판기 기분", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 80, "keys": ["F", "Space"], "gauge": "vm", "hit": 14, "miss": 3}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [[null,"덜컹. 따뜻한 옥수수수프가 나왔습니다. 지금은 장마 전입니다."]]}]}],
+   "goal": { "after": 9 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "q1",
+   "objective": "옥수수수프를 어떻게 할까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "o",
+    "text": "뜨거워요. 근데 목은 말라요. 인생이 왜 이래요?",
+    "seconds": 14,
+    "answers": [{"text": "식혀 마셔요", "do": [{"say": [["목마른 학생", "후… 후… 알갱이가 마지막까지 안 나와요. 역시 인생."]]},{"goto": "q2"}]},{"text": "한 번 더 눌러요", "do": [{"say": [[null,"덜컹. 이번에는 우산이 나왔습니다. 자판기 맞나요?"],["목마른 학생", "…내일 비 온대요. 얘가 저보다 낫네."]]},{"goto": "q2"}]}]
+   }
+  },
+  {
+   "id": "q2",
+   "objective": "남은 동전은 하나",
+   "checkpoint": true,
+   "ask": {
+    "who": "o",
+    "text": "마지막 동전이에요. 누가 누를래요?",
+    "seconds": 14,
+    "answers": [{"text": "같이 누른다", "do": [{"say": [[null,"손가락 두 개가 버튼을 눌렀습니다. 덜컹. 물 두 캔이 나왔습니다."]]},{"goto": "end"}]},{"text": "자판기에게 맡긴다", "do": [{"say": [[null,"3초 뒤, 아무도 안 눌렀는데 덜컹 소리가 났습니다. 물입니다."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

@@ -1,0 +1,7 @@
+/** Light-map signatures of the baked streets, the same sums as in src/render/baked.ts, next to the ones the bake was made for: node tests/city/signatures.mjs [chunk ...] */
+import { existsSync, readFileSync } from 'node:fs';
+import { buildChunk } from '../../src/city/chunk.ts';
+import { loadFonts, loadIndex } from './helpers.ts';
+const signature = (parts) => { let h = 2166136261, n = 0; const mix = (v) => { h = Math.imul(h ^ (v & 0xffff), 16777619); h = Math.imul(h ^ (v >>> 16), 16777619); }; for (const p of parts) { const a = p.uv1; if (!a) continue; mix(a.length); for (let i = 0; i < p.material.length; i++) mix(p.material.charCodeAt(i)); for (let i = 0; i < a.length; i += 37) mix(Math.round(a[i] * 65535)); n += a.length; } return n + '-' + (h >>> 0).toString(16); };
+const file = new URL('../../public/assets/env/baked/index.json', import.meta.url), maps = existsSync(file) ? JSON.parse(readFileSync(file)).maps : [], ix = loadIndex(), fonts = loadFonts();
+for (const key of process.argv.length > 2 ? process.argv.slice(2) : ['-4_1', '-4_2', '-4_3', '-4_4', '-4_5', '-1_0', '0_-1', '0_0', '0_1']) for (const layer of ['base', 'detail']) { const [x, z] = key.split('_').map(Number), g = buildChunk(ix, x, z, 0, fonts, layer).geo, name = key + (layer === 'detail' ? '-detail' : ''), m = maps.find((q) => q.chunk === name), s = signature(g.parts); console.log(name, s, m ? (m.signature === s ? 'fits the bake' : 'DIFFERS from the bake ' + m.signature) : 'not baked'); }

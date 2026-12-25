@@ -1,0 +1,55 @@
+{
+ "format": 1,
+ "id": "side.tale-steps",
+ "title": "따라오는 발소리",
+ "at": [-205,-108],
+ "prompt": "괴담 동아리 \"설마\"의 부탁 듣기",
+ "when": { "all": [{"night": true},{"done": "story.s2-seat"}] },
+ "intro": [["설마 회장", "다람쥐길에 \"발소리 귀신\"이 있어요. 내가 내는 소리만큼 가까이 온대요."],["나", "안 내면요?"],["설마 회장", "안 온대요. 그래서 아무도 증명을 못 했어요."]],
+ "success": ["귀신의 정체는 이어폰을 낀 야간 산책 동호회장이었습니다. 발을 맞춰 걷고 있었습니다."],
+ "gold": ["끝까지 소리가 나지 않았습니다. 귀신이 당신을 귀신으로 신고했습니다."],
+ "fail": { "touch": "어깨에 손이 닿았습니다. \"저기요, 신발 끈 풀렸어요.\"", "downed": "비명이 제일 큰 소리였습니다.", "caught": "귀신보다 조교가 빨랐습니다." },
+ "reward": { "money": 9000, "credits": 0, "flags": ["tale-steps"] },
+ "medal": { "by": "time", "better": "low", "gold": 70, "unit": "초" },
+ "vars": { "n": 0 },
+ "places": { "goalp": [-181,-190], "back": [-205,-108] },
+ "cast": {
+  "ghost": { "type": "resident", "name": "발소리", "at": [-222,-96], "brave": true, "solid": false },
+  "club": { "type": "studentD", "name": "설마 회장", "at": [-203,-105], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "in",
+   "checkpoint": true,
+   "objective": "소리 녹음기 세 개 되찾기",
+   "hint": "뛰면 뛰어오고, 걸으면 걸어오고, 웅크리면 멈춥니다",
+   "enter": [{"remove": ["ghost"]},{"spawn": ["ghost"]},{"clock": "23:40"}],
+   "rules": [{"type": "collect", "items": [[-200,-128],[-194,-146],[-186,-168]], "label": "녹음기", "count": "n", "r": 2.2}],
+   "on": [
+    { "when": {"all": [{"after": 3},{"speed": {"atLeast": 5.6}}]}, "do": [{"walk": {"who": "ghost", "to": "player", "speed": 7.8}}], "again": 0.7 },
+    { "when": {"all": [{"after": 3},{"speed": {"atLeast": 2.6, "atMost": 5.6}}]}, "do": [{"walk": {"who": "ghost", "to": "player", "speed": 3.9}}], "again": 0.7 },
+    { "when": {"speed": {"atMost": 2.6}}, "do": [{"stop": ["ghost"]}], "again": 0.5 },
+    { "when": {"all": [{"after": 5},{"near": {"to": "ghost", "r": 1.5}}]}, "do": [{"fail": "touch"}] },
+    { "when": {"var": {"name": "n", "is": 1}}, "do": [{"say": [[null,"녹음기에서 자기 발소리가 납니다. 한 박자 늦게."]]}] },
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["녹음기", "\"…끈… 풀렸…\""],["나", "끈? 무슨 끈?"]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 3} }
+  },
+  {
+   "id": "turn",
+   "checkpoint": true,
+   "objective": "도망치지 말고 뒤돌아서 말 걸기",
+   "to": "ghost",
+   "enter": [{"stop": ["ghost"]},{"say": [["나", "…끈이 풀렸다고?"]]}],
+   "goal": { "near": {"to": "ghost", "r": 3.4} }
+  },
+  {
+   "id": "end1",
+   "objective": "귀신과 인사하기",
+   "enter": [
+    { "say": [["발소리", "아, 드디어! 신발 끈 풀렸다고 40분째 말했는데 자꾸 뛰시잖아요!"],["발소리", "혼자 걷기 무서워서 앞사람이랑 발을 맞춰요. 다들 도망가더라고요."],["설마 회장", "(수풀 속에서) 증명됐다! 무서운 건 귀신이 아니라 외로움이었어!"]] }
+   ],
+   "goal": { "after": 9 }
+  }
+ ]
+}

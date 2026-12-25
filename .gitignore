@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+.codexclaw/
+.DS_Store
+*.blend1
+public/libs/
+out/
+/devlog/
+.metadata_never_index
+.wrangler/

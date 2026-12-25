@@ -1,0 +1,94 @@
+{
+ "format": 1,
+ "id": "story.s4-wave",
+ "title": "파도는 왼쪽부터",
+ "chapter": "4학기 늦가을 · 정기전 주간",
+ "at": [-66,-36],
+ "prompt": "응원 연습 신호수 맡기",
+ "when": { "done": "story.s3-lost" },
+ "intro": [["한결 선배", "파도타기 연습인데 왼쪽이랑 오른쪽이 서로 안 보여. 네가 뛰면서 이어."],["나", "제가 파도예요?"],["한결 선배", "그래. 네가 파도다."]],
+ "success": ["파도가 광장을 세 바퀴 돌았습니다. 마지막 바퀴는 당신보다 빨랐습니다."],
+ "gold": ["파도가 멈추지 않습니다. 옆 동네까지 갔다가 돌아왔습니다."],
+ "fail": { "flat": "파도가 물웅덩이가 됐습니다.", "downed": "파도에 휩쓸렸습니다. 구조됐습니다.", "caught": "집단 기립 선동으로 상담했습니다." },
+ "reward": {
+  "money": 6000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s4-wave-double"}, "money": 1200, "note": "이중 파도타기 개발자 (+1,200원)" },
+   { "when": {"flag": "s4-wave-reverse"}, "money": 1200, "note": "역주행 파도 창시자 (+1,200원)" },
+   { "when": {"flag": "s4-wave-roar"}, "money": 1200, "note": "광장 전체 대합창 (+1,200원)" }
+  ]
+ },
+ "medal": { "by": "gauge:wave", "better": "high", "gold": 60, "unit": "%" },
+ "vars": { "lap": 0, "encore": 0 },
+ "places": { "l": [-45,-20], "r": [-75,-62], "t": [-100,-80] },
+ "cast": {
+  "l": { "type": "studentA", "name": "왼쪽 줄", "at": "@l", "brave": true },
+  "r": { "type": "studentB", "name": "오른쪽 줄", "at": "@r", "brave": true },
+  "t": { "type": "studentC", "name": "뒷줄", "at": "@t", "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "wave", "label": "파도", "start": 70, "good": "high", "perSecond": -3.1, "empty": [{"fail": "flat"}]}],
+ "steps": [
+  {
+   "id": "a",
+   "checkpoint": true,
+   "objective": "왼쪽 줄 앞에서 뛰어오르기",
+   "hint": "줄 앞에서 Space. 파도가 가라앉기 전에 다음 줄로",
+   "to": "@l",
+   "on": [{"when": {"all": [{"near": {"to": "@l", "r": 5}},{"airborne": 0.12}]}, "do": [{"gauge": {"wave": 26}},{"say": [["왼쪽 줄", "와아아아!"]]},{"goto": "b"}]}],
+   "enter": [{"clock": "16:40"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "b",
+   "objective": "오른쪽 줄 앞에서 뛰어오르기",
+   "hint": "줄 앞에서 Space",
+   "to": "@r",
+   "on": [{"when": {"all": [{"near": {"to": "@r", "r": 5}},{"airborne": 0.12}]}, "do": [{"gauge": {"wave": 26}},{"say": [["오른쪽 줄", "우와아아… 어? 왜 이쪽부터야?"]]},{"goto": "c"}]}]
+  },
+  {
+   "id": "c",
+   "objective": "뒷줄 앞에서 뛰어오르기",
+   "hint": "줄 앞에서 Space",
+   "to": "@t",
+   "on": [
+    { "when": {"all": [{"near": {"to": "@t", "r": 5}},{"airborne": 0.12}]}, "do": [{"gauge": {"wave": 26}},{"say": [["뒷줄", "우리 차례다! 드디어! 두 시간 기다렸다!"]]},{"goto": "d"}] }
+   ]
+  },
+  {
+   "id": "d",
+   "checkpoint": true,
+   "objective": "이번엔 거꾸로! 오른쪽 줄로",
+   "hint": "줄 앞에서 Space",
+   "to": "@r",
+   "enter": [{"say": [["한결 선배", "야, 저쪽 학교 신호수가 보고 있어! 거꾸로 돌려! 헷갈리게!"]]}],
+   "on": [{"when": {"all": [{"near": {"to": "@r", "r": 5}},{"airborne": 0.12}]}, "do": [{"gauge": {"wave": 22}},{"goto": "e"}]}]
+  },
+  {
+   "id": "e",
+   "objective": "마지막, 왼쪽 줄로",
+   "hint": "줄 앞에서 Space",
+   "to": "@l",
+   "bonus": [
+    { "id": "s4-wave-tsunami", "label": "파도 65% 이상 유지하며 역전 완주", "on": "leave", "when": {"gauge": {"id": "wave", "atLeast": 65}}, "money": 1800, "gold": 8, "line": ["왼쪽 줄", "파도가 너무 커서 중앙광장 분수까지 넘쳤어요!"] }
+   ],
+   "on": [
+    { "when": {"all": [{"near": {"to": "@l", "r": 5}},{"airborne": 0.12}]}, "do": [{"gauge": {"wave": 28}},{"say": [["저쪽 학교 신호수", "…졌다. 저기는 파도가 후진도 해."]]},{"goto": "encore"}] }
+   ]
+  },
+  {
+   "id": "encore",
+   "objective": "피날레 동작 정하기",
+   "enter": [{"gauge": {"wave": 40}}],
+   "ask": {
+    "who": "l",
+    "text": "저쪽 신호수까지 항복했어요! 피날레는 어떻게 갈까요?",
+    "seconds": 12,
+    "answers": [
+     {"text": "양쪽 동시 파도!", "do": [{"set": {"encore": 1}},{"flag": "s4-wave-double"},{"say": [["왼쪽 줄", "가운데서 부딪히면… 어, 그게 제일 멋지네! 가자!"]]},{"goto": "end"}]},
+     {"text": "한 번 더 거꾸로!", "do": [{"set": {"encore": 2}},{"flag": "s4-wave-reverse"},{"say": [["뒷줄", "우리 허리 아직 멀쩡합니다! 역주행 가즈아!"]]},{"goto": "end"}]},
+     {"text": "전원 함성 마무리!", "do": [{"set": {"encore": 3}},{"flag": "s4-wave-roar"},{"say": [["오른쪽 줄", "좋아요! 안암역 플랫폼까지 들리게 외칩시다!"]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+{
+ "format": 1,
+ "id": "side.way-snowroll",
+ "title": "골목 눈덩이 회수",
+ "at": [-600,245],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s5-quiet" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["제설 담당 학생", "눈덩이가 언덕을 내려가요! 처음엔 주먹만 했는데!"],["나", "지금은요?"],["제설 담당 학생", "냉장고요!"]],
+ "success": ["눈덩이가 멈췄습니다. 눈사람이 될 운명이었나 봅니다."],
+ "gold": ["눈덩이가 아무것도 안 삼켰습니다. 표지판 하나만 빼고요."],
+ "fail": { "gone": "눈덩이가 병원 앞까지 갔습니다. 접수 번호를 받았습니다.", "downed": "눈덩이 안에서 발견됐습니다.", "caught": "눈덩이도 소음 규정이 있습니다." },
+ "cast": {
+  "a": { "type": "studentA", "name": "제설 담당 학생", "at": [-603,247], "brave": true },
+  "b": { "type": "drone", "name": "눈덩이", "at": [-596,265], "brave": true, "solid": false },
+  "k": { "type": "studentD", "name": "목도리 꼬마", "at": [-593,295], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "run",
+   "objective": "눈덩이 앞질러 막기",
+   "to": "b",
+   "enter": [
+    { "walk": {"who": "b", "to": [-593,295], "speed": 3.6, "then": [{"walk": {"who": "b", "to": [-590,325], "speed": 5, "then": [{"walk": {"who": "b", "to": [-581,349], "speed": 5.4, "then": [{"fail": "gone"}]}}]}}]} },
+    { "boost": {"seconds": 3, "speed": 8.6} }
+   ],
+   "on": [{"when": {"after": 5}, "do": [{"say": [[null,"눈덩이가 장갑 두 짝과 광고판을 삼켰습니다. 점점 사람 같아집니다."]]}]}],
+   "goal": { "near": {"to": "b", "r": 2.8} },
+   "leave": [{"stop": ["b"]}]
+  },
+  {
+   "id": "part",
+   "objective": "눈사람 부품 네 개 찾기",
+   "checkpoint": true,
+   "hint": "당근, 단추, 나뭇가지, 그리고 모자",
+   "enter": [{"say": [["목도리 꼬마", "이거 우리 눈사람이에요? 코가 없잖아요. 코 없으면 냉장고예요."]]}],
+   "rules": [{"type": "collect", "items": [[-593,295],[-590,325],[-596,265],[-602,238]], "label": "눈사람 부품", "count": "n"}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["목도리 꼬마", "그건 당근이 아니라 오뎅이에요. …오뎅 코도 괜찮아요."]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "q",
+   "objective": "눈사람의 이름",
+   "ask": {
+    "who": "k",
+    "text": "이름은 내가 지을래요. 근데 하나 골라 주세요.",
+    "seconds": 16,
+    "answers": [{"text": "냉장고", "do": [{"say": [["목도리 꼬마", "냉장고야, 녹지 마. 내일 또 올게. 냉장고는 안 녹잖아."]]},{"goto": "end"}]},{"text": "구 조교", "do": [{"say": [["목도리 꼬마", "누구예요? 무서운 이름이네요. 잘 지켜 주겠다!"]]},{"goto": "end"}]},{"text": "네 이름", "do": [{"say": [["목도리 꼬마", "그럼 내가 두 명이네! 하나는 집에 가고 하나는 지켜요!"]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

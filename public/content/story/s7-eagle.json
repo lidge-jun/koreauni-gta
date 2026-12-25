@@ -1,0 +1,44 @@
+{
+ "format": 1,
+ "id": "story.s7-eagle",
+ "title": "점검 대상: 졸업 예정자",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-790,-342],
+ "prompt": "녹지운동장의 그림자 확인하기",
+ "when": { "done": "story.s7-ridge" },
+ "intro": [["수리-9", "시설 점검 로봇 수리-9입니다. 졸업 요건 미충족자를 발견했습니다."],["나", "저요? 이제 한 학기 남았는데요."],["수리-9", "미충족 항목: \"아무것도 두고 가지 않음\". 점검을 시작합니다."]],
+ "success": ["점검 종료. 수리-9의 고정핀은 무사히 돌려줬습니다. 하나만 기념으로 받았습니다."],
+ "gold": ["수리-9가 추천서를 써 줬습니다. 압축 파일로요."],
+ "fail": { "play": "점검 결과: 재검. 다음 비행은 바로 지금입니다.", "downed": "점검 중 안전사고가 발생했습니다. 서류 11종이 필요합니다.", "caught": "점검이 두 기관에서 동시에 나왔습니다." },
+ "reward": { "money": 20000, "credits": 2, "flags": ["suri-friend"], "note": "수리-9의 연락처" },
+ "medal": { "by": "time", "better": "low", "gold": 190, "unit": "초" },
+ "vars": {  },
+ "cast": { "bird": {"type": "eagle", "name": "수리-9", "at": [-812,-362], "later": true, "brave": true} },
+ "steps": [
+  { "id": "fight", "play": {"activity": "eagle", "override": {"limitS": 240}}, "enter": [{"clock": "17:20"},{"weather": {"to": "clear", "seconds": 6}}] },
+  {
+   "id": "talk",
+   "checkpoint": true,
+   "objective": "멈춘 수리-9에게 말 걸기",
+   "enter": [{"spawn": ["bird"]}],
+   "ask": {
+    "who": "bird",
+    "text": "질문. 점검이 끝나면 저는 무엇을 합니까?",
+    "seconds": 14,
+    "answers": [{"text": "쉬면 되지", "do": [{"say": [["수리-9", "\"쉬다\". 매뉴얼에 없는 단어입니다. 저장했습니다."]]},{"goto": "photo"}]},{"text": "구경하러 다녀", "do": [{"say": [["수리-9", "수락. 첫 구경 후보: 정오의 종소리. 3년간 데이터로만 들었습니다."]]},{"goto": "photo"}]},{"text": "같이 졸업할래?", "do": [{"say": [["수리-9", "졸업 요건 검색 중. 저는 등록금을 낸 적이 없습니다. …검토하겠습니다."]]},{"goto": "photo"}]}]
+   }
+  },
+  {
+   "id": "photo",
+   "checkpoint": true,
+   "objective": "수리-9의 증명사진 찍어 주기",
+   "hint": "날개까지 나오게 조금 물러서세요",
+   "rules": [
+    { "type": "photo", "subjects": {"bird": {"of": "bird", "label": "수리-9", "min": 6, "max": 24}}, "bad": [{"say": [["수리-9", "눈을 감았습니다. 저는 눈꺼풀이 없습니다. 그래도 다시 부탁합니다."]]}] }
+   ],
+   "goal": { "photo": "bird" },
+   "leave": [{"say": [["수리-9", "제 첫 사진입니다. 파일 이름을 \"친구가 찍음\"으로 저장했습니다."]]}]
+  },
+  { "id": "end1", "objective": "날아가는 수리-9 배웅하기", "goal": {"after": 5} }
+ ]
+}

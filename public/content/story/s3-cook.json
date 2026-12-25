@@ -1,0 +1,58 @@
+{
+ "format": 1,
+ "id": "story.s3-cook",
+ "title": "라면 스무 그릇",
+ "chapter": "3학기 가을 · 연락 두절",
+ "at": [-644,474],
+ "prompt": "합숙 저녁 당번 서기",
+ "when": { "done": "story.s3-alibi" },
+ "intro": [["모수진", "조별과제 합숙이에요. 저녁은 우리가. 스무 명, 냄비 하나."],["나", "계획은요?"],["모수진", "있었는데, 연락 두절 조원이 계획표로 불을 붙였어요."]],
+ "success": ["스무 그릇 완성. 연락 두절 조원이 설거지를 했습니다. 역사적인 밤입니다."],
+ "gold": ["면이 한 가닥도 안 불었습니다. 모수진이 공식을 적어 갔습니다."],
+ "fail": { "burn": "냄비가 숯이 됐습니다. 스무 명이 과자를 나눠 먹었습니다.", "downed": "라면 냄새에 쓰러졌습니다. 배고파서요.", "caught": "취사 금지 구역이었습니다. 구 조교님도 한 그릇 드셨습니다." },
+ "reward": { "money": 6000, "credits": 1 },
+ "medal": { "by": "gauge:pot", "better": "high", "gold": 70, "unit": "%" },
+ "vars": { "n": 0, "w": 0, "e": 0, "s": 0 },
+ "places": { "pot": [-646,460], "tap": [-640,474], "egg": [-628,474], "bag": [-615,514] },
+ "cast": { "su": {"type": "studentB", "name": "모수진", "at": [-648,462], "brave": true}, "mate": {"type": "studentA", "name": "연락 두절 조원", "at": [-643,458], "brave": true} },
+ "rules": [{"type": "gauge", "id": "pot", "label": "냄비", "start": 80, "good": "high", "perSecond": -1.5, "empty": [{"fail": "burn"}]}],
+ "steps": [
+  {
+   "id": "cook",
+   "checkpoint": true,
+   "objective": "물, 달걀, 스프를 냄비로 나르기",
+   "hint": "한 번에 하나씩. 냄비가 졸면 물이 급합니다",
+   "talk": [
+    { "at": "@tap", "text": "물 뜨기", "do": [{"drop": true},{"give": {"item": "w", "label": "물 한 양동이"}}], "again": true, "when": {"all": [{"not": {"any": [{"holding": "w"},{"holding": "e"},{"holding": "s"}]}},{"gauge": {"id": "pot", "atMost": 62}}]} },
+    { "at": "@egg", "text": "달걀 줍기", "do": [{"drop": true},{"give": {"item": "e", "label": "달걀 스무 개"}}], "again": true, "when": {"all": [{"not": {"any": [{"holding": "w"},{"holding": "e"},{"holding": "s"}]}},{"var": {"name": "e", "is": 0}}]} },
+    { "at": "@bag", "text": "스프 찾기", "do": [{"drop": true},{"give": {"item": "s", "label": "스프 스무 봉지"}}], "again": true, "when": {"all": [{"not": {"any": [{"holding": "w"},{"holding": "e"},{"holding": "s"}]}},{"var": {"name": "s", "is": 0}}]} },
+    { "at": "@pot", "text": "물 붓기", "do": [{"drop": true},{"add": {"w": 1}},{"gauge": {"pot": 30}},{"say": [["모수진", "수위 회복. 3.2리터예요."]]}], "again": true, "when": {"holding": "w"} },
+    { "at": "@pot", "text": "달걀 넣기", "do": [{"drop": true},{"set": {"e": 1}},{"say": [["연락 두절 조원", "껍데기도 넣었어요? 칼슘이네."]]}], "again": true, "when": {"holding": "e"} },
+    { "at": "@pot", "text": "스프 넣기", "do": [{"drop": true},{"set": {"s": 1}},{"say": [["모수진", "나트륨 총량은… 계산하지 않을게요."]]}], "again": true, "when": {"holding": "s"} }
+   ],
+   "on": [{"when": {"gauge": {"id": "pot", "atMost": 35}}, "do": [{"say": [["연락 두절 조원", "저기, 냄비에서 말하는 소리가 나는데요. \"물\"이래요."]]}]}],
+   "goal": { "all": [{"var": {"name": "e", "is": 1}},{"var": {"name": "s", "is": 1}},{"var": {"name": "w", "atLeast": 1}}] },
+   "enter": [{"clock": "20:10"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "fire",
+   "checkpoint": true,
+   "objective": "부채질로 불 살리기",
+   "enter": [{"freeze": true},{"say": [["모수진", "불이 약해요! 부채! 번갈아요, 번갈아!"]]}],
+   "rules": [{"type": "gauge", "id": "fire", "label": "불", "start": 20, "good": "high", "perSecond": -7},{"type": "mash", "keys": ["A", "D"], "gauge": "fire", "add": 5}],
+   "goal": { "gauge": {"id": "fire", "atLeast": 96} },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "talk",
+   "objective": "모닥불 앞에서",
+   "ask": {
+    "who": "mate",
+    "text": "…저 사실, 처음에 뭘 해야 할지 몰라서 읽씹했어요.",
+    "seconds": 18,
+    "answers": [{"text": "다음엔 모른다고 해요", "do": [{"say": [["연락 두절 조원", "그 말이 제일 어려워요. 라면 넣는 것보다."],["모수진", "저도요. 저는 모르면 표를 만들어요."]]},{"goto": "end1"}]},{"text": "나도 그럴 때 있어", "do": [{"say": [["연락 두절 조원", "그럼 우리 그럴 때 물결표만 보내기로 해요. \"~\". 살아 있다는 뜻."],["모수진", "좋은 규약이네요. 채택합니다."]]},{"goto": "end1"}]}]
+   }
+  },
+  { "id": "end1", "objective": "라면 먹기", "enter": [{"say": [[null,"바람이 불고, 스무 개의 후루룩 소리가 언덕을 채웁니다."],["휴대폰", "[조별과제방] 연락 두절 조원: ~"]]}], "goal": {"after": 7} }
+ ]
+}

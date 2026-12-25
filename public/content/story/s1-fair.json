@@ -1,0 +1,110 @@
+{
+ "format": 1,
+ "id": "story.s1-fair",
+ "title": "동아리 네 곳, 다리 두 개",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "at": [-242,22],
+ "prompt": "동아리 박람회 구경하기",
+ "when": { "done": "story.s1-night" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["한결 선배", "오늘 하루만 전부 해 볼 수 있어. 내일부터는 골라야 되고."],["나", "선배는 어디 들었어요?"],["한결 선배", "열한 군데. 전부 유령 회원이야. 진짜 유령 동아리도 있고."]],
+ "success": ["어디에도 안 들었는데 네 군데 모두 이름을 외웠습니다."],
+ "gold": ["네 동아리가 서로 데려가겠다고 가위바위보를 했습니다."],
+ "fail": { "seen": "탐정 동아리 비밀이 들통났습니다. 비밀은 \"부원이 한 명\"이었습니다.", "downed": "동아리 소개 책자를 덮고 누웠습니다.", "caught": "상담 동아리는 없습니다. 상담만 있습니다." },
+ "cast": {
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-240,24], "brave": true },
+  "a": { "type": "studentA", "name": "밴드 부장", "at": [-225,43], "brave": true },
+  "b": { "type": "studentB", "name": "탐정 부장", "at": [-238,65], "brave": true },
+  "w": { "type": "studentD", "name": "의심스러운 부원", "at": [-266,99], "brave": true, "patrol": [[-266,99],[-289,109]], "speed": 1.1 },
+  "c": { "type": "resident", "name": "명상 동아리 회장", "at": [-309,132], "brave": true },
+  "d": { "type": "studentC", "name": "도시락 연구회장", "at": [-337,170], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "밴드 체험. 박자에 맞춰 두드리기",
+   "checkpoint": true,
+   "to": "a",
+   "enter": [{"clock": "13:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "talk": [{"who": "a", "text": "드럼 앞에 앉기", "do": [{"goto": "a2"}]}]
+  },
+  {
+   "id": "a2",
+   "objective": "신입 환영 합주",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "j", "label": "합주", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 98, "keys": ["A", "D", "W"], "gauge": "j", "hit": 6, "miss": 2}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["밴드 부장", "잘하는데? 아니, 열심히 하는데? 우리는 그게 더 좋아!"]]}]}],
+   "bonus": [
+    { "id": "s1-fair-groove", "label": "합주 리듬 50% 이상 유지", "on": "leave", "when": {"gauge": {"id": "j", "atLeast": 50}}, "money": 1200, "gold": 8, "line": ["밴드 부장", "박자 감각 미쳤다! 내일 합주실 열쇠 줄게!"] }
+   ],
+   "goal": { "after": 14 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "b",
+   "objective": "탐정 동아리의 첫 의뢰 받기",
+   "checkpoint": true,
+   "talk": [{"who": "b", "text": "의뢰 듣기", "do": [{"say": [["탐정 부장", "저 부원이 매일 어디론가 사라져요. 부원은 저 사람 하나예요."]]},{"goto": "b2"}]}]
+  },
+  {
+   "id": "b2",
+   "objective": "의심스러운 부원을 몰래 따라가기",
+   "checkpoint": true,
+   "to": [-289,109],
+   "hint": "돌아선 사이에 움직이세요. C로 웅크리면 덜 보입니다",
+   "rules": [
+    { "type": "gauge", "id": "eye", "label": "의심", "start": 0, "good": "low", "full": [{"fail": "seen"}] },
+    { "type": "stealth", "id": "eye", "watchers": ["w"], "range": 9, "angle": 75, "fill": 3.6, "cool": 4 }
+   ],
+   "bonus": [
+    { "id": "s1-fair-ghost", "label": "의심 10% 이하 완벽 미행", "on": "leave", "when": {"gauge": {"id": "eye", "atMost": 10}}, "money": 2000, "gold": 15, "line": ["탐정 부장", "완벽한 미행이에요! 부원이 아직도 혼자 걸은 줄 알아요!"] }
+   ],
+   "goal": { "near": {"to": [-289,109], "r": 3} },
+   "leave": [{"say": [["의심스러운 부원", "(전화) 응, 엄마. 동아리? 재밌어. 부장님이 날 감시하는 게 특히."]]}]
+  },
+  {
+   "id": "c",
+   "objective": "명상 동아리. 8초 동안 아무것도 안 하기",
+   "checkpoint": true,
+   "to": [-309,132],
+   "hint": "가만히 서 있으세요. 생각도 하지 말라고 합니다",
+   "on": [{"when": {"after": 9}, "do": [{"say": [["명상 동아리 회장", "방금 김밥 생각했죠. 괜찮아요. 저도 했어요."]]}]}],
+   "goal": { "all": [{"near": {"to": [-309,132], "r": 5}},{"still": 8}] }
+  },
+  {
+   "id": "d",
+   "objective": "도시락 연구회의 재료 다섯 개 모으기",
+   "checkpoint": true,
+   "hint": "시식 시간이 다가옵니다",
+   "rules": [{"type": "collect", "items": [[-318,146],[-326,158],[-337,170],[-333,182],[-326,198]], "label": "도시락 재료", "count": "n"}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["도시락 연구회장", "그 계란말이는 논문 세 편짜리예요. 조심히 들어 주세요."]]}]}],
+   "goal": { "var": {"name": "n", "is": 5} }
+  },
+  {
+   "id": "q",
+   "objective": "어디에 들어갈까?",
+   "ask": {
+    "who": "han",
+    "text": "자, 신청서 한 장. 어디에 낼래?",
+    "seconds": 18,
+    "answers": [
+     {"text": "네 군데 다", "do": [{"flag": "s1-fair-all"},{"say": [["한결 선배", "너 그러다 나처럼 된다. …좋은 뜻으로도, 나쁜 뜻으로도."]]},{"goto": "end"}]},
+     {"text": "아무 데도", "do": [{"flag": "s1-fair-none"},{"say": [["한결 선배", "그럼 내일도 다 놀러 가면 되겠네. 천잰데?"]]},{"goto": "end"}]},
+     {"text": "새로 만들래요", "do": [{"flag": "s1-fair-new"},{"say": [["한결 선배", "이름은? \"길 잃은 사람들\"? 야, 그건 내가 1호 부원이다."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ],
+ "reward": {
+  "money": 7000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s1-fair-all"}, "money": 1000, "note": "네 동아리 명예회원 (+1,000원)" },
+   { "when": {"flag": "s1-fair-none"}, "money": 1000, "note": "자유로운 영혼 (+1,000원)" },
+   { "when": {"flag": "s1-fair-new"}, "money": 1000, "note": "\"길 잃은 사람들\" 창립 멤버 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 160, "unit": "초" }
+}

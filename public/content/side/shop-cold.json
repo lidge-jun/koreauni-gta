@@ -1,0 +1,114 @@
+{
+ "format": 1,
+ "id": "side.shop-cold",
+ "title": "3년짜리 침묵",
+ "at": [-416,478],
+ "prompt": "두 가게 사이의 심부름",
+ "when": { "done": "story.s2-flood" },
+ "intro": [["전집 사장님", "건너편 빵집에 이 말 좀 전해 줘. \"연기 때문에 못 살겠다.\""],["나", "바로 건너편인데요."],["전집 사장님", "3년째 말 안 해. 이유? …이유는 저쪽이 알아."]],
+ "success": ["두 가게가 벽을 텄습니다. 전을 넣은 빵이 나왔습니다. 의외로 맛있습니다."],
+ "gold": ["거짓말 하나 없이 화해시켰습니다. 외교관 추천서가 두 장 생겼습니다."],
+ "fail": { "war": "반죽이 날아다녔습니다. 양쪽 다 명중률이 높았습니다.", "downed": "전과 빵 사이에 끼었습니다.", "caught": "전령은 공격하지 않는 법인데, 상담은 합니다." },
+ "reward": { "money": 10000, "credits": 0, "flags": ["two-shops"] },
+ "medal": { "by": "gauge:peace", "better": "high", "gold": 70, "unit": "%" },
+ "vars": { "n": 0 },
+ "places": { "j": [-415,502], "b": [-418,412] },
+ "cast": {
+  "j": { "type": "shopkeeper", "name": "전집 사장님", "at": [-412,474], "brave": true },
+  "b": { "type": "shopkeeper", "name": "빵집 사장님", "at": [-420,388], "brave": true },
+  "k": { "type": "studentA", "name": "단골 꼬마", "at": [-421,354], "brave": true },
+  "c": { "type": "resident", "name": "고양이 집사", "at": [-411,532], "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "peace", "label": "평화", "start": 45, "good": "high", "empty": [{"fail": "war"}]}],
+ "steps": [
+  {
+   "id": "a",
+   "objective": "빵집 사장님에게 전하기",
+   "checkpoint": true,
+   "enter": [{"clock": "15:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "talk": [{"who": "b", "text": "말 전하기", "do": [{"goto": "a2"}]}]
+  },
+  {
+   "id": "a2",
+   "objective": "\"연기 때문에 못 살겠다\"를 어떻게 전할까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "저 집에서 보냈지? 뭐래?",
+    "seconds": 16,
+    "answers": [{"text": "그대로 전한다", "do": [{"gauge": {"peace": -10}},{"say": [["빵집 사장님", "연기? 우리 밀가루 때문에 자기 전이 바삭한 줄도 모르고!"]]},{"goto": "smell"}]},{"text": "부드럽게 전한다", "do": [{"gauge": {"peace": 12}},{"say": [["나", "\"요즘 연기가 많던데, 화덕은 괜찮으냐\"고요."],["빵집 사장님", "…화덕 걱정을 해? 저 양반이? 요즘 아픈가?"]]},{"goto": "smell"}]},{"text": "손짓으로만", "do": [{"gauge": {"peace": 4}},{"say": [["빵집 사장님", "그게 연기야, 문어야? 문어를 구웠대?"]]},{"goto": "smell"}]}]
+   }
+  },
+  {
+   "id": "smell",
+   "objective": "답장을 식기 전에 배달하기",
+   "checkpoint": true,
+   "to": "j",
+   "hint": "갓 구운 빵입니다. 부딪히면 부서집니다",
+   "enter": [{"give": {"item": "bread", "label": "소금빵"}},{"say": [["빵집 사장님", "이거 갖다줘. \"소금은 넣었다\"고 해. 알아들을 거야."]]}],
+   "rules": [
+    { "type": "carry", "item": "bread", "label": "소금빵" },
+    { "type": "timer", "seconds": 80, "label": "빵 온기", "end": [{"gauge": {"peace": -8}},{"time": 40}] },
+    { "type": "crowd", "style": "oncoming", "from": "@b", "to": "@j", "count": 4 }
+   ],
+   "on": [{"when": {"event": "bump"}, "do": [{"gauge": {"peace": -3}},{"say": [[null,"빵 부스러기가 비둘기를 부릅니다. 비둘기가 비둘기를 부릅니다."]]}], "again": 6}],
+   "talk": [{"who": "j", "text": "빵 건네기", "do": [{"drop": true},{"say": [["전집 사장님", "…소금을 넣었어? 3년 전에 내가 빼라고 한 걸?"]]},{"goto": "why"}]}]
+  },
+  {
+   "id": "why",
+   "objective": "3년 전 무슨 일이 있었을까? 증인 찾기",
+   "checkpoint": true,
+   "hint": "오래된 단골 둘이 서로 다른 반쪽을 알고 있습니다",
+   "talk": [
+    { "who": "k", "text": "꼬마에게 묻기", "do": [{"add": {"n": 1}},{"say": [["단골 꼬마", "빵집 아저씨가 새 빵 이름을 \"전보다 맛있는 빵\"이라고 했어요."]]}] },
+    { "who": "c", "text": "고양이 집사에게 묻기", "do": [{"add": {"n": 1}},{"say": [["고양이 집사", "\"전보다\"를 \"부침개보다\"로 읽었지, 전집이. 그날부터야."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 2} }
+  },
+  {
+   "id": "truth",
+   "objective": "오해를 어떻게 풀까?",
+   "checkpoint": true,
+   "enter": [{"say": [["나", "\"예전보다 맛있는 빵\"이었는데… 부침개 전이 되어 버렸네."]]}],
+   "ask": {
+    "text": "띄어쓰기 하나가 3년을 만들었습니다.",
+    "seconds": 18,
+    "answers": [{"text": "간판을 직접 보여 준다", "do": [{"gauge": {"peace": 18}},{"say": [["나", "글자로 생긴 일은 글자로 풀어야지."]]},{"goto": "sign"}]},{"text": "둘을 한자리에 부른다", "do": [{"gauge": {"peace": 10}},{"say": [["나", "가운데가 어디더라. 고양이가 자는 데."]]},{"goto": "sign"}]},{"text": "고양이에게 맡긴다", "do": [{"gauge": {"peace": 14}},{"say": [[null,"고양이는 두 가게 모두에서 밥을 먹고 있었습니다. 이중생활입니다."]]},{"goto": "sign"}]}]
+   }
+  },
+  {
+   "id": "sign",
+   "objective": "옛날 간판을 들고 전집으로",
+   "checkpoint": true,
+   "to": "j",
+   "hint": "기울면 반대쪽 키로 버티세요",
+   "enter": [{"give": {"item": "sign", "label": "옛날 간판"}}],
+   "rules": [
+    { "type": "carry", "item": "sign", "label": "옛날 간판", "top": 4.6 },
+    { "type": "balance", "id": "peace", "sway": 1.2, "spill": 3 },
+    { "type": "wind", "x": 1, "z": 0.6, "gust": 0.8 }
+   ],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["지나가던 손님", "어, 그 빵 아직 팔아요? 이름이 웃겨서 샀었는데."]]}]}],
+   "talk": [{"who": "j", "text": "간판 보여 주기", "do": [{"drop": true},{"say": [["전집 사장님", "\"예전보다\"… \"예전\"이 떨어져 나간 거였어? 바람에?"]]},{"goto": "meet"}]}]
+  },
+  {
+   "id": "meet",
+   "objective": "가운데서 기다리기",
+   "checkpoint": true,
+   "to": [-416,442],
+   "hint": "두 사장님이 나올 때까지 3초 가만히",
+   "enter": [{"walk": {"who": "j", "to": [-414,444], "speed": 1.4}},{"walk": {"who": "b", "to": [-418,439], "speed": 1.6}}],
+   "goal": { "all": [{"near": {"to": [-416,442], "r": 8}},{"still": 3}] }
+  },
+  {
+   "id": "hand",
+   "objective": "3년 만의 첫마디",
+   "ask": {
+    "who": "j",
+    "text": "…뭐라고 하지? 하나 골라 줘.",
+    "seconds": 16,
+    "answers": [{"text": "\"밥 먹었냐\"", "do": [{"say": [["빵집 사장님", "…안 먹었다. 전 냄새 맡으면서 3년을 굶었다."]]},{"goto": "end"}]},{"text": "\"간판 달아 줄까\"", "do": [{"say": [["빵집 사장님", "\"전보다\"는 이제 빼자. 아니, 둬. 그것 때문에 유명해."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

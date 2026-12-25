@@ -1,0 +1,111 @@
+{
+ "format": 1,
+ "id": "side.hill-pace",
+ "title": "언덕 마라톤 꼴찌 지킴이",
+ "at": [-85,140],
+ "prompt": "언덕 마라톤 맨 뒤에서 뛰기",
+ "when": { "done": "story.s3-read" },
+ "vars": { "n": 0 },
+ "intro": [["마라톤 진행자", "맨 뒤에서 뛰어 줄 사람이 필요해요. 꼴찌가 혼자가 아니게요."],["나", "빨리 안 뛰어도 돼요?"],["마라톤 진행자", "절대 빨리 뛰면 안 돼요. 그게 제일 어려워요."]],
+ "success": ["꼴찌가 결승선을 넘었습니다. 1등보다 박수가 컸습니다."],
+ "gold": ["한 번도 앞서지 않았습니다. 꼴찌가 당신에게 메달을 걸어 줬습니다."],
+ "fail": { "alone": "꼴찌가 혼자 뛰었습니다. 그래도 완주했습니다. 당신은 못 했습니다.", "downed": "꼴찌가 꼴찌를 부축했습니다.", "caught": "맨 뒤에서 뛰니 조교에게 제일 먼저 잡혔습니다." },
+ "medal": { "by": "gauge:heart", "better": "high", "gold": 70, "unit": "%" },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "heart",
+   "label": "마음",
+   "start": 60,
+   "good": "high",
+   "changes": [{"while": {"near": {"to": "r", "r": 6}}, "add": 1},{"while": {"far": {"to": "r", "r": 13}}, "add": -3}],
+   "empty": [{"fail": "alone"}]
+  }
+ ],
+ "cast": {
+  "r": { "type": "resident", "name": "예순여덟 살 참가자", "at": [-83,138], "brave": true },
+  "k": { "type": "studentD", "name": "물 나눠 주는 꼬마", "at": [-9,47], "brave": true },
+  "d": { "type": "studentC", "name": "포기하려는 참가자", "at": [-104,-57], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "첫 언덕. 참가자 곁에서 뛰기",
+   "checkpoint": true,
+   "to": "r",
+   "hint": "곁 5m. 앞서면 마음이 줄어듭니다",
+   "enter": [
+    { "clock": "09:00" },
+    { "weather": {"to": "clear", "seconds": 5} },
+    { "walk": {"who": "r", "to": [-47,94], "speed": 2.4, "then": [{"walk": {"who": "r", "to": [-28,71], "speed": 2, "then": [{"walk": {"who": "r", "to": [-9,47], "speed": 2}}]}}]} }
+   ],
+   "rules": [{"type": "near", "who": "r", "r": 5, "seconds": 38, "done": [{"goto": "k"}]}],
+   "on": [
+    { "when": {"after": 8}, "do": [{"say": [["예순여덟 살 참가자", "아들이 그래. \"엄마, 그 나이에 왜 뛰어.\" 그래서 뛰는 거야."]]}] },
+    { "when": {"after": 22}, "do": [{"say": [["예순여덟 살 참가자", "여기 학교 다닐 뻔했어. 붙었는데, 못 왔지. 그때는 그랬어."]]}] }
+   ]
+  },
+  {
+   "id": "k",
+   "objective": "물 마시는 곳",
+   "checkpoint": true,
+   "talk": [{"who": "k", "text": "물 두 잔 받기", "do": [{"gauge": {"heart": 8}},{"say": [["물 나눠 주는 꼬마", "꼴찌예요? 축하해요! 꼴찌한테만 주는 사탕이 있어요!"]]},{"goto": "kq"}]}]
+  },
+  {
+   "id": "kq",
+   "objective": "사탕은 누가 먹을까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "r",
+    "text": "하나네. 자네 먹게. 나는 당 떨어질 나이는 지났어.",
+    "seconds": 14,
+    "answers": [{"text": "반으로 나눠요", "do": [{"gauge": {"heart": 8}},{"say": [["예순여덟 살 참가자", "(깨문다) 자, 큰 쪽이 자네 거. 이거 규칙 위반 아니지?"]]},{"goto": "two"}]},{"text": "완주하면 드세요", "do": [{"gauge": {"heart": 10}},{"say": [["예순여덟 살 참가자", "목표가 생겼구먼. 완주보다 사탕이 낫네, 솔직히."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "정문을 지나 광장으로",
+   "checkpoint": true,
+   "to": "r",
+   "hint": "곁 5m. 오르막에서는 더 느려집니다",
+   "enter": [
+    { "walk": {"who": "r", "to": [-20,-21], "speed": 2.2, "then": [{"walk": {"who": "r", "to": [-62,-30], "speed": 2, "then": [{"walk": {"who": "r", "to": [-94,-57], "speed": 2}}]}}]} }
+   ],
+   "rules": [{"type": "near", "who": "r", "r": 5, "seconds": 42, "done": [{"goto": "d"}]}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [[null,"정문을 지날 때 참가자가 잠깐 멈췄습니다. 문기둥을 손으로 한 번 짚었습니다."]]}] },
+    { "when": {"after": 24}, "do": [{"say": [["예순여덟 살 참가자", "45년 만에 등교하네. 지각이 좀 길었지?"]]}] }
+   ]
+  },
+  {
+   "id": "d",
+   "objective": "길가에 앉아 있는 참가자",
+   "checkpoint": true,
+   "talk": [{"who": "d", "text": "말 걸기", "do": [{"goto": "dq"}]}],
+   "enter": [{"follow": {"who": ["r"], "gap": 1.4, "speed": 4.6}}]
+  },
+  {
+   "id": "dq",
+   "objective": "포기하려는 참가자에게",
+   "checkpoint": true,
+   "ask": {
+    "who": "d",
+    "text": "전 1등 하려고 나왔는데 다리가… 이제 의미 없어요.",
+    "seconds": 16,
+    "answers": [{"text": "꼴찌 자리 비었어요", "do": [{"gauge": {"heart": 8}},{"say": [["포기하려는 참가자", "…꼴찌도 자리가 있어요? 그럼 그거 할게요. 셋이서."]]},{"goto": "last"}]},{"text": "같이 걸어요", "do": [{"gauge": {"heart": 6}},{"say": [["예순여덟 살 참가자", "젊은이, 나는 45년 늦었어. 자네는 5분 늦은 거야."]]},{"goto": "last"}]}]
+   },
+   "enter": [{"follow": {"who": ["r"], "gap": 1.4, "speed": 4.6}}]
+  },
+  {
+   "id": "last",
+   "objective": "셋이서 결승선까지",
+   "to": [-151,-115],
+   "hint": "너무 앞서가면 놓칩니다. 결승선은 셋이 같이",
+   "rules": [{"type": "followers", "who": ["r", "d"], "count": "n", "gap": 1.4, "speed": 4, "stray": 26, "lost": [{"fail": "alone"}]},{"type": "limit", "speed": 4}],
+   "on": [{"when": {"after": 5}, "do": [{"say": [[null,"먼저 들어간 사람들이 결승선에서 돌아 나와 양옆에 서 있습니다."]]}]}],
+   "goal": { "near": {"to": [-151,-115], "r": 4} },
+   "leave": [{"say": [["마라톤 진행자", "마지막 참가자, 들어옵니다! 기록은… 45년 1시간 12분!"]]}]
+  }
+ ],
+ "reward": { "money": 12000, "credits": 0 }
+}

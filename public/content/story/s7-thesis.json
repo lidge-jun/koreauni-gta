@@ -1,0 +1,97 @@
+{
+ "format": 1,
+ "id": "story.s7-thesis",
+ "title": "도주 경로에 관한 연구",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-143,-126],
+ "prompt": "구 조교의 부탁 들어 보기",
+ "when": { "done": "story.s6-tiger" },
+ "intro": [
+  ["구 조교", "앉으세요. 잡으러 온 게 아닙니다. 제 박사 논문 이야기입니다."],
+  ["구 조교", "제목은 \"도심 캠퍼스에서 학생의 도주 경로 최적화\". 표본은 당신 한 명입니다."],
+  ["나", "…지금까지 저를 쫓은 게?"],
+  ["구 조교", "절반은 업무, 절반은 자료 수집이었습니다."]
+ ],
+ "success": ["마지막 자료가 채워졌습니다. 구 조교는 9년 만에 웃었습니다. 0.7초간요."],
+ "gold": ["도주 시간이 표본 평균보다 짧습니다. 논문 결론이 바뀌었습니다."],
+ "fail": { "downed": "표본이 쓰러졌습니다. 이상치로 처리합니다.", "caught": "잡혔습니다. 표본이 이러면 곤란합니다. 다시 하죠.", "time": "인쇄소가 닫혔습니다. 논문은 1년을 더 기다립니다." },
+ "reward": {
+  "money": 8000,
+  "credits": 1,
+  "flags": ["gu-friend"],
+  "note": "구 조교가 경고 한 단계를 눈감아 줍니다",
+  "branches": [
+   { "when": {"flag": "s7-thesis-chaser"}, "money": 1500, "note": "논문 헌사: 쫓게 해 준 이에게 (+1,500원)" },
+   { "when": {"flag": "s7-thesis-drummer"}, "money": 1500, "note": "논문 헌사: 9년 전 드러머에게 (+1,500원)" },
+   { "when": {"flag": "s7-thesis-squirrel"}, "money": 1500, "note": "논문 헌사: 참고인 다람쥐에게 (+1,500원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 95, "unit": "초" },
+ "vars": { "page": 0 },
+ "places": { "away": [-216,-112], "print": [-20,-225] },
+ "cast": { "gu": {"type": "assistant", "name": "구 조교", "at": [-146,-124], "brave": true}, "shop": {"type": "shopkeeper", "name": "인쇄소 사장님", "at": [-18,-228], "brave": true} },
+ "steps": [
+  {
+   "id": "deal",
+   "objective": "구 조교의 제안 듣기",
+   "ask": {
+    "who": "gu",
+    "text": "마지막으로 한 번만, 진심으로 도망쳐 주시겠습니까?",
+    "seconds": 12,
+    "answers": [{"text": "진심으로요?", "do": [{"say": [["구 조교", "네. 저도 진심으로 쫓겠습니다. 운동화도 샀습니다."]]},{"goto": "run"}]},{"text": "논문에 제 이름은요?", "do": [{"say": [["구 조교", "\"익명의 호랑이 이용자\"로 들어갑니다."]]},{"goto": "run"}]}]
+   },
+   "enter": [{"clock": "21:40"},{"weather": {"to": "cloudy", "seconds": 6}}]
+  },
+  {
+   "id": "run",
+   "checkpoint": true,
+   "objective": "구 조교의 시야에서 벗어나기",
+   "to": "@away",
+   "hint": "모퉁이 뒤에서 시야를 끊으세요. 웅크리면 더 안 보입니다",
+   "rules": [
+    { "type": "chaser", "who": ["gu"], "speed": 6.3, "delay": 3, "hold": 1.1, "lose": 4, "lost": [{"goto": "caughtup"}], "caught": [{"fail": "caught"}] },
+    { "type": "random", "every": [5,8], "most": 2, "pick": [{"do": [{"say": [["구 조교", "좌회전! 예상대로입니다! 신뢰도 95%!"]]}]},{"do": [{"say": [["구 조교", "속도가… 1학년 때보다… 빨라졌군요…!"]]},{"boost": {"seconds": 2.5, "speed": 8.8}}]}] }
+   ],
+   "bonus": [
+    { "id": "s7-thesis-sprint", "label": "구 조교 추격 22초 내 이탈 성공", "on": "leave", "when": {"not": {"after": 22}}, "money": 2000, "gold": 12, "line": ["구 조교", "이 속도면 박사 논문이 최우수상 감입니다!"] }
+   ],
+   "goal": { "near": {"to": "@away", "r": 5} }
+  },
+  {
+   "id": "caughtup",
+   "objective": "원고 받기",
+   "enter": [{"walk": {"who": "gu", "to": "player", "speed": 5}},{"drop": true},{"say": [["구 조교", "완벽합니다… 헉… 이제 바람에 날아가기 전에 인쇄소로…"],[null,"원고가 날아갔습니다. 방금요."]]}],
+   "goal": { "after": 5 }
+  },
+  {
+   "id": "pages",
+   "checkpoint": true,
+   "objective": "날아간 원고 다섯 장 모아 인쇄소로",
+   "to": "@print",
+   "rules": [
+    { "type": "timer", "seconds": 110, "label": "인쇄소 마감" },
+    { "type": "wind", "x": 1.4, "z": -1.2, "gust": 0.9 },
+    { "type": "collect", "items": [[-200,-128],[-151,-112],[-122,-196],[-92,-252],[-34,-226]], "label": "논문 원고", "count": "page", "r": 2.2 }
+   ],
+   "on": [{"when": {"var": {"name": "page", "is": 3}}, "do": [{"say": [["나", "37쪽: \"표본은 이 지점에서 항상 다람쥐를 본다.\" …그건 맞네."]]}]}],
+   "bonus": [
+    { "id": "s7-thesis-pages", "label": "인쇄소 마감 55초 이상 남기고 제출", "on": "leave", "when": {"not": {"after": 55}}, "money": 1500, "gold": 10, "line": ["인쇄소 사장님", "이 시간에 뛰어오는 손님 중에 제일 빠르구먼!"] }
+   ],
+   "goal": { "all": [{"var": {"name": "page", "atLeast": 5}},{"near": {"to": "@print", "r": 5}}] }
+  },
+  {
+   "id": "title",
+   "objective": "표지에 넣을 헌사 고르기",
+   "ask": {
+    "who": "shop",
+    "text": "헌사 칸이 비었는데, 뭐라고 넣을까요?",
+    "seconds": 14,
+    "answers": [
+     {"text": "쫓게 해 준 이에게", "do": [{"flag": "s7-thesis-chaser"},{"say": [["구 조교", "…좋네요. 그걸로 하겠습니다."]]},{"goto": "end"}]},
+     {"text": "9년 전 드러머에게", "do": [{"flag": "s7-thesis-drummer"},{"say": [["구 조교", "그 사람도 이제 졸업해야죠."]]},{"goto": "end"}]},
+     {"text": "다람쥐에게", "do": [{"flag": "s7-thesis-squirrel"},{"say": [["구 조교", "가장 협조적인 참고인이었습니다."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ]
+}

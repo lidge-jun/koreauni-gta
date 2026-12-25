@@ -1,0 +1,57 @@
+{
+ "format": 1,
+ "id": "side.album-1",
+ "title": "사진첩: 낮의 안암",
+ "at": [-262,92],
+ "prompt": "사진첩 첫 장 펼치기",
+ "when": { "done": "side.film-first" },
+ "intro": [["감독", "동아리방에서 옛날 사진첩이 나왔어요. 같은 자리에서 다시 찍어 줄래요?"],[null,"사진 뒤에는 장소 대신 한 줄씩만 적혀 있습니다."]],
+ "success": ["여섯 장을 채웠습니다. 사진 속 사람들은 바뀌었는데 서 있는 모양은 똑같습니다."],
+ "gold": ["구도까지 똑같습니다. 옛날 사진 주인이 연락해 왔습니다. 옛날의 그 사람이요."],
+ "fail": { "downed": "필름은 무사합니다. 인물 사진 한 장이 추가됐습니다.", "caught": "증거 사진이 됐습니다." },
+ "reward": { "money": 15000, "credits": 0, "flags": ["cap-postcard"], "note": "사진엽서: 찍은 곳으로 바로 갈 수 있습니다" },
+ "medal": { "by": "time", "better": "low", "gold": 260, "unit": "초" },
+ "vars": {  },
+ "steps": [
+  {
+   "id": "fall",
+   "checkpoint": true,
+   "objective": "\"1994. 떨어지는 물 앞에서 떨어진 시험 얘기를 했다\"",
+   "hint": "폭포가 있는 광장. 경영대 쪽입니다",
+   "to": [26,-238],
+   "rules": [{"type": "photo", "subjects": {"fall": {"of": [26,-238], "label": "인공 폭포", "min": 5, "max": 22}}}],
+   "goal": { "photo": "fall" },
+   "leave": [{"say": [[null,"뒷면에 새 글씨를 적었습니다. \"합격했다. 재수강으로.\""]]}]
+  },
+  {
+   "id": "walk",
+   "checkpoint": true,
+   "objective": "\"1999. 책보다 무거운 가방, 계단 앞에서 포기\"",
+   "hint": "가장 많은 책이 있는 건물 앞",
+   "to": [-15,-296],
+   "rules": [{"type": "photo", "subjects": {"walk": {"of": [-15,-296], "label": "도서관 앞 계단", "min": 4, "max": 24}}}],
+   "goal": { "photo": "walk" },
+   "leave": [{"say": [[null,"옛날 사진 속 가방이 지금 내 가방과 똑같습니다."]]}]
+  },
+  {
+   "id": "axis",
+   "checkpoint": true,
+   "objective": "\"2002. 다 같이 빨간 옷. 광장 물줄기 앞\"",
+   "hint": "정문에 들어서면 보이는 물",
+   "to": [-31,-29],
+   "rules": [{"type": "photo", "subjects": {"axis": {"of": [-31,-29], "label": "분수", "min": 5, "max": 24}}}],
+   "goal": { "photo": "axis" },
+   "leave": [{"say": [[null,"뒷면: \"그때 옆에 있던 사람과 지금도 산다.\""]]}]
+  },
+  {
+   "id": "hall",
+   "checkpoint": true,
+   "objective": "\"2008. 돌로 된 할아버지 앞에서 이 사진을 찍으면 졸업이 늦어진다고 했다\"",
+   "hint": "학교에서 가장 오래된 돌집",
+   "to": [-140,-120],
+   "rules": [{"type": "photo", "subjects": {"hall": {"of": [-151,-126], "label": "본관", "min": 5, "max": 34}}}],
+   "goal": { "photo": "hall" },
+   "leave": [{"say": [[null,"뒷면: \"정말 늦어졌다. 후회는 안 한다.\""]]}]
+  }
+ ]
+}

@@ -1,0 +1,97 @@
+{
+ "format": 1,
+ "id": "story.s3-read",
+ "title": "읽음 1",
+ "chapter": "3학기 가을 · 연락 두절",
+ "at": [-300,214],
+ "prompt": "사라진 조원 추적하기",
+ "when": { "done": "story.s2-dry" },
+ "intro": [["휴대폰", "[조별과제방] 나: 다들 어디까지 했어요?"],["휴대폰", "[조별과제방] 읽음 1. 답장 0. 3주째."],["모수진", "읽은 사람은 한 명이에요. 위치는 제가 추리할게요. 발은 빌려주세요."]],
+ "success": ["연락 두절된 조원을 확보했습니다. 담당 부분: \"거의 다 했어요\"."],
+ "gold": ["잡힌 조원이 박수를 쳤습니다. 남의 일처럼요."],
+ "fail": { "time": "\"저 오늘은 좀 바빠서요\"가 도착했습니다.", "downed": "추적하다가 추적당하는 처지가 됐습니다.", "caught": "조원 대신 당신이 잡혔습니다." },
+ "reward": {
+  "money": 5000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s3-read-role-present"}, "money": 1000, "note": "조원 발표 담당 확정 (+1,000원)" },
+   { "when": {"flag": "s3-read-role-research"}, "money": 1000, "note": "자료 조사 감독관 (+1,000원)" },
+   { "when": {"flag": "s3-read-role-all"}, "money": 1200, "note": "전천후 팀장 리더십 (+1,200원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 120, "unit": "초" },
+ "vars": { "wrong": 0 },
+ "places": { "cart": [-366,205], "bin": [-318,150], "roof": [-376,90], "trap": [-300,205] },
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-296,212], "brave": true },
+  "mate": { "type": "studentA", "name": "연락 두절 조원", "at": "@bin", "later": true, "brave": true }
+ },
+ "rules": [{"type": "timer", "seconds": 210, "label": "발표 전날 밤"}],
+ "steps": [
+  {
+   "id": "call1",
+   "objective": "통화 소리로 위치 맞히기",
+   "enter": [{"clock": "16:20"},{"weather": {"to": "clear", "seconds": 6}},{"say": [["조원 (전화)", "저 도서관이에요. (뒤에서) 붕어 두 마리 나왔습니다!"]]}],
+   "ask": {
+    "who": "su",
+    "text": "어디라고 보세요?",
+    "seconds": 10,
+    "answers": [
+     {"text": "도서관", "do": [{"set": {"wrong": 1}},{"say": [["모수진", "도서관 붕어는 굽지 않아요. 붕어빵 수레입니다."]]},{"time": -10},{"goto": "cart"}]},
+     {"text": "붕어빵 수레", "do": [{"flag": "s3-read-sharp1"},{"say": [["모수진", "동의합니다. 정류장 앞 수레예요."]]},{"goto": "cart"}]},
+     {"text": "수족관", "do": [{"set": {"wrong": 1}},{"say": [["모수진", "가장 가까운 수족관은 11킬로미터입니다. 수레로 가요."]]},{"time": -10},{"goto": "cart"}]}
+    ]
+   }
+  },
+  {
+   "id": "cart",
+   "objective": "정류장 앞 붕어빵 수레로",
+   "to": "@cart",
+   "rules": [{"type": "crowd", "style": "oncoming", "from": [-300,214], "to": "@cart", "count": 2}],
+   "goal": { "near": {"to": "@cart", "r": 4} }
+  },
+  {
+   "id": "call2",
+   "checkpoint": true,
+   "objective": "두 번째 통화 분석하기",
+   "enter": [{"say": [[null,"꼬리만 먹은 붕어빵이 남아 있습니다. 아직 따뜻합니다."],["조원 (전화)", "지금 집이에요. (메아리) 컨테이너 문 좀 닫아 주세요!"]]}],
+   "ask": {
+    "text": "메아리와 컨테이너. 어디지?",
+    "seconds": 10,
+    "answers": [{"text": "이삿짐 트럭", "do": [{"say": [["나", "이사까지 갔으면 인정이다. 아니, 파이빌부터 보자."]]},{"time": -10},{"goto": "bin"}]},{"text": "파이빌", "do": [{"say": [["나", "컨테이너로 지은 건물은 학교에 하나뿐이지."]]},{"goto": "bin"}]}]
+   }
+  },
+  { "id": "bin", "objective": "파이빌 컨테이너 뒤 살피기", "to": "@bin", "goal": {"near": {"to": "@bin", "r": 9}} },
+  {
+   "id": "chase",
+   "checkpoint": true,
+   "objective": "도망가는 조원 따라잡기",
+   "hint": "Shift. 조원은 체력이 없습니다. 과제도요",
+   "to": "mate",
+   "enter": [
+    { "spawn": ["mate"] },
+    { "say": [["연락 두절 조원", "어, 저 지금 막 하려던 참이었어요!"]] },
+    { "walk": {"who": "mate", "to": "@roof", "speed": 5.9, "then": [{"say": [["연락 두절 조원", "헉… 숨이… 자료 조사만큼 힘드네요…"]]}]} }
+   ],
+   "on": [{"when": {"after": 9}, "do": [{"say": [["휴대폰", "[조별과제방] 조원: 저 지금 회의 중이라 전화 못 받아요."]]}]}],
+   "bonus": [
+    { "id": "s3-read-fast-catch", "label": "조원 22초 내 신속 검거", "on": "leave", "when": {"not": {"after": 22}}, "money": 1500, "gold": 12, "line": ["모수진", "추격 시간 기록 완료. 다음 조별과제도 같이 하시죠."] }
+   ],
+   "goal": { "near": {"to": "mate", "r": 2.2} }
+  },
+  {
+   "id": "end1",
+   "objective": "담당 정하기",
+   "ask": {
+    "who": "mate",
+    "text": "저… 뭐 하면 될까요?",
+    "seconds": 12,
+    "answers": [
+     {"text": "자료 조사", "do": [{"flag": "s3-read-role-research"},{"say": [["연락 두절 조원", "거의 다 했어요. 이제 시작만 하면 돼요."]]},{"goto": "end"}]},
+     {"text": "발표", "do": [{"flag": "s3-read-role-present"},{"say": [["연락 두절 조원", "제가 무대 공포증이… 없네요. 네. 할게요."]]},{"goto": "end"}]},
+     {"text": "운전 말고 전부", "do": [{"flag": "s3-read-role-all"},{"say": [["연락 두절 조원", "내일 데리러 와 주세요. 저 지하철 읽씹해서요."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ]
+}

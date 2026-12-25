@@ -1,0 +1,58 @@
+{
+ "format": 1,
+ "id": "side.way-photo",
+ "title": "졸업사진 재촬영",
+ "at": [-30,73],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s4-spy" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["가운 입은 선배", "졸업사진이 전부 눈 감은 거라서 혼자 다시 찍는 중이에요."],["나", "삼각대는요?"],["가운 입은 선배", "바람에 졸업했어요. 저보다 먼저."]],
+ "success": ["눈 뜬 사진이 나왔습니다. 대신 비둘기가 눈을 감았습니다."],
+ "gold": ["한 번에 찍었습니다. 졸업앨범 표지로 갔습니다."],
+ "fail": { "downed": "사진 구석에 누워 있습니다. 구도는 좋습니다.", "caught": "졸업사진에 구 조교가 찍혔습니다. 달리는 중입니다." },
+ "cast": {
+  "a": { "type": "studentC", "name": "가운 입은 선배", "at": [-28,75], "brave": true },
+  "h": { "type": "drone", "name": "날아간 학사모", "at": [-47,95], "brave": true, "solid": false, "later": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "눈 뜬 순간 찍기",
+   "rules": [{"type": "photo", "subjects": {"a": {"of": "a", "label": "가운 입은 선배", "min": 3, "max": 11}}, "bad": [{"say": [["가운 입은 선배", "지금 감았어요? 감았죠? 저 뜬 거예요, 이게."]]}]}],
+   "goal": { "photo": "a" }
+  },
+  {
+   "id": "hat",
+   "objective": "바람에 날아간 학사모 잡기",
+   "checkpoint": true,
+   "to": "h",
+   "enter": [
+    { "spawn": ["h"] },
+    { "walk": {"who": "h", "to": [-66,117], "speed": 4.4, "then": [{"walk": {"who": "h", "to": [-85,140], "speed": 4.8, "then": [{"stop": ["h"]}]}}]} },
+    { "say": [["가운 입은 선배", "모자! 그거 대여예요! 오후 다섯 시까지!"]] }
+   ],
+   "goal": { "near": {"to": "h", "r": 2.4} }
+  },
+  {
+   "id": "two",
+   "objective": "모자를 돌려주고 한 장 더",
+   "checkpoint": true,
+   "enter": [{"remove": ["h"]}],
+   "talk": [{"who": "a", "text": "학사모 씌워 주기", "do": [{"say": [["가운 입은 선배", "이거 쓰니까 진짜 가는 것 같네. …떠나는 얼굴 말고, 웃는 걸로."]]},{"goto": "q"}]}]
+  },
+  {
+   "id": "q",
+   "objective": "웃게 할 한마디",
+   "ask": {
+    "who": "a",
+    "text": "웃겨 주세요. 4년 치로요.",
+    "seconds": 16,
+    "answers": [{"text": "수영장 갔다 왔어요?", "do": [{"say": [["가운 입은 선배", "(폭소) 아, 나 4년 동안 진짜 믿었는데! 찍어요, 지금!"]]},{"goto": "end"}]},{"text": "학점 공개합니다", "do": [{"say": [["가운 입은 선배", "(얼굴이 굳는다) …그건 우는 사진용이에요."],["나", "그럼 비둘기 흉내요. 구구."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

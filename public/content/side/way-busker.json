@@ -1,0 +1,55 @@
+{
+ "format": 1,
+ "id": "side.way-busker",
+ "title": "노래가 한 소절 모자란다",
+ "at": [-88,58],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s2-flood" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["길거리 가수", "마지막 소절이 안 떠올라요. 석 달째 여기서 끝나요."],["나", "어디서요?"],["길거리 가수", "\"언덕을 넘으면 거기에는…\" 여기서요."]],
+ "success": ["노래가 완성됐습니다. 제목은 \"언덕 다음 언덕\"입니다."],
+ "gold": ["지나가던 사람들이 후렴을 따라 불렀습니다. 가수가 울었습니다."],
+ "fail": { "downed": "가사에 \"쓰러진 그대\"가 추가됐습니다.", "caught": "노래가 상담실에서 끝났습니다." },
+ "cast": {
+  "s": { "type": "studentA", "name": "길거리 가수", "at": [-86,60], "brave": true },
+  "a": { "type": "resident", "name": "장 보고 오는 할머니", "at": [-66,34], "brave": true },
+  "b": { "type": "studentD", "name": "첫 심부름 꼬마", "at": [-107,79], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "get",
+   "objective": "언덕을 넘어온 사람들에게 묻기",
+   "hint": "언덕 너머에 뭐가 있었는지 물어보세요",
+   "talk": [
+    { "who": "a", "text": "언덕 너머에 뭐가 있었는지 묻기", "do": [{"add": {"n": 1}},{"say": [["장 보고 오는 할머니", "파 한 단에 2천 원. 그리고 우리 영감이 기다리던 자리."]]}] },
+    { "who": "b", "text": "언덕 너머에 뭐가 있었는지 묻기", "do": [{"add": {"n": 1}},{"say": [["첫 심부름 꼬마", "집이요! 근데 두부 사러 다시 넘어왔어요. 까먹어서."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 2} }
+  },
+  {
+   "id": "q",
+   "objective": "마지막 소절을 고르기",
+   "checkpoint": true,
+   "to": "s",
+   "ask": {
+    "who": "s",
+    "text": "\"언덕을 넘으면 거기에는…\" 뭐라고 할까요?",
+    "seconds": 18,
+    "answers": [{"text": "\"기다리던 사람\"", "do": [{"say": [["길거리 가수", "…할머니 얘기네요. 코드가 저절로 바뀌어요."]]},{"goto": "sing"}]},{"text": "\"두고 온 두부\"", "do": [{"say": [["길거리 가수", "웃긴데 슬퍼요. 이게 되네. 두부로 갑시다!"]]},{"goto": "sing"}]},{"text": "\"또 다른 언덕\"", "do": [{"say": [["길거리 가수", "이 동네 사람만 아는 가사네요. 다들 울겠어요."]]},{"goto": "sing"}]}]
+   }
+  },
+  {
+   "id": "sing",
+   "objective": "완성된 노래 함께 부르기",
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "s1", "label": "노래", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 90, "keys": ["A", "D"], "gauge": "s1", "hit": 7, "miss": 2}],
+   "goal": { "after": 14 },
+   "leave": [{"freeze": false}]
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

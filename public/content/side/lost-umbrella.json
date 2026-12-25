@@ -1,0 +1,84 @@
+{
+ "format": 1,
+ "id": "side.lost-umbrella",
+ "title": "우산 돌려주기",
+ "at": [-415, 470],
+ "radius": 3,
+ "prompt": "우산 든 후배와 이야기하기",
+ "intro": [["후배", "선배님! 방금 가신 분이 우산을 두고 가셨어요!"]],
+ "success": ["우산이 주인을 찾았습니다. 비는 이제 갈 곳을 잃었습니다."],
+ "gold": ["한 방울도 안 맞았습니다. 구름이 섭섭해합니다."],
+ "fail": {
+  "wet": "우산을 전하러 가다가 우산이 필요한 사람이 됐습니다.",
+  "downed": "우산은 멀쩡합니다. 당신만 접혔습니다.",
+  "caught": "주인에게 잡혔습니다. 우산으로 한 대 맞을 뻔했습니다."
+ },
+ "reward": { "money": 4000, "credits": 0, "flags": ["umbrella-returned"], "note": "선배의 전화번호" },
+ "medal": { "by": "gauge:dry", "better": "high", "gold": 70, "unit": "%" },
+ "vars": { "lied": 0 },
+ "places": { "door": [-419.5, 303], "alley": [-396, 204] },
+ "cast": {
+  "junior": { "type": "studentB", "name": "후배", "at": [-413.5, 468], "brave": true },
+  "senior": { "type": "studentC", "name": "선배", "at": "@door", "brave": true },
+  "owner": { "type": "resident", "name": "진짜 주인", "at": [-418, 330], "later": true }
+ },
+ "rules": [
+  { "type": "gauge", "id": "dry", "label": "보송함", "start": 100, "good": "high", "empty": [{ "fail": "wet" }],
+    "changes": [{ "while": { "all": [{ "weather": "rain" }, { "holding": "umbrella" }] }, "add": -1.1 }, { "on": "bump", "add": -8 }] }
+ ],
+ "steps": [
+  {
+   "id": "meet",
+   "objective": "후배에게 우산 받기",
+   "to": "junior",
+   "talk": [{ "who": "junior", "text": "우산 받기", "do": [
+     { "say": [["후배", "비 온다니까 펴지 마세요. 새 거래요."]] },
+     { "give": { "item": "umbrella", "label": "남의 새 우산" } },
+     { "weather": { "to": "rain", "seconds": 8 } },
+     { "goto": "run" }] }]
+  },
+  {
+   "id": "run",
+   "checkpoint": true,
+   "enter": [{ "give": { "item": "umbrella", "label": "남의 새 우산" } }],
+   "objective": "젖기 전에 선배 따라잡기",
+   "hint": "사람과 부딪히면 물이 튑니다",
+   "to": "senior",
+   "rules": [
+    { "type": "crowd", "style": "crossing", "from": [-415, 455], "to": "@door", "count": 2 },
+    { "type": "random", "every": [7, 12], "most": 2, "pick": [
+      { "weight": 2, "do": [{ "say": [[null, "처마 밑으로 바람이 등을 떠밉니다."]] }, { "boost": { "seconds": 2, "speed": 9 } }] },
+      { "weight": 1, "when": { "speed": { "atLeast": 4 } }, "do": [{ "say": [[null, "물웅덩이였습니다. 깊었습니다."]] }, { "gauge": { "dry": -10 } }, { "stumble": 0.4 }] }] }
+   ],
+   "goal": { "near": { "to": "senior", "r": 3 } }
+  },
+  {
+   "id": "question",
+   "objective": "선배에게 대답하기",
+   "ask": { "who": "senior", "text": "이 우산, 혹시 네 거야?", "seconds": 8,
+    "answers": [
+     { "text": "주인 찾아 주는 중이에요", "do": [{ "goto": "photo" }] },
+     { "text": "네, 제 겁니다", "do": [{ "set": { "lied": 1 } }, { "goto": "chase" }] }],
+    "silence": [{ "goto": "photo" }] }
+  },
+  {
+   "id": "photo",
+   "objective": "우산과 선배 인증 사진 찍기",
+   "enter": [{ "drop": true }, { "say": [["선배", "착하네. 증거 남기자. 예쁘게 찍어."]] }],
+   "rules": [{ "type": "photo", "subjects": { "senior": { "of": "senior", "label": "우산 쓴 선배", "min": 2, "max": 8 } } }],
+   "goal": { "photo": "senior" },
+   "next": "end"
+  },
+  {
+   "id": "chase",
+   "objective": "안암역으로 도망치기",
+   "to": "@alley",
+   "enter": [{ "spawn": ["owner"] }, { "say": [["진짜 주인", "저기요! 그거 제 우산인데요!"]] }],
+   "rules": [{ "type": "chaser", "who": ["owner"], "speed": 5.2, "delay": 2 }],
+   "on": [{ "when": { "event": "shout" }, "do": [{ "say": [["진짜 주인", "소리 지른다고 제 우산이 되나요!"]] }], "again": 10 }],
+   "goal": { "near": { "to": "@alley", "r": 4 } },
+   "leave": [{ "drop": true }, { "say": [["나", "…그냥 개찰구에 걸어 두고 가자."]] }],
+   "next": "end"
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+{
+ "format": 1,
+ "id": "side.town-hill",
+ "title": "폭풍의 언덕",
+ "at": [-292,212],
+ "prompt": "언덕 위로 포스터 나르기",
+ "intro": [["전시 준비위", "국제관까지 포스터 좀요. 바람이 세서 \"폭풍의 언덕\"이라고 불러요."],["나", "문학적이네."],["전시 준비위", "기상학적이에요."]],
+ "success": ["포스터 부착 완료. 제목은 \"바람 조심\"이었습니다."],
+ "gold": ["포스터가 펴진 채로 도착했습니다. 준비위가 사진을 찍었습니다."],
+ "fail": { "blown": "포스터가 돛이 됐고, 당신은 배가 됐습니다. 안암역에 정박했습니다.", "downed": "바람에 졌습니다. 겸손해졌습니다.", "caught": "날아다니는 광고물 단속에 걸렸습니다." },
+ "reward": { "money": 6000, "credits": 0 },
+ "medal": { "by": "gauge:poster", "better": "high", "gold": 70, "unit": "%" },
+ "vars": { "gust": 0 },
+ "places": { "mid": [-322,180], "top": [-318,150] },
+ "cast": { "s": {"type": "studentD", "name": "전시 준비위", "at": [-289,210], "brave": true} },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "poster",
+   "label": "포스터",
+   "start": 100,
+   "good": "high",
+   "changes": [{"while": {"all": [{"var": {"name": "gust", "is": 1}},{"not": {"held": "crouch"}}]}, "add": -26},{"on": "bump", "add": -8}],
+   "empty": [{"fail": "blown"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "climb",
+   "checkpoint": true,
+   "objective": "바람이 쉴 때 오르고, 불 때 웅크리기",
+   "to": "@top",
+   "hint": "바람 소리가 커지면 C를 누르고 버티세요",
+   "enter": [{"set": {"gust": 0}}],
+   "rules": [{"type": "limit", "speed": 5},{"type": "random", "every": [3.5,5], "pick": [{"do": [{"say": [[null,"휘이이이잉. (C로 웅크리기)"]]},{"goto": "gust"}]}]}],
+   "goal": { "near": {"to": "@top", "r": 4} },
+   "next": "end"
+  },
+  {
+   "id": "gust",
+   "objective": "웅크려서 버티기!",
+   "hint": "C를 누르고 있으세요",
+   "enter": [{"set": {"gust": 0}}],
+   "rules": [{"type": "wind", "x": 4, "z": 5, "gust": 0.4}],
+   "on": [
+    { "when": {"after": 0.9}, "do": [{"set": {"gust": 1}}], "again": 2 },
+    { "when": {"after": 3.4}, "do": [{"set": {"gust": 0}},{"if": {"when": {"gauge": {"id": "poster", "atMost": 60}}, "then": [{"say": [["전시 준비위 (멀리서)", "포스터가 우산이 됐어요!"]]}]}},{"goto": "climb"}], "again": 2 }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "format": 1,
+ "id": "side.stunt-stairs",
+ "title": "계단은 지름길",
+ "at": [-628,459],
+ "prompt": "스쿠터 계단 하강 도전",
+ "when": { "credits": 15 },
+ "repeat": true,
+ "intro": [["묘기 동호회", "길은 돌아가는 사람들 거고, 계단은 우리 거예요."],["나", "보험은요?"],["묘기 동호회", "젊음이요."]],
+ "success": ["애기능 계단 정복. 엉덩이는 아직 진동 중입니다."],
+ "gold": ["바퀴가 계단보다 공중에 오래 있었습니다."],
+ "fail": { "time": "걸어 내려온 분이 먼저 도착했습니다. 87세십니다.", "wreck": "스쿠터가 접이식이 됐습니다.", "downed": "계단 수를 몸으로 셌습니다. 41개입니다.", "caught": "계단 통행료를 상담으로 냈습니다." },
+ "reward": { "money": 9000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 34, "unit": "초" },
+ "vars": { "n": 0 },
+ "cast": { "bike": {"type": "scooter", "at": [-631,461]}, "fan": {"type": "studentA", "name": "묘기 동호회", "at": [-629,456], "brave": true} },
+ "rules": [{"type": "gauge", "id": "body", "label": "스쿠터 상태", "start": 100, "good": "high", "changes": [{"on": "crash", "add": -22}], "empty": [{"fail": "wreck"}]}],
+ "steps": [
+  {
+   "id": "down",
+   "checkpoint": true,
+   "objective": "깃발 다섯 개를 지나 한 바퀴",
+   "hint": "계단 앞에서 속도를 줄이고, 내려가며 앞을 보세요",
+   "enter": [{"seat": "bike"}],
+   "rules": [{"type": "timer", "seconds": 100},{"type": "collect", "items": [[-623,475],[-614,490],[-605,506],[-577,499],[-569,509]], "label": "깃발", "count": "n", "r": 4}],
+   "on": [{"when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["묘기 동호회", "방금 그거 이름 있어요! \"학점 하강\"!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 5} }
+  }
+ ]
+}

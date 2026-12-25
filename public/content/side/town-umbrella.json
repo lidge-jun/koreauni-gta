@@ -1,0 +1,57 @@
+{
+ "format": 1,
+ "id": "side.town-umbrella",
+ "title": "우산 얻어 쓰기",
+ "at": [-299,221],
+ "prompt": "우산 없이 역까지 가 보기",
+ "when": { "weather": "rain" },
+ "intro": [["나", "우산이 없다. 근데 저 앞에 가는 사람은 우산이 크다."],[null,"방향이 같으면 잠깐 친구입니다."]],
+ "success": ["세 사람의 우산을 거쳐 도착했습니다. 이름은 하나도 모릅니다."],
+ "gold": ["거의 안 젖었습니다. 마지막 사람과는 번호를 교환할 뻔했습니다."],
+ "fail": { "wet": "물에 빠진 것과 구별이 안 됩니다.", "downed": "빗물이 얼굴을 씻겨 줬습니다.", "caught": "우산 속에서 상담이 열렸습니다. 아늑했습니다." },
+ "reward": { "money": 3000, "credits": 0, "flags": ["cap-umbrella"], "note": "접는 우산: 비 오는 날에도 미끄러지지 않습니다" },
+ "medal": { "by": "gauge:dry", "better": "high", "gold": 60, "unit": "%" },
+ "vars": {  },
+ "places": { "end": [-396,204] },
+ "cast": {
+  "u1": { "type": "studentA", "name": "파란 우산", "at": [-306,216], "brave": true, "solid": false, "tags": ["umbrella"] },
+  "u2": { "type": "resident", "name": "꽃무늬 우산", "at": [-334,211], "later": true, "brave": true, "solid": false, "tags": ["umbrella"] }
+ },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "dry",
+   "label": "보송함",
+   "start": 100,
+   "good": "high",
+   "changes": [{"while": {"not": {"any": [{"near": {"to": "u1", "r": 2.2}},{"near": {"to": "u2", "r": 2.2}}]}}, "add": -4}],
+   "empty": [{"fail": "wet"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "one",
+   "checkpoint": true,
+   "objective": "파란 우산 옆에 바짝 붙기",
+   "to": "u1",
+   "hint": "2m 안이면 안 젖습니다. 걷는 속도를 맞추세요",
+   "enter": [{"remove": ["u1", "u2"]},{"spawn": ["u1"]},{"walk": {"who": "u1", "to": [-345,211], "speed": 2.6}},{"say": [["파란 우산", "어… 들어오세요. 저도 이런 거 해 보고 싶었어요."]]}],
+   "rules": [{"type": "near", "who": "u1", "r": 2.4, "seconds": 9, "done": [{"goto": "two"}]}],
+   "on": [{"when": {"after": 7}, "do": [{"say": [["파란 우산", "저 여기서 꺾어요. 앞에 꽃무늬 우산 보이죠? 저분 착해요."]]}]}]
+  },
+  {
+   "id": "two",
+   "checkpoint": true,
+   "objective": "꽃무늬 우산으로 갈아타기",
+   "to": "u2",
+   "enter": [{"gauge": {"dry": 20}},{"remove": ["u2"]},{"spawn": ["u2"]}],
+   "rules": [{"type": "near", "who": "u2", "r": 2.6, "seconds": 11, "done": [{"goto": "dash"}]}],
+   "on": [
+    { "when": {"near": {"to": "u2", "r": 2.4}}, "do": [{"say": [["꽃무늬 우산", "얼른 들어와! 감기 걸려! …누구세요?"]]},{"walk": {"who": "u2", "to": "@end", "speed": 3}}] },
+    { "when": {"after": 9}, "do": [{"say": [["꽃무늬 우산", "우리 아들도 학생 나이인데. 우산을 안 챙겨. 꼭 저렇게."]]}] }
+   ],
+   "hint": "꽃무늬 우산은 비를 피해 기다리고 있습니다"
+  },
+  { "id": "dash", "objective": "마지막은 달리기", "to": "@end", "goal": {"near": {"to": "@end", "r": 4}} }
+ ]
+}

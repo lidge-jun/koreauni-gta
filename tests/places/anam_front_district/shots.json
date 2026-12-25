@@ -1,0 +1,12 @@
+[
+  {"name":"01_chamsari_day","me":[-411,470],"eye":[-411.5,1.7,474],"look":[-411,2,440],"fov":62,"clock":800},
+  {"name":"02_chamsari_night","me":[-411,470],"eye":[-411.5,1.7,474],"look":[-411,2,440],"fov":62,"clock":1230},
+  {"name":"03_ogeori_night","me":[-420,545],"eye":[-411,2,545],"look":[-420,2.2,520],"fov":62,"clock":1230},
+  {"name":"04_godaeap_day","me":[48,6],"eye":[44,2,2],"look":[60,1.6,-16],"fov":62,"clock":800},
+  {"name":"05_godaeap_night","me":[48,6],"eye":[44,2,2],"look":[60,1.6,-16],"fov":62,"clock":1230},
+  {"name":"06_godaeap_shops_night","me":[26,14],"eye":[24,2,16],"look":[44,2,20],"fov":62,"clock":1230},
+  {"name":"07_anamyeok_day","me":[-400,214],"eye":[-404,2,232],"look":[-388,1.8,216],"fov":62,"clock":800},
+  {"name":"08_korea_stn_day","me":[205,-160],"eye":[204,2,-150],"look":[220,1.8,-172],"fov":62,"clock":800},
+  {"name":"09_korea_stn_night","me":[205,-160],"eye":[204,2,-150],"look":[220,1.8,-172],"fov":62,"clock":1230},
+  {"name":"10_bakery_night","me":[30,19],"eye":[28.5,1.8,20],"look":[37.5,1.7,28.5],"fov":58,"clock":1230}
+]

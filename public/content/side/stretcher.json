@@ -1,0 +1,58 @@
+{
+ "format": 1,
+ "id": "side.stretcher",
+ "title": "둘이 드는 들것",
+ "at": [-672,196],
+ "prompt": "들것 이어달리기 훈련 받기",
+ "when": { "done": "ambulance" },
+ "intro": [["훈련 교관", "들것은 혼자 못 듭니다. 뒷사람 속도에 맞추세요."],["뒷사람", "저 오늘 처음입니다. 뒷걸음은 자신 있어요."]],
+ "success": ["마네킹이 \"편안했다\"고 적힌 표정을 지었습니다. 원래 그 표정입니다."],
+ "gold": ["두 사람의 발소리가 하나로 들렸습니다. 교관이 돌아봤습니다."],
+ "fail": { "apart": "들것이 반으로 접혔습니다. 마네킹도요.", "time": "교관님이 식사하러 가셨습니다.", "downed": "들것에 실렸습니다. 뒷사람이 혼자 끌고 있습니다.", "caught": "들것은 도주 수단이 아닙니다." },
+ "reward": { "money": 12000, "credits": 0 },
+ "medal": { "by": "gauge:sync", "better": "high", "gold": 80, "unit": "%" },
+ "vars": { "n": 0 },
+ "places": { "mid": [-607,350], "back": [-657,183] },
+ "cast": { "mate": {"type": "studentC", "name": "뒷사람", "at": [-674,199], "brave": true} },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "sync",
+   "label": "호흡",
+   "start": 85,
+   "good": "high",
+   "changes": [{"while": {"far": {"to": "mate", "r": 3.4}}, "add": -10},{"while": {"near": {"to": "mate", "r": 2.6}}, "add": 4},{"on": "bump", "add": -15}],
+   "empty": [{"fail": "apart"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "go1",
+   "checkpoint": true,
+   "objective": "뒷사람과 떨어지지 않고 이공계 입구까지",
+   "to": "@mid",
+   "hint": "2.6m 안이면 호흡이 맞고, 3.4m 밖이면 들것이 늘어납니다",
+   "rules": [
+    { "type": "timer", "seconds": 120 },
+    { "type": "followers", "who": ["mate"], "count": "n", "gap": 1.4, "speed": 4.7, "stray": 30 },
+    { "type": "crowd", "style": "oncoming", "from": [-672,196], "to": "@mid", "count": 2 }
+   ],
+   "on": [
+    { "when": {"after": 8}, "do": [{"say": [["뒷사람", "왼발! 아니 제 왼발! 아니 거울 왼발!"]]}] },
+    { "when": {"after": 20}, "do": [{"say": [["뒷사람", "신발 끈 풀렸어요. 천천히요, 천천히!"]]},{"follow": {"who": ["mate"], "gap": 1.4, "speed": 2.6}}] },
+    { "when": {"after": 29}, "do": [{"say": [["뒷사람", "묶었어요! 매듭은 예술이에요!"]]},{"follow": {"who": ["mate"], "gap": 1.4, "speed": 5}}] }
+   ],
+   "goal": { "near": {"to": "@mid", "r": 4} }
+  },
+  {
+   "id": "swap",
+   "objective": "자리 바꾸기",
+   "ask": {
+    "who": "mate",
+    "text": "이제 제가 앞에 설까요?",
+    "seconds": 8,
+    "answers": [{"text": "그래, 부탁해", "do": [{"say": [["뒷사람", "사실 앞에 서면 길을 모릅니다. 그냥 뒤에 있을게요."]]},{"goto": "end"}]},{"text": "뒤가 체질이야", "do": [{"say": [["뒷사람", "들켰네요. 뒤에서 보는 풍경이 좋아요."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

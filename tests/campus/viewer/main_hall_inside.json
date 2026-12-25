@@ -1,0 +1,164 @@
+[
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_hall",
+"eye": [
+0.9,
+3.3,
+-14.9
+],
+"look": [
+-0.2,
+3.1,
+-7
+],
+"fov": 68,
+"clock": 840
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_hall_night",
+"eye": [
+-0.9,
+3.3,
+-8.9
+],
+"look": [
+0.3,
+2.9,
+-15
+],
+"fov": 68,
+"clock": 1290
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_corridor",
+"eye": [
+5.6,
+3.3,
+-14.3
+],
+"look": [
+20,
+3.0,
+-13.7
+],
+"fov": 62,
+"clock": 840
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_stairs",
+"eye": [
+24.4,
+3.3,
+-13.3
+],
+"look": [
+31,
+3.5,
+-15.2
+],
+"fov": 70,
+"clock": 840
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_stairs_left",
+"eye": [
+-24.4,
+3.3,
+-13.3
+],
+"look": [
+-31,
+3.5,
+-15.2
+],
+"fov": 70,
+"clock": 1290
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_from_porch",
+"eye": [
+0.3,
+3.1,
+-1.6
+],
+"look": [
+0,
+2.9,
+-8
+],
+"fov": 60,
+"clock": 780
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_side_out",
+"eye": [
+38.6,
+2.7,
+-14.9
+],
+"look": [
+33.5,
+2.1,
+-14.5
+],
+"fov": 50,
+"clock": 780
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_side_in",
+"eye": [
+31.2,
+3.3,
+-14.4
+],
+"look": [
+36,
+2.0,
+-14.5
+],
+"fov": 62,
+"clock": 780
+},
+{
+"rain": false,
+"show": "campus.main_hall.lod0",
+"rooms": "campus.main_hall.interior",
+"name": "in_side_left",
+"eye": [
+-38.6,
+2.7,
+-14.0
+],
+"look": [
+-33.5,
+2.1,
+-14.5
+],
+"fov": 50,
+"clock": 780
+}
+]

@@ -1,0 +1,110 @@
+{
+ "format": 1,
+ "id": "side.town-song",
+ "title": "코인노래방 결승전",
+ "at": [-387.2,327.8],
+ "prompt": "노래방 기계와 승부하기",
+ "repeat": true,
+ "intro": [["노래방 기계", "도전자 입장. 현재 1위: 익명의 9년 차. 점수 99."],["나", "9년 차? …설마."]],
+ "success": ["98.7점. 기계가 \"인간치고는 훌륭\"이라고 말했습니다."],
+ "gold": ["100점. 기계가 재부팅됐습니다. 감동해서라고 합니다."],
+ "fail": { "off": "기계가 조용히 취소 버튼을 눌렀습니다. 배려입니다.", "downed": "고음에서 쓰러졌습니다. 음은 맞았습니다.", "caught": "옆방에 조교님이 있었습니다. 듀엣이 됐습니다." },
+ "reward": { "money": 5000, "credits": 0 },
+ "medal": { "by": "var:score", "better": "high", "gold": 6, "unit": "점" },
+ "vars": { "score": 0 },
+ "rules": [{"type": "gauge", "id": "breath", "label": "숨", "start": 70, "good": "high", "empty": [{"fail": "off"}]}],
+ "steps": [
+  {
+   "id": "p1",
+   "objective": "1절, 어떻게 부를까?",
+   "ask": {
+    "text": "1절입니다.",
+    "seconds": 8,
+    "answers": [{"text": "안전하게", "do": [{"gauge": {"breath": 12}},{"add": {"score": 1}},{"goto": "s1"}]},{"text": "한 음 높게", "do": [{"add": {"score": 2}},{"gauge": {"breath": -12}},{"goto": "h1"}]}]
+   }
+  },
+  {
+   "id": "s1",
+   "objective": "박자 맞추기",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 84, "keys": ["A", "D"], "gauge": "breath", "hit": 4, "miss": 7}],
+   "goal": { "after": 9 },
+   "leave": [{"freeze": false}],
+   "next": "p2"
+  },
+  {
+   "id": "h1",
+   "objective": "고음 구간! 빠르게",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 122, "keys": ["A", "D", "W"], "gauge": "breath", "hit": 4, "miss": 9}],
+   "goal": { "after": 9 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "p2",
+   "objective": "간주 중",
+   "ask": {
+    "text": "2절입니다. 숨이 남았다면 욕심을 내 봅시다.",
+    "seconds": 8,
+    "answers": [{"text": "안전하게", "do": [{"gauge": {"breath": 10}},{"add": {"score": 1}},{"goto": "s2"}]},{"text": "두 음 높게", "do": [{"add": {"score": 3}},{"gauge": {"breath": -18}},{"goto": "h2"}]},{"text": "마이크를 던진다", "do": [{"add": {"score": 1}},{"say": [["노래방 기계", "마이크 보증금 차감. 퍼포먼스 점수 추가."]]},{"goto": "s2"}]}]
+   }
+  },
+  {
+   "id": "s2",
+   "objective": "박자 맞추기",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 92, "keys": ["A", "D"], "gauge": "breath", "hit": 4, "miss": 7}],
+   "goal": { "after": 9 },
+   "leave": [{"freeze": false}],
+   "next": "z1"
+  },
+  {
+   "id": "h2",
+   "objective": "초고음! 옆방도 듣고 있다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 134, "keys": ["A", "D", "W", "S"], "gauge": "breath", "hit": 5, "miss": 9}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["옆방 목소리", "…두 번째 마디에서 반 박자 쉬세요."]]}]}],
+   "goal": { "after": 10 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "z1",
+   "objective": "옆방에서 벽을 두드린다",
+   "checkpoint": true,
+   "ask": {
+    "who": "zn2",
+    "text": "(벽 너머) 저기요! 그 노래, 화음 넣어도 돼요?",
+    "seconds": 14,
+    "answers": [{"text": "들어오세요", "do": [{"say": [["옆방 손님", "저 이 방 옆에서 3년째 혼자 불렀어요. 벽이 제일 좋은 관객이었죠."]]},{"goto": "z2"}]},{"text": "벽 사이로 해요", "do": [{"say": [["옆방 손님", "좋아요! 셋에 들어갈게요. 벽은 박자를 조금 늦게 전해 줘요."]]},{"goto": "z2"}]}]
+   }
+  },
+  {
+   "id": "z2",
+   "objective": "벽을 사이에 둔 이중창",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 한 번은 나, 한 번은 옆방",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "zg", "label": "화음", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 88, "keys": ["A", "D", "A", "W"], "gauge": "zg", "hit": 6, "miss": 2}],
+   "on": [{"when": {"after": 9}, "do": [{"say": [[null,"복도에 사람이 모입니다. 동전 떨어지는 소리가 멎었습니다."]]}]}],
+   "goal": { "after": 18 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "z3",
+   "objective": "노래방 주인의 제안",
+   "checkpoint": true,
+   "talk": [{"who": "zo", "text": "동전 돌려받기", "do": [{"say": [["노래방 주인", "동전은 됐고, 저 앞에 마이크 하나 세워 놨어. 골목 손님들이 듣고 싶대."]]},{"goto": "z4"}]}]
+  },
+  {
+   "id": "z4",
+   "objective": "골목 한가운데서 마지막 한 곡",
+   "hint": "빨라집니다! 박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "zh", "label": "골목 반응", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 116, "keys": ["A", "D", "W"], "gauge": "zh", "hit": 5, "miss": 2}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["옆방 손님", "벽이 없으니까… 이렇게 크게 들리는구나. 내 목소리가."]]}]}],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  }
+ ],
+ "cast": { "zn2": {"type": "studentA", "name": "옆방 손님", "at": [-385,326], "brave": true}, "zo": {"type": "shopkeeper", "name": "노래방 주인", "at": [-384,328], "brave": true} }
+}

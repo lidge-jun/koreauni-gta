@@ -1,0 +1,123 @@
+{
+ "format": 1,
+ "id": "story.s7-capsule",
+ "title": "1학년의 나에게",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-78,-100],
+ "prompt": "오래된 보물 지도 펴 보기",
+ "when": { "all": [{"done": "story.s7-intern"},{"done": "story.s7-shuttle"},{"done": "story.s7-thesis"},{"done": "story.s7-mom"}] },
+ "intro": [["모수진", "1학년 때 묻은 편지 상자, 여는 날이 오늘이에요."],["나", "우리가 그런 걸 묻었어요?"],["모수진", "지도는 당신이 그렸어요. 그래서 문제예요."]],
+ "success": ["편지에는 한 줄이 적혀 있었습니다. \"아직 있어?\" 답은 네 명이 썼습니다."],
+ "gold": ["상자가 한 번도 안 기울었습니다. 1학년의 글씨가 그대로입니다."],
+ "fail": { "seen": "잔디를 파는 사람으로 신고됐습니다. 사실이라 반박을 못 했습니다.", "spill": "편지가 다 쏟아졌습니다. 순서가 바뀌니 다른 이야기가 됐습니다.", "downed": "묻은 자리에 누웠습니다.", "caught": "타임캡슐과 함께 상담을 받았습니다." },
+ "reward": { "money": 8000, "credits": 1, "flags": ["capsule"] },
+ "medal": { "by": "time", "better": "low", "gold": 130, "unit": "초" },
+ "vars": { "n": 0, "c": 0 },
+ "places": { "a": [-206,26], "b": [-250,72], "c": [-296,118], "d": [-380,132] },
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-80,-97], "brave": true },
+  "g1": { "type": "assistant", "name": "잔디 관리인", "at": [-214,40], "brave": true, "patrol": [[-222,34],[-206,52]], "speed": 1 },
+  "g2": { "type": "resident", "name": "사진 찍는 할아버지", "at": [-240,66], "brave": true, "patrol": [[-246,60],[-234,76]], "speed": 0.8 }
+ },
+ "steps": [
+  {
+   "id": "map",
+   "objective": "지도의 첫 단서 풀기",
+   "checkpoint": true,
+   "enter": [{"clock": "17:30"},{"weather": {"to": "cloudy", "seconds": 5}}],
+   "ask": {
+    "who": "su",
+    "text": "\"김밥 두 줄만큼 걷고 비둘기에서 꺾기.\" 무슨 뜻이죠?",
+    "seconds": 16,
+    "answers": [{"text": "김밥은 시간이에요", "do": [{"say": [["모수진", "두 줄 먹는 시간… 6분 40초. 당신 기준이죠? 저는 20분이고요."]]},{"goto": "go"}]},{"text": "비둘기는 가로등이에요", "do": [{"say": [["모수진", "가로등마다 비둘기가 앉네요. 지도가 맞을 수도 있겠어요."]]},{"goto": "go"}]},{"text": "저도 몰라요", "do": [{"say": [["모수진", "1학년의 당신은 지금보다 자신감이 있었네요."]]},{"goto": "go"}]}]
+   }
+  },
+  {
+   "id": "go",
+   "objective": "지도 속 비둘기 가로등 네 개 따라가기",
+   "checkpoint": true,
+   "to": "@a",
+   "hint": "가로등마다 지도 조각이 붙어 있습니다",
+   "rules": [{"type": "collect", "items": [[-129,-36],[-158,-23],[-178,4],[-196,18]], "label": "지도 조각", "count": "c"}],
+   "on": [
+    { "when": {"var": {"name": "c", "is": 1}}, "do": [{"say": [["나", "내 글씨다. \"여기서 수진이 처음 웃음. 아주 짧게.\""]]}] },
+    { "when": {"var": {"name": "c", "is": 2}}, "do": [{"say": [["모수진", "(전화) 안 웃었어요. 바람이 불었어요."]]}] },
+    { "when": {"var": {"name": "c", "is": 3}}, "do": [{"say": [["나", "\"배고픔. 파다가 힘들까 봐 얕게 묻음.\""]]}] },
+    { "when": {"var": {"name": "c", "is": 4}}, "do": [{"say": [["나", "\"관리인 아저씨 무서움. 웅크려서 갈 것.\""]]}] }
+   ],
+   "goal": { "all": [{"var": {"name": "c", "is": 4}},{"near": {"to": "@a", "r": 5}}] }
+  },
+  {
+   "id": "dig",
+   "objective": "눈을 피해 상자가 묻힌 곳까지",
+   "checkpoint": true,
+   "to": "@b",
+   "hint": "관리인이 돌아선 사이에 움직이세요. C로 웅크리면 덜 보입니다",
+   "rules": [
+    { "type": "gauge", "id": "eyes", "label": "의심", "start": 0, "good": "low", "full": [{"fail": "seen"}] },
+    { "type": "stealth", "id": "eyes", "watchers": ["g1", "g2"], "range": 9, "angle": 75, "fill": 3.6, "cool": 4 }
+   ],
+   "goal": { "near": {"to": "@b", "r": 3} }
+  },
+  {
+   "id": "shovel",
+   "objective": "F와 C로 번갈아 흙 파기",
+   "checkpoint": true,
+   "hint": "소리를 내지 말고 빠르게",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "hole", "label": "깊이", "start": 0, "good": "high", "full": [{"goto": "box"}]},{"type": "mash", "keys": ["F", "C"], "gauge": "hole", "add": 4}],
+   "on": [{"when": {"after": 5}, "do": [{"say": [[null,"삽 끝에 딱 하고 무언가 닿았습니다. 상자가 아니라 김밥 도시락 뚜껑입니다."]]}]}]
+  },
+  {
+   "id": "box",
+   "objective": "상자를 안고 언덕 내려가기",
+   "checkpoint": true,
+   "to": "@c",
+   "hint": "기울면 반대쪽 키로 버티세요",
+   "enter": [{"freeze": false},{"give": {"item": "box", "label": "편지 상자"}}],
+   "rules": [
+    { "type": "gauge", "id": "box", "label": "상자", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -14}], "empty": [{"fail": "spill"}] },
+    { "type": "carry", "item": "box", "label": "편지 상자", "top": 4.6 },
+    { "type": "balance", "id": "box", "sway": 1.3, "spill": 5 },
+    { "type": "crowd", "style": "oncoming", "from": "@b", "to": "@c", "count": 3 }
+   ],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["모수진", "(전화) 안에 유리병도 있어요. 그때는 바다에 던질 생각이었죠. 여긴 언덕인데."]]}]}],
+   "goal": { "near": {"to": "@c", "r": 4} }
+  },
+  {
+   "id": "read",
+   "objective": "어떤 편지부터 열까?",
+   "checkpoint": true,
+   "enter": [{"walk": {"who": "su", "to": "player", "speed": 5}}],
+   "ask": {
+    "who": "su",
+    "text": "세 통이에요. 당신, 저, 그리고 이름 없는 것.",
+    "seconds": 18,
+    "answers": [{"text": "내 편지", "do": [{"say": [["나", "\"미래의 나. 도망은 좀 줄었어?\" …조금. 아주 조금."]]},{"goto": "last"}]},{"text": "수진 씨 편지", "do": [{"say": [["모수진", "\"계획 1번, 친구 한 명.\" …초과 달성이네요. 계획을 넘긴 건 처음이에요."]]},{"goto": "last"}]},{"text": "이름 없는 편지", "do": [{"say": [[null,"한결 선배 글씨입니다. \"이거 내가 다시 묻음. 너무 얕아서.\""]]},{"goto": "last"}]}]
+   }
+  },
+  {
+   "id": "last",
+   "objective": "답장을 넣고 새 자리로 옮기기",
+   "checkpoint": true,
+   "to": "@d",
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["su"], "count": "n", "gap": 1.4, "speed": 4.7, "stray": 26}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["모수진", "이번엔 지도를 제가 그릴게요. 소수점 둘째 자리까지."]]}] },
+    { "when": {"after": 14}, "do": [{"say": [["나", "비둘기도 그려 주세요."],["모수진", "…비둘기는 움직이잖아요. 그래도 한 마리만요."]]}] }
+   ],
+   "goal": { "near": {"to": "@d", "r": 5} }
+  },
+  {
+   "id": "ans",
+   "objective": "답장 한 줄",
+   "ask": {
+    "who": "su",
+    "text": "\"아직 있어?\"에 뭐라고 쓸까요?",
+    "seconds": 16,
+    "answers": [{"text": "응, 아직 있어", "do": [{"say": [["모수진", "짧네요. 하지만 틀린 데가 없어요."]]},{"goto": "end"}]},{"text": "곧 갈 거야", "do": [{"say": [["모수진", "어디로요? …아, 비워 두세요. 비워 두는 거, 이제 괜찮아요."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

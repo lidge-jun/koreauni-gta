@@ -1,0 +1,122 @@
+{
+ "format": 1,
+ "id": "story.s4-guide",
+ "title": "저쪽 학교 친구의 하루",
+ "chapter": "4학기 늦가을 · 정기전 주간",
+ "at": [-181,215],
+ "prompt": "돌아온 스파이 안내하기",
+ "when": { "done": "story.s4-spy" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["지도 보는 사람", "저 또 왔어요. 이번엔 정식으로요. 우리 학교 신문에 실을 거예요."],["나", "무슨 기사요?"],["지도 보는 사람", "\"적진에서 먹은 김밥\". 1면이에요."]],
+ "success": ["기사 제목은 \"거기도 사람이 산다\"가 됐습니다. 댓글이 천 개 달렸습니다."],
+ "gold": ["친구가 돌아갈 역을 한 번에 찾았습니다. 이제 스파이 실격입니다."],
+ "fail": {
+  "lost": "친구가 다시 40분을 걸었습니다. 이번엔 일부러였답니다.",
+  "seen": "빨간 목도리들에게 둘러싸였습니다. 전부 길을 알려 주고 싶어 했습니다.",
+  "downed": "친구가 특종을 건졌습니다. \"안내원 쓰러지다\".",
+  "caught": "친구가 상담실까지 취재했습니다."
+ },
+ "cast": {
+  "c": { "type": "studentB", "name": "지도 보는 사람", "at": [-179,213], "brave": true },
+  "r1": { "type": "studentA", "name": "빨간 목도리 무리", "at": [-92,201], "brave": true, "patrol": [[-92,201],[-85,140]], "speed": 1 },
+  "p": { "type": "shopkeeper", "name": "떡 파는 할머니", "at": [29,183], "brave": true },
+  "t": { "type": "studentD", "name": "응원 연습하는 학생", "at": [-47,94], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "q1",
+   "objective": "첫 번째 취재. 무엇부터 보여 줄까?",
+   "checkpoint": true,
+   "enter": [{"clock": "10:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "ask": {
+    "who": "c",
+    "text": "제일 이 학교다운 걸 보여 주세요. 돌 건물 말고요.",
+    "seconds": 14,
+    "answers": [{"text": "떡 파는 할머니", "do": [{"say": [["지도 보는 사람", "돌 건물보다 오래된 분이라고요? 좋아요, 인터뷰 1호!"]]},{"goto": "hide"}]},{"text": "숨찬 사람들", "do": [{"say": [["지도 보는 사람", "아, 그건 이미 봤어요. 역에서부터 쭉 봤어요."]]},{"goto": "hide"}]}]
+   }
+  },
+  {
+   "id": "hide",
+   "objective": "빨간 목도리 무리 몰래 지나가기",
+   "checkpoint": true,
+   "to": [-61,188],
+   "hint": "돌아선 사이에 지나가세요. C로 웅크리면 덜 보입니다",
+   "rules": [
+    { "type": "followers", "who": ["c"], "count": "n", "gap": 1.4, "speed": 5, "stray": 26, "lost": [{"fail": "lost"}] },
+    { "type": "gauge", "id": "sus", "label": "눈길", "start": 0, "good": "low", "full": [{"fail": "seen"}] },
+    { "type": "stealth", "id": "sus", "watchers": ["r1"], "range": 9, "angle": 75, "fill": 4, "cool": 4 }
+   ],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["지도 보는 사람", "(속삭임) 저 파란 양말 신고 왔어요. 보이면 끝이에요."]]}]}],
+   "goal": { "near": {"to": [-61,188], "r": 4} }
+  },
+  {
+   "id": "p",
+   "objective": "떡 파는 할머니 인터뷰",
+   "checkpoint": true,
+   "rules": [{"type": "followers", "who": ["c"], "count": "n", "gap": 1.4, "speed": 5.4, "stray": 28, "lost": [{"fail": "lost"}]}],
+   "hint": "너무 앞서가면 놓칩니다",
+   "talk": [{"who": "p", "text": "인터뷰 부탁하기", "do": [{"goto": "pq"}]}]
+  },
+  {
+   "id": "pq",
+   "objective": "할머니가 되묻는다",
+   "checkpoint": true,
+   "ask": {
+    "who": "p",
+    "text": "저쪽 학교? 거기 애들도 떡 먹나?",
+    "seconds": 14,
+    "answers": [{"text": "똑같이 먹어요", "do": [{"say": [["떡 파는 할머니", "그럼 됐네. 떡 먹는 애들은 다 내 손님이야. 자, 하나씩."]]},{"goto": "ph"}]},{"text": "더 많이 먹어요", "do": [{"say": [["지도 보는 사람", "아니거든요! …두 개 주세요. 기사를 위해서요."]]},{"goto": "ph"}]}]
+   }
+  },
+  {
+   "id": "ph",
+   "objective": "기사에 실을 사진 찍기",
+   "checkpoint": true,
+   "rules": [{"type": "photo", "subjects": {"p": {"of": "p", "label": "떡 파는 할머니", "min": 3, "max": 11}}, "bad": [{"say": [["지도 보는 사람", "떡만 나왔어요. 사람도요. 사람이 1면이에요."]]}]}],
+   "goal": { "photo": "p" }
+  },
+  {
+   "id": "t",
+   "objective": "응원 구호 바꿔 배우기",
+   "checkpoint": true,
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["c"], "count": "n", "gap": 1.4, "speed": 5.4, "stray": 30, "lost": [{"fail": "lost"}]}],
+   "talk": [{"who": "t", "text": "구호 가르쳐 달라고 하기", "do": [{"goto": "beat"}]}]
+  },
+  {
+   "id": "beat",
+   "objective": "두 학교 박자를 섞어 보기",
+   "checkpoint": true,
+   "hint": "네 박자와 세 박자가 번갈아 옵니다",
+   "enter": [{"freeze": true},{"say": [["응원 연습하는 학생", "우리 네 박자에 너희 세 박자를 끼우면… 일곱 박자? 해 보자!"]]}],
+   "rules": [
+    { "type": "gauge", "id": "mix", "label": "합동 응원", "start": 20, "good": "high" },
+    { "type": "rhythm", "bpm": 104, "keys": ["A", "W", "D", "W", "A", "D", "A"], "gauge": "mix", "hit": 6, "miss": 2 }
+   ],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "sta",
+   "objective": "돌아갈 역은 친구가 직접 찾기",
+   "checkpoint": true,
+   "to": "c",
+   "hint": "이번엔 앞서지 말고 친구 곁 6m에서 따라가세요",
+   "enter": [{"walk": {"who": "c", "to": [-9,47], "speed": 2.6, "then": [{"walk": {"who": "c", "to": [-6,21], "speed": 2.4}}]}}],
+   "rules": [{"type": "near", "who": "c", "r": 6, "seconds": 16, "done": [{"goto": "bye"}]}],
+   "on": [{"when": {"after": 7}, "do": [{"say": [["지도 보는 사람", "고려대역은… 멀고, 안암역은… 가깝고. 이름에 안 속아요, 이제."]]}]}]
+  },
+  {
+   "id": "bye",
+   "objective": "정문 앞에서 헤어지기",
+   "ask": {
+    "who": "c",
+    "text": "내일 경기장에서는 우리 적이죠?",
+    "seconds": 18,
+    "answers": [{"text": "90분 동안만", "do": [{"say": [["지도 보는 사람", "추가 시간까지요. 끝나면 김밥이요. 진 쪽이 사기."]]},{"goto": "end"}]},{"text": "떡 먹은 사이인데", "do": [{"say": [["지도 보는 사람", "그럼 응원은 크게 하고 미워하는 건 안 하기. 기사 마지막 줄로 쓸게요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 7000, "credits": 1 },
+ "medal": { "by": "time", "better": "low", "gold": 160, "unit": "초" }
+}

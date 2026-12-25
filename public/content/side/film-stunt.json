@@ -1,0 +1,74 @@
+{
+ "format": 1,
+ "id": "side.film-stunt",
+ "title": "스턴트 대역",
+ "at": [-265,70],
+ "prompt": "한 번에 찍는 추격 장면 맡기",
+ "when": { "done": "side.film-first" },
+ "intro": [["감독", "원테이크예요. 멈추면 처음부터. 사인이 들리면 바로 하세요."],["나", "대본은요?"],["감독", "방금 먹었어요. 긴장해서."]],
+ "success": ["컷! 오케이! 관객 세 명이 기립했습니다. 원래 서 있었지만요."],
+ "gold": ["감독이 \"이게 영화지\"를 네 번 말했습니다."],
+ "fail": { "cut": "컷! 긴장감이 끊겼습니다. 감독이 메가폰을 씹고 있습니다.", "downed": "진짜로 쓰러졌습니다. 감독이 \"좋아!\"라고 외쳤습니다.", "caught": "연기였다고 말했지만 믿지 않습니다." },
+ "reward": { "money": 9000, "credits": 0 },
+ "medal": { "by": "gauge:thrill", "better": "high", "gold": 80, "unit": "%" },
+ "vars": {  },
+ "places": { "m1": [-234,34], "m2": [-215,-18], "m3": [-218,-112] },
+ "cast": { "dir": {"type": "studentB", "name": "감독", "at": [-265,72], "brave": true}, "villain": {"type": "studentC", "name": "악당 역", "at": [-269,74], "brave": true} },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "thrill",
+   "label": "긴장감",
+   "start": 60,
+   "good": "high",
+   "perSecond": -2.2,
+   "changes": [{"while": {"speed": {"atLeast": 4}}, "add": 2.6},{"on": "miss", "add": 8},{"on": "land", "add": 5}],
+   "empty": [{"fail": "cut"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "run1",
+   "checkpoint": true,
+   "objective": "악당에게 쫓기며 광장까지 달리기",
+   "to": "@m1",
+   "enter": [{"walk": {"who": "villain", "to": "@m1", "speed": 6}}],
+   "rules": [{"type": "crowd", "style": "crossing", "from": [-248,76], "to": "@m1", "count": 1}],
+   "on": [{"when": {"after": 2}, "do": [{"say": [["감독", "점프! 이유는 나중에!"]]}]}],
+   "goal": { "near": {"to": "@m1", "r": 4} }
+  },
+  {
+   "id": "cue",
+   "objective": "대사 사인!",
+   "ask": {
+    "who": "dir",
+    "text": "대사! 아무거나 멋있는 거!",
+    "seconds": 5,
+    "answers": [{"text": "\"여긴 내 구역이다\"", "do": [{"gauge": {"thrill": 16}},{"say": [["악당 역", "…저 여기 근로장학생인데요."]]},{"goto": "run2"}]},{"text": "\"엄마, 나 바빠\"", "do": [{"gauge": {"thrill": 22}},{"say": [["감독", "현실적이야! 좋아!"]]},{"goto": "run2"}]},{"text": "…", "do": [{"gauge": {"thrill": -12}},{"say": [["감독", "침묵도 예술… 은 아니야!"]]},{"goto": "run2"}]}],
+    "silence": [{"gauge": {"thrill": -16}},{"goto": "run2"}]
+   }
+  },
+  {
+   "id": "run2",
+   "checkpoint": true,
+   "objective": "서관 옆길로 빠져나가기",
+   "to": "@m2",
+   "enter": [{"walk": {"who": "villain", "to": "@m3", "speed": 5.8}}],
+   "on": [
+    { "when": {"after": 3}, "do": [{"say": [["감독", "비! 비 내려! …예산이 없으니까 비라고 생각해!"]]},{"weather": {"to": "rain", "seconds": 3}}] },
+    { "when": {"after": 9}, "do": [{"say": [["감독", "진짜 비가 오네?! 내가 했어! 내가!"]]}] }
+   ],
+   "goal": { "near": {"to": "@m2", "r": 4} }
+  },
+  {
+   "id": "fall",
+   "objective": "마지막 컷: 3초 동안 숨기",
+   "to": "@m3",
+   "hint": "동상 앞에서 C로 웅크리고 멈추기",
+   "rules": [
+    { "type": "gauge", "id": "calm", "label": "숨기", "start": 0, "good": "high", "show": false, "changes": [{"while": {"all": [{"held": "crouch"},{"speed": {"atMost": 0.6}},{"near": {"to": "@m3", "r": 6}}]}, "add": 34}], "full": [{"finish": true}] }
+   ],
+   "on": [{"when": {"near": {"to": "@m3", "r": 6}}, "do": [{"say": [["감독", "쉿! 다들 숨 참아! 나도 참는다!"]]},{"gauge": {"thrill": 30}}]}]
+  }
+ ]
+}

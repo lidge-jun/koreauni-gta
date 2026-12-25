@@ -1,0 +1,91 @@
+{
+ "format": 1,
+ "id": "story.s5-dark",
+ "title": "정전의 밤",
+ "chapter": "5학기 겨울 · 불 꺼진 골목",
+ "at": [-404,552],
+ "prompt": "깜깜한 참살이길에 불 켜기",
+ "when": { "done": "story.s5-quiet" },
+ "intro": [["휴대폰", "[안내] 한파로 참살이길 일대가 정전됐습니다."],["나", "이모 퇴원하는 날인데. 불 꺼진 골목으로 오게 할 순 없지."]],
+ "success": ["정전은 새벽까지 이어졌습니다. 아무도 어둡다고 말하지 않았습니다."],
+ "gold": ["위성 사진에서 참살이길만 밝았습니다. 모수진이 확인했습니다."],
+ "fail": { "dark": "랜턴이 꺼졌습니다. 사장님들이 휴대폰 불빛으로 당신을 찾고 있습니다.", "downed": "어두울 때는 뛰지 맙시다.", "caught": "구 조교님이 손전등으로 얼굴을 비췄습니다. 전기는 아껴 쓰세요." },
+ "reward": {
+  "money": 12000,
+  "credits": 2,
+  "flags": ["chamsari-lit"],
+  "note": "참살이길의 밤이 밝아졌습니다",
+  "branches": [
+   { "when": {"flag": "s5-dark-warm"}, "money": 1500, "note": "따뜻한 귀갓길 안내 (+1,500원)" },
+   { "when": {"flag": "s5-dark-party"}, "money": 1500, "note": "참살이길 손전등 행렬 (+1,500원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 105, "unit": "초" },
+ "vars": { "lit": 0, "bat": 0 },
+ "cast": {
+  "s1": { "type": "shopkeeper", "name": "전집 사장님", "at": [-406,540], "brave": true },
+  "s2": { "type": "shopkeeper", "name": "면발도서관 사장님", "at": [-415,515], "brave": true },
+  "s3": { "type": "shopkeeper", "name": "토스트 사장님", "at": [-410,480], "brave": true },
+  "s4": { "type": "shopkeeper", "name": "빙수 사장님", "at": [-418,439], "brave": true },
+  "s5": { "type": "shopkeeper", "name": "다방 사장님", "at": [-413,400], "brave": true },
+  "bok": { "type": "shopkeeper", "name": "복자 이모", "at": [-420,350], "later": true, "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-412,448], "later": true, "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "lamp", "label": "랜턴", "start": 90, "good": "high", "perSecond": -2.5, "empty": [{"fail": "dark"}]}],
+ "steps": [
+  {
+   "id": "light",
+   "checkpoint": true,
+   "objective": "랜턴이 꺼지기 전에 가게마다 불 나눠 주기",
+   "hint": "걸으면 랜턴이 먼저 꺼집니다. 건전지는 길가에 있습니다",
+   "enter": [{"clock": "21:30"},{"weather": {"to": "clear", "seconds": 4}}],
+   "rules": [
+    { "type": "collect", "items": [[-416,548],[-405,505],[-416.2,462],[-408,425],[-419.8,385.1]], "label": "건전지", "count": "bat", "take": [{"gauge": {"lamp": 26}}] },
+    { "type": "random", "every": [9,14], "most": 2, "pick": [{"do": [{"say": [[null,"골목 바람이 랜턴을 흔듭니다."]]},{"gauge": {"lamp": -9}}]},{"do": [{"say": [["토스트 사장님", "이거라도 써! 토스트기 예열용 배터리야!"]]},{"gauge": {"lamp": 12}}]}] }
+   ],
+   "talk": [
+    { "who": "s1", "text": "불 나눠 주기", "do": [{"add": {"lit": 1}},{"gauge": {"lamp": -6}},{"say": [["전집 사장님", "어이구, 전 색깔이 이제 보이네. 탔네."]]}] },
+    { "who": "s2", "text": "불 나눠 주기", "do": [{"add": {"lit": 1}},{"gauge": {"lamp": -6}},{"say": [["면발도서관 사장님", "어둠 속에서 우동을 짜장으로 냈어요. 반응은 좋았어요."]]}] },
+    { "who": "s3", "text": "불 나눠 주기", "do": [{"add": {"lit": 1}},{"gauge": {"lamp": -6}},{"say": [["토스트 사장님", "설계도보다 밝군!"]]}] },
+    { "who": "s4", "text": "불 나눠 주기", "do": [{"add": {"lit": 1}},{"gauge": {"lamp": -6}},{"say": [["빙수 사장님", "한파에 정전이라 빙수가 안 녹아요. 손님도 안 와요."]]}] },
+    { "who": "s5", "text": "불 나눠 주기", "do": [{"add": {"lit": 1}},{"gauge": {"lamp": -6}},{"say": [["다방 사장님", "분위기 좋은데 그냥 둘까? 농담이야, 무서웠어."]]}] }
+   ],
+   "on": [{"when": {"var": {"name": "lit", "is": 3}}, "do": [{"spawn": ["gu"]},{"say": [["구 조교", "야간 소등 구역입니다만. …저도 하나 들겠습니다."]]},{"gauge": {"lamp": 20}}]}],
+   "bonus": [
+    { "id": "s5-dark-bright", "label": "랜턴 잔량 35% 이상으로 골목 점등", "on": "leave", "when": {"gauge": {"id": "lamp", "atLeast": 35}}, "money": 2000, "gold": 12, "line": ["구 조교", "전력 효율이 인상적입니다. 참살이길이 대낮 같군요."] }
+   ],
+   "goal": { "var": {"name": "lit", "is": 5} }
+  },
+  {
+   "id": "wait",
+   "checkpoint": true,
+   "objective": "이모네 가게 앞에서 기다리기",
+   "to": [-418,356],
+   "enter": [{"gauge": {"lamp": 60}},{"say": [["나", "이제 한 군데 남았다. 근데 건전지가…"]]}],
+   "goal": { "near": {"to": [-418,356], "r": 4} }
+  },
+  {
+   "id": "wish",
+   "objective": "단톡방에 메시지 보내기",
+   "enter": [{"gauge": {"lamp": 60}}],
+   "ask": {
+    "text": "모수진이 단톡방에 공지를 올리려 합니다. 뭐라고 적을까?",
+    "seconds": 12,
+    "answers": [
+     {"text": "이모 퇴원 길 밝혀 주세요", "do": [{"flag": "s5-dark-warm"},{"say": [["휴대폰", "[단톡방] 모수진: 참살이길로 와 주세요. 이모 퇴원 길 밝히려구요."]]},{"goto": "phones"}]},
+     {"text": "손전등 들고 참살이길 집합!", "do": [{"flag": "s5-dark-party"},{"say": [["휴대폰", "[단톡방] 한결: 야간 손전등 정모? 나 10초 만에 간다!"]]},{"goto": "phones"}]}
+    ]
+   }
+  },
+  {
+   "id": "phones",
+   "objective": "골목 불빛 지켜보기",
+   "enter": [
+    { "gauge": {"lamp": 60} },
+    { "spawn": ["bok"] },
+    { "say": [[null,"골목 위에서부터 휴대폰 불빛이 하나씩 켜집니다. 단골 셋이 맨 앞입니다."],["복자 이모", "…전기세 많이 나오겠다, 이것들아."],["복자 이모", "밥 먹고 가. 다. 이름부터 대고."]] }
+   ],
+   "goal": { "after": 10 }
+  }
+ ]
+}

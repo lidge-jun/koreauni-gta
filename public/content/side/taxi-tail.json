@@ -1,0 +1,51 @@
+{
+ "format": 1,
+ "id": "side.taxi-tail",
+ "title": "앞차 따라가 주세요",
+ "at": [-318,216],
+ "prompt": "급한 손님 태우기",
+ "when": { "done": "side.taxi-words" },
+ "intro": [["트렌치코트 손님", "앞차를 따라가 주세요. 들키면 안 됩니다. 평생 이 말을 해 보고 싶었습니다."]],
+ "success": ["미행 끝. 케이크를 든 사람들이 우르르 나왔습니다. 손님의 깜짝 생일이었습니다."],
+ "gold": ["한 번도 들키지 않았습니다. 탐정 사무소에서 명함을 줬습니다."],
+ "fail": { "seen": "앞차가 창문을 내리고 손을 흔들었습니다. 들켰습니다.", "lost": "앞차를 놓쳤습니다. 손님이 코트를 벗었습니다.", "downed": "미행이 끝나기 전에 의식이 끝났습니다.", "caught": "미행하다가 미행당했습니다." },
+ "reward": { "money": 18000, "credits": 0 },
+ "medal": { "by": "gauge:hid", "better": "high", "gold": 75, "unit": "%" },
+ "vars": {  },
+ "places": { "end": [192,-494] },
+ "cast": { "cab": {"type": "taxi", "at": [-321,212]}, "car": {"type": "sedan", "name": "앞차", "at": [-288,212], "drive": true, "yaw": -1.55, "brave": true} },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "hid",
+   "label": "은밀함",
+   "start": 100,
+   "good": "high",
+   "changes": [{"while": {"near": {"to": "car", "r": 12}}, "add": -16},{"while": {"far": {"to": "car", "r": 55}}, "add": -9},{"on": "crash", "add": -15}],
+   "empty": [{"fail": "seen"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "tail",
+   "checkpoint": true,
+   "objective": "12~55m 거리를 지키며 앞차 따라가기",
+   "to": "car",
+   "hint": "붙으면 들키고, 멀어지면 놓칩니다",
+   "enter": [{"remove": ["car"]},{"spawn": ["car"]},{"seat": "cab"},{"walk": {"who": "car", "to": "@end", "speed": 7.4, "then": [{"goto": "party"}]}}],
+   "on": [
+    { "when": {"after": 14}, "do": [{"say": [["트렌치코트 손님", "남편이 수상해요. 어제부터 웃음을 참아요."]]}] },
+    { "when": {"after": 30}, "do": [{"say": [["트렌치코트 손님", "방금 풍선을 샀어요. 풍선 가게라니, 암호일까요?"]]}] },
+    { "when": {"far": {"to": "car", "r": 170}}, "do": [{"fail": "lost"}] },
+    { "when": {"after": 42}, "do": [{"say": [["앞차 라디오", "\"오늘 생일이신 분께 보내는 사연입니다…\""],["나", "(…손님, 혹시 오늘 생일이세요?)"]]}] }
+   ]
+  },
+  {
+   "id": "party",
+   "objective": "앞차 옆에 조용히 세우기",
+   "to": "car",
+   "enter": [{"say": [["트렌치코트 손님", "저기 다들 케이크를 들고… 어? 제 이름이네요?"]]}],
+   "goal": { "all": [{"near": {"to": "car", "r": 22}},{"speed": {"atMost": 1.6}}] }
+  }
+ ]
+}

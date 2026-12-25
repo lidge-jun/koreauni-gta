@@ -1,0 +1,81 @@
+{
+ "format": 1,
+ "id": "side.first-bus",
+ "title": "첫차를 타는 사람들",
+ "at": [124,-142],
+ "prompt": "새벽 정류장에서 차 나눠 주기",
+ "when": { "all": [{"clock": ["04:30", "06:30"]},{"credits": 15}] },
+ "vars": { "n": 0 },
+ "intro": [["보온병 든 아주머니", "감기가 와서 오늘은 못 돌겠어. 첫차 사람들한테 보리차 좀 줘."],["나", "누군지 어떻게 알아요?"],["보온병 든 아주머니", "하품하면서 뛰는 사람들. 그 사람들이야."]],
+ "success": ["보온병이 비었습니다. 대신 귤, 사탕, 핫팩, 인사가 가득합니다."],
+ "gold": ["한 잔도 안 식었습니다. 첫차가 30초를 기다려 줬습니다."],
+ "fail": { "cold": "보리차가 식었습니다. 다들 그래도 마셔 줬습니다.", "downed": "첫차 손님들이 외투를 덮어 줬습니다.", "caught": "새벽 다섯 시의 구 조교도 보리차를 받았습니다." },
+ "medal": { "by": "gauge:warm", "better": "high", "gold": 45, "unit": "%" },
+ "rules": [
+  { "type": "gauge", "id": "warm", "label": "보리차 온도", "start": 95, "good": "high", "perSecond": -0.4, "empty": [{"fail": "cold"}] },
+  { "type": "carry", "item": "tea", "label": "보온병" }
+ ],
+ "cast": {
+  "o": { "type": "resident", "name": "보온병 든 아주머니", "at": [122,-140], "brave": true },
+  "a": { "type": "resident", "name": "건물 청소 어르신", "at": [89,-94], "brave": true },
+  "b": { "type": "studentA", "name": "실험실에서 나온 대학원생", "at": [54,-48], "brave": true },
+  "c": { "type": "shopkeeper", "name": "빵집 새벽 담당", "at": [85,3], "brave": true },
+  "d": { "type": "resident", "name": "첫차 기사님", "at": [158,47], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "첫 잔. 건물 청소 어르신에게",
+   "checkpoint": true,
+   "enter": [{"clock": "05:00"},{"weather": {"to": "clear", "seconds": 5}},{"give": {"item": "tea", "label": "보온병"}}],
+   "talk": [{"who": "a", "text": "보리차 드리기", "do": [{"say": [["건물 청소 어르신", "강의실은 내가 제일 먼저 들어가. 칠판에 남은 걸 읽는 게 낙이야."]]},{"goto": "aq"}]}]
+  },
+  {
+   "id": "aq",
+   "objective": "어르신이 외운 공식",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "어제는 이렇게 써 있더라. \"오늘은 여기까지.\" 무슨 과목이지?",
+    "seconds": 14,
+    "answers": [{"text": "모든 과목이요", "do": [{"say": [["건물 청소 어르신", "하하, 그렇네! 나도 하루에 한 번씩 그 과목 듣네."]]},{"goto": "b"}]},{"text": "제일 좋은 과목이요", "do": [{"say": [["건물 청소 어르신", "그 글씨는 안 지웠어. 오늘 애들도 보라고."]]},{"goto": "b"}]}]
+   }
+  },
+  {
+   "id": "b",
+   "objective": "둘째 잔. 밤새운 대학원생에게",
+   "checkpoint": true,
+   "hint": "잠든 채로 걷고 있습니다. 앞을 막지 말고 옆으로",
+   "enter": [{"walk": {"who": "b", "to": [33,-27], "speed": 1.4, "then": [{"walk": {"who": "b", "to": [54,-48], "speed": 1.4}}]}}],
+   "talk": [{"who": "b", "text": "보리차 쥐여 주기", "do": [{"say": [["실험실에서 나온 대학원생", "지금 아침이에요, 저녁이에요? …둘 다 맞죠? 고마워요."]]},{"goto": "c"}]}]
+  },
+  {
+   "id": "c",
+   "objective": "셋째 잔. 빵집 새벽 담당에게",
+   "checkpoint": true,
+   "rules": [{"type": "wind", "x": -1.2, "z": 0.6, "gust": 1.2}],
+   "on": [{"when": {"after": 7}, "do": [{"say": [[null,"가로등이 하나씩 꺼지고, 창문이 하나씩 켜집니다."]]}]}],
+   "talk": [{"who": "c", "text": "보리차와 빵 바꾸기", "do": [{"gauge": {"warm": 10}},{"say": [["빵집 새벽 담당", "첫 빵은 원래 안 파는 거야. 모양이 별로라서. 그래서 제일 맛있지."]]},{"goto": "d"}]}]
+  },
+  {
+   "id": "d",
+   "objective": "마지막 잔. 첫차가 떠나기 전에!",
+   "checkpoint": true,
+   "hint": "버스가 시동을 걸었습니다",
+   "enter": [{"clock": "05:28"},{"boost": {"seconds": 3, "speed": 8.6}}],
+   "rules": [{"type": "timer", "seconds": 70, "label": "첫차 출발", "end": [{"say": [["첫차 기사님", "(창문을 내린다) 학생! 천천히 와! 30초는 내가 줄게!"]]},{"time": 40}]}],
+   "talk": [{"who": "d", "text": "보리차 건네기", "do": [{"say": [["첫차 기사님", "아주머니 감기 걸리셨구나. 오늘은 저 손님들이 다 물어보던데."]]},{"goto": "dq"}]}]
+  },
+  {
+   "id": "dq",
+   "objective": "첫차 기사님의 질문",
+   "ask": {
+    "who": "d",
+    "text": "타고 갈래? 종점까지 해 뜨는 쪽으로 가는데.",
+    "seconds": 16,
+    "answers": [{"text": "오늘은 배웅할게요", "do": [{"say": [[null,"첫차가 떠납니다. 창문마다 손이 하나씩 올라왔습니다."]]},{"goto": "end"}]},{"text": "다음에 꼭 탈게요", "do": [{"say": [["첫차 기사님", "그 말 하는 사람이 많아. 근데 자네는 탈 것 같네."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

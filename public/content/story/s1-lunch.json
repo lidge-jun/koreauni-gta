@@ -1,0 +1,72 @@
+{
+ "format": 1,
+ "id": "story.s1-lunch",
+ "title": "밥약 두 탕",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "at": [-292.4,197.6],
+ "prompt": "밥약 장소로 가기",
+ "when": { "done": "story.s1-pool" },
+ "intro": [["나", "선배가 밥을 사 준다고 했다. 12시. 후문 앞."],["휴대폰", "[한결] 12시에 보자. 역 앞에서."],["나", "…둘 다 12시인데."]],
+ "success": ["점심을 두 번 먹었습니다. 두 선배 모두 \"잘 먹네\"라고 했습니다."],
+ "gold": ["두 선배가 서로를 끝까지 몰랐습니다. 배는 알고 있습니다."],
+ "fail": { "left": "선배가 계산하고 갔습니다. 당신 몫까지요. 미안해서 배가 고픕니다.", "downed": "과식은 위험합니다.", "caught": "밥값 대신 상담을 했습니다." },
+ "reward": {
+  "money": 3000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s1-lunch-sprint"}, "money": 1000, "note": "변명의 달인: 위장 유산소 (+1,000원)" },
+   { "when": {"flag": "s1-lunch-honest"}, "money": 1000, "note": "솔직한 식객: 디저트 추가 (+1,000원)" },
+   { "when": {"flag": "s1-lunch-twin"}, "money": 1000, "note": "쌍둥이 작전 성공 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 70, "unit": "초" },
+ "vars": { "a": 0, "b": 0, "excuse": 0 },
+ "places": { "pa": [-300,205], "pb": [-396,204] },
+ "cast": { "a": {"type": "studentB", "name": "과 선배", "at": "@pa", "brave": true}, "b": {"type": "studentC", "name": "한결 선배", "at": "@pb", "brave": true} },
+ "rules": [
+  { "type": "gauge", "id": "pa", "label": "과 선배", "start": 74, "good": "high", "perSecond": -1.7, "empty": [{"fail": "left"}] },
+  { "type": "gauge", "id": "pb", "label": "한결 선배", "start": 88, "good": "high", "perSecond": -1.7, "empty": [{"fail": "left"}] }
+ ],
+ "steps": [
+  {
+   "id": "eat",
+   "checkpoint": true,
+   "objective": "두 식탁을 오가며 밥 먹기. 선배마다 세 번",
+   "hint": "선배가 심심해할 때 앉아서 한 숟갈. 너무 늦으면 일어납니다",
+   "rules": [{"type": "crowd", "style": "crossing", "from": "@pa", "to": "@pb", "count": 2}],
+   "talk": [
+    { "at": "@pa", "r": 3.2, "text": "앉아서 한 숟갈", "when": {"all": [{"var": {"name": "a", "atMost": 2}},{"gauge": {"id": "pa", "atMost": 75}}]}, "again": true, "do": [{"add": {"a": 1}},{"gauge": {"pa": 45}},{"random": [{"do": [{"say": [["과 선배", "천천히 먹어. 너 어디 가야 하는 사람 같다?"]]}]},{"do": [{"say": [["과 선배", "화장실 또 가? 물을 많이 마시는구나."]]}]},{"do": [{"say": [["과 선배", "수강신청은 말이야… 어, 듣고 있어?"]]}]}]}] },
+    { "at": "@pb", "r": 3.2, "text": "앉아서 한 숟갈", "when": {"all": [{"var": {"name": "b", "atMost": 2}},{"gauge": {"id": "pb", "atMost": 75}}]}, "again": true, "do": [{"add": {"b": 1}},{"gauge": {"pb": 45}},{"random": [{"do": [{"say": [["한결 선배", "입에 묻은 거, 우리 메뉴엔 없는 건데."]]}]},{"do": [{"say": [["한결 선배", "뛰어왔어? 그렇게 배고팠어?"]]}]},{"do": [{"say": [["한결 선배", "많이 먹어. 7년 다니면서 배운 건 그거야."]]}]}]}] }
+   ],
+   "bonus": [
+    { "id": "s1-lunch-steady", "label": "두 식탁 모두 식지 않게 완식", "on": "leave", "when": {"all": [{"gauge": {"id": "pa", "atLeast": 40}},{"gauge": {"id": "pb", "atLeast": 40}}]}, "money": 2000, "gold": 12, "line": ["한결 선배", "둘 다 안 식히고 다 먹었네. 너 위장이 두 개야?"] }
+   ],
+   "goal": { "all": [{"var": {"name": "a", "atLeast": 3}},{"var": {"name": "b", "atLeast": 3}}] },
+   "enter": [{"clock": "12:40"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "excuse",
+   "objective": "한결 선배의 의심 넘기기",
+   "enter": [{"gauge": {"pa": 50, "pb": 50}}],
+   "ask": {
+    "who": "b",
+    "text": "잠깐. 너 방금 후문 쪽 밥 냄새 풍기며 뛰어왔지?",
+    "seconds": 12,
+    "answers": [
+     {"text": "소화시키려 뛰었어요", "do": [{"set": {"excuse": 1}},{"flag": "s1-lunch-sprint"},{"say": [["한결 선배", "밥 먹다 유산소를 한다고? 너 진짜 프로다."]]},{"goto": "end1"}]},
+     {"text": "솔직히 두 탕이에요", "do": [{"set": {"excuse": 2}},{"flag": "s1-lunch-honest"},{"say": [["한결 선배", "하하! 내가 1학년 때 세 탕 뛰었어. 디저트까지 사 줄게."]]},{"goto": "end1"}]},
+     {"text": "쌍둥이가 다녀요", "do": [{"set": {"excuse": 3}},{"flag": "s1-lunch-twin"},{"say": [["한결 선배", "오, 그럼 걔도 밥 사 줘야겠네. 다음엔 둘 다 와."]]},{"goto": "end1"}]}
+    ]
+   }
+  },
+  {
+   "id": "end1",
+   "objective": "배 두드리기",
+   "enter": [
+    { "gauge": {"pa": 50, "pb": 50} },
+    { "if": {"when": {"flag": "s1-lunch-honest"}, "then": [{"say": [["휴대폰", "[과 선배] 한결이가 너 잘 먹는다고 사진 보냈더라. 다음엔 같이 먹자."]]}], "else": [{"say": [["휴대폰", "[과 선배] 근데 역 앞에 너랑 똑같이 생긴 애가 밥 먹더라."],["나", "(물을 마신다.)"]]}]} }
+   ],
+   "goal": {"after": 4}
+  }
+ ]
+}

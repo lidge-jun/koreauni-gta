@@ -1,0 +1,44 @@
+{
+ "format": 1,
+ "id": "side.town-herd",
+ "title": "새내기 몰이",
+ "at": [-706,392],
+ "prompt": "길 잃은 새내기들 모으기",
+ "when": { "done": "story.s1-shout" },
+ "intro": [["학생회", "오리엔테이션인데 새내기 셋이 휴대폰만 보고 흩어졌어요!"],["학생회", "다가가면 설문조사인 줄 알고 도망가요. 소리로 몰아 주세요."]],
+ "success": ["새내기 전원 입장. 아무도 어디에 왔는지 모릅니다. 정상입니다."],
+ "gold": ["새내기들이 당신을 목장 주인으로 기억합니다."],
+ "fail": { "time": "오리엔테이션이 끝났습니다. 새내기들은 각자 다른 학교에 도착했습니다.", "downed": "새내기들이 처음으로 휴대폰에서 눈을 뗐습니다.", "caught": "확성기 사용 허가서가 필요했습니다." },
+ "reward": { "money": 7000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 40, "unit": "초" },
+ "vars": { "in1": 0, "in2": 0, "in3": 0 },
+ "places": { "pen": [-716,372] },
+ "cast": {
+  "sc": { "type": "studentA", "name": "학생회", "at": [-703,390], "brave": true },
+  "f1": { "type": "studentB", "name": "새내기 1", "at": [-728,384] },
+  "f2": { "type": "studentD", "name": "새내기 2", "at": [-704,372] },
+  "f3": { "type": "studentC", "name": "새내기 3", "at": [-722,360] }
+ },
+ "rules": [{"type": "timer", "seconds": 110, "label": "오리엔테이션"}],
+ "steps": [
+  {
+   "id": "herd",
+   "checkpoint": true,
+   "objective": "Space로 발을 굴러 새내기를 가운데로 몰기",
+   "to": "@pen",
+   "hint": "새내기 바깥쪽에 서서 발을 구르면 안쪽으로 달아납니다",
+   "on": [
+    { "when": {"pressed": "jump"}, "do": [{"startle": {"r": 8}}], "again": 1.1 },
+    { "when": {"near": {"to": "player", "r": 1}}, "do": [{"say": [["새내기 1", "설문조사 안 해요! 했어요! 바빠요!"]]}] },
+    { "when": {"near": {"who": "f1", "to": "@pen", "r": 6.5}}, "do": [{"set": {"in1": 1}}], "again": 0.3 },
+    { "when": {"far": {"who": "f1", "to": "@pen", "r": 7}}, "do": [{"set": {"in1": 0}}], "again": 0.3 },
+    { "when": {"near": {"who": "f2", "to": "@pen", "r": 6.5}}, "do": [{"set": {"in2": 1}}], "again": 0.3 },
+    { "when": {"far": {"who": "f2", "to": "@pen", "r": 7}}, "do": [{"set": {"in2": 0}}], "again": 0.3 },
+    { "when": {"near": {"who": "f3", "to": "@pen", "r": 6.5}}, "do": [{"set": {"in3": 1}}], "again": 0.3 },
+    { "when": {"far": {"who": "f3", "to": "@pen", "r": 7}}, "do": [{"set": {"in3": 0}}], "again": 0.3 },
+    { "when": {"after": 30}, "do": [{"say": [["학생회", "와이파이 비밀번호 알려 준다고 해요! 직방이에요!"]]},{"walk": {"who": "f3", "to": "@pen", "speed": 2}}] }
+   ],
+   "goal": { "all": [{"var": {"name": "in1", "is": 1}},{"var": {"name": "in2", "is": 1}},{"var": {"name": "in3", "is": 1}}] }
+  }
+ ]
+}

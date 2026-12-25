@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "side.way-conductor",
+ "title": "신호등 없는 횡단보도의 지휘자",
+ "at": [-224,195],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s2-dry" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["건널목 할아버지", "젊은이, 지휘 좀 해 봤나? 신호등이 비 맞고 쉬고 있어."],["나", "음악 지휘요?"],["건널목 할아버지", "차도 사람도 박자만 주면 다 가. 왼손은 멈춤, 오른손은 가."]],
+ "success": ["차 열한 대와 학생 서른 명이 한 박자로 지나갔습니다."],
+ "gold": ["마지막 차가 경적으로 앙코르를 요청했습니다."],
+ "fail": { "downed": "쉼표가 길었습니다.", "caught": "지휘봉을 압수당했습니다. 그냥 우산이었습니다." },
+ "cast": { "o": {"type": "resident", "name": "건널목 할아버지", "at": [-226,197], "brave": true}, "k": {"type": "studentD", "name": "엉거주춤한 신입생", "at": [-222,198], "brave": true} },
+ "steps": [
+  {
+   "id": "p",
+   "objective": "교통 교향곡 1악장",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 A와 D를 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "flow", "label": "흐름", "start": 30, "good": "high"},{"type": "rhythm", "bpm": 76, "keys": ["A", "D"], "gauge": "flow", "hit": 8, "miss": 4}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"say": [["건널목 할아버지", "좋아! 택시가 피아니시모로 서잖나!"]]}] },
+    { "when": {"after": 10}, "do": [{"say": [[null,"배달 스쿠터가 트라이앵글 소리를 내며 지나갑니다."]]}] }
+   ],
+   "goal": { "after": 14 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "q",
+   "objective": "혼자 못 건너는 신입생",
+   "checkpoint": true,
+   "ask": {
+    "who": "k",
+    "text": "저… 언제 건너요? 박자를 자꾸 놓쳐요.",
+    "seconds": 14,
+    "answers": [{"text": "셋에 같이 가자", "do": [{"say": [["엉거주춤한 신입생", "하나, 둘… 어? 벌써 건넜네요. 셋은 어디 갔어요?"]]},{"goto": "w"}]},{"text": "네가 박자를 정해", "do": [{"say": [["엉거주춤한 신입생", "제가요? …지금! (차들이 정말로 멈췄습니다.)"]]},{"goto": "w"}]}]
+   }
+  },
+  {
+   "id": "w",
+   "objective": "2악장. 지팡이가 건널 때까지 6초 기다리기",
+   "checkpoint": true,
+   "hint": "움직이지 말고 기다리세요",
+   "goal": { "all": [{"still": 6},{"after": 6}] },
+   "on": [{"when": {"after": 2}, "do": [{"say": [["건널목 할아버지", "느린 악장은 안 재촉하는 사람이 지휘자야."]]}]}]
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

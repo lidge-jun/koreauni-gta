@@ -1,0 +1,76 @@
+{
+ "format": 1,
+ "auto": true,
+ "radius": 10,
+ "delay": 1,
+ "id": "side.event-tow",
+ "title": "견인되는 스쿠터",
+ "at": [-338,216],
+ "when": { "done": "side.deliver-four" },
+ "intro": [["휴대폰", "[안내] 귀하의 스쿠터가 견인 중입니다. 지금요. 보이시죠?"],["나", "어?! 저기요! 저 있어요! 여기 있어요!"]],
+ "success": ["칸 안에 똑바로 세웠습니다. 기사님이 자로 재고 고개를 끄덕였습니다."],
+ "gold": ["견인 기사님이 주차 사진을 교육 자료로 쓰겠다고 했습니다."],
+ "fail": { "gone": "보관소까지 갔습니다. 스쿠터가 새 친구들을 사귀었습니다.", "time": "또 두 줄에 걸쳤습니다. 기사님이 갈고리를 다시 꺼냈습니다.", "downed": "함께 견인됐습니다.", "caught": "주차 위반 상담은 처음이라고 합니다." },
+ "reward": { "money": 4000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
+ "vars": { "h": 0 },
+ "places": { "box": [-196,208] },
+ "cast": {
+  "t": { "type": "patrolCart", "name": "견인 카트", "at": [-322,211], "brave": true, "drive": true, "yaw": -1.55 },
+  "dr": { "type": "resident", "name": "견인 기사님", "at": [-262,204], "brave": true, "later": true },
+  "s": { "type": "scooter", "at": [-150,206], "later": true }
+ },
+ "steps": [
+  {
+   "id": "run",
+   "objective": "견인 카트 따라잡기",
+   "to": "t",
+   "hint": "카트는 신호를 지킵니다. 당신은 인도로 가세요",
+   "enter": [{"walk": {"who": "t", "to": [-160,206], "speed": 6.2, "then": [{"fail": "gone"}]}},{"boost": {"seconds": 3, "speed": 8.8}}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"stop": ["t"]},{"say": [["견인 기사님", "빨간불입니다. 저는 규칙을 지킵니다."]]}] },
+    { "when": {"after": 9}, "do": [{"walk": {"who": "t", "to": [-160,206], "speed": 6.2, "then": [{"fail": "gone"}]}}] }
+   ],
+   "goal": { "near": {"to": "t", "r": 4} }
+  },
+  {
+   "id": "talk",
+   "objective": "견인 기사님 설득하기",
+   "checkpoint": true,
+   "enter": [{"stop": ["t"]},{"spawn": ["dr"]}],
+   "ask": {
+    "who": "dr",
+    "text": "본인 스쿠터라는 증거 있어요?",
+    "seconds": 14,
+    "answers": [{"text": "김밥 냄새가 나요", "do": [{"say": [["견인 기사님", "…참기름이네. 증거로 인정합니다."]]},{"goto": "rule"}]},{"text": "왼쪽 거울이 삐딱해요", "do": [{"say": [["견인 기사님", "오른쪽도 삐딱한데요. 뭐, 주인이니까 알겠지."]]},{"goto": "rule"}]},{"text": "저랑 닮았잖아요", "do": [{"say": [["견인 기사님", "힘든 표정이 똑같네요. 가져가세요."]]},{"goto": "rule"}]}]
+   }
+  },
+  {
+   "id": "rule",
+   "objective": "돌려받는 조건 듣기",
+   "enter": [{"say": [["견인 기사님", "대신 제대로 세우는 걸 보여 줘요. 저 앞, 후문 옆 빈자리."],["나", "주차 시험이에요?"],["견인 기사님", "면허보다 어려워요."]]}],
+   "goal": { "after": 4 }
+  },
+  {
+   "id": "park",
+   "objective": "후문 앞 빈자리에 정확히 세우기",
+   "checkpoint": true,
+   "to": "@box",
+   "hint": "4m 안에 완전히 멈추세요. 서두르면 지나칩니다",
+   "enter": [{"spawn": ["s"]},{"seat": "s"}],
+   "rules": [{"type": "timer", "seconds": 110, "label": "기사님 점심시간"}],
+   "on": [{"when": {"event": "horn"}, "do": [{"say": [["견인 기사님 (멀리서)", "빵빵거리면 감점!"]]}]}],
+   "goal": { "all": [{"near": {"to": "@box", "r": 4}},{"speed": {"atMost": 0.7}}] }
+  },
+  {
+   "id": "last",
+   "objective": "채점 결과",
+   "ask": {
+    "who": "dr",
+    "text": "(전화) 잘 세웠네. 근데 저 뒤에 두 줄로 선 차는 누구 거예요?",
+    "seconds": 14,
+    "answers": [{"text": "모르는 차예요", "do": [{"say": [["견인 기사님", "내 차야. 급해서. 비밀로 해 줘요."]]},{"goto": "end"}]},{"text": "제가 대신 끌까요?", "do": [{"say": [["견인 기사님", "…내 차인데. 한 번만 봐줘요. 우리 규칙 지키잖아요."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

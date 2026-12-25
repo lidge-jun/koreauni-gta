@@ -1,0 +1,55 @@
+{
+ "format": 1,
+ "id": "story.s6-balloon",
+ "title": "거대 호랑이 풍선 호송",
+ "chapter": "6학기 봄 · 진짜 마지막 곡",
+ "at": [-120,-60],
+ "prompt": "축제 풍선 줄 잡기",
+ "when": { "done": "story.s5-dawn" },
+ "intro": [["축제 준비위", "잘됐다! 이것 좀 잡아 줘요. 5미터짜리 호랑이예요."],["나", "왜 저 혼자예요?"],["축제 준비위", "어제는 여덟 명이었는데, 두 명 날아갔어요."]],
+ "success": ["풍선 호랑이가 무대에 앉았습니다. 진짜 호랑이가 질투합니다."],
+ "gold": ["풍선이 당신을 주인으로 생각합니다."],
+ "fail": { "gone": "풍선이 독립했습니다. 성북구 상공에서 목격됐습니다.", "downed": "줄은 안 놓쳤는데 정신을 놓쳤습니다.", "caught": "항공법 위반으로 상담이 잡혔습니다." },
+ "reward": { "money": 7000, "credits": 1 },
+ "medal": { "by": "gauge:rope", "better": "high", "gold": 55, "unit": "%" },
+ "vars": {  },
+ "places": { "turn": [-100,-80], "stage": [-60,-45] },
+ "cast": { "staff": {"type": "studentD", "name": "축제 준비위", "at": [-117,-57], "brave": true} },
+ "rules": [{"type": "gauge", "id": "rope", "label": "줄 잡은 힘", "start": 70, "good": "high", "perSecond": -4.5, "empty": [{"fail": "gone"}]}],
+ "steps": [
+  {
+   "id": "walk1",
+   "checkpoint": true,
+   "objective": "걸으면서 줄 당기기",
+   "to": "@turn",
+   "hint": "손은 줄, 발은 앞으로",
+   "rules": [{"type": "mash", "keys": ["F", "C"], "gauge": "rope", "add": 3.4},{"type": "limit", "speed": 3},{"type": "wind", "x": -1.8, "z": 0.6, "gust": 0.8}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["축제 준비위", "바람 온다! 엉덩이로 앉아요, 엉덩이!"]]},{"gauge": {"rope": -10}}]}],
+   "goal": { "near": {"to": "@turn", "r": 4} },
+   "enter": [{"clock": "14:00"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "chat",
+   "objective": "하늘에서 온 전화 받기",
+   "ask": {
+    "text": "날아간 두 명이 풍선 위에서 묻습니다. \"우리 내려가도 돼?\"",
+    "seconds": 10,
+    "answers": [{"text": "지금 뛰어요", "do": [{"gauge": {"rope": 18}},{"say": [[null,"두 명이 잔디에 착지합니다. 줄이 가벼워졌습니다."]]},{"goto": "walk2"}]},{"text": "경치 어때요?", "do": [{"gauge": {"rope": -6}},{"say": [["풍선 위 목소리", "좋아! 우리 과 건물이 제일 못생겼어!"]]},{"goto": "walk2"}]}]
+   }
+  },
+  {
+   "id": "walk2",
+   "checkpoint": true,
+   "objective": "무대까지 끌고 가기",
+   "to": "@stage",
+   "rules": [
+    { "type": "mash", "keys": ["F", "C"], "gauge": "rope", "add": 3.4 },
+    { "type": "limit", "speed": 3 },
+    { "type": "wind", "x": 2, "z": -0.8, "gust": 1 },
+    { "type": "crowd", "style": "standing", "from": "@turn", "to": "@stage", "count": 5 }
+   ],
+   "on": [{"when": {"event": "bump"}, "do": [{"say": [["구경하던 학생", "호랑이 발에 밟혔어요! 폭신해요!"]]}]}],
+   "goal": { "near": {"to": "@stage", "r": 4} }
+  }
+ ]
+}

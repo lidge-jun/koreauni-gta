@@ -1,0 +1,116 @@
+{
+ "format": 1,
+ "id": "story.s8-pool",
+ "title": "지하 2층, 드디어 개장",
+ "chapter": "8학기 2월 · 사진 찍어 줄 사람",
+ "at": [-62,-30],
+ "prompt": "수영복 들고 온 신입생 만나기",
+ "when": { "done": "story.s8-thanks" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["수영모 쓴 신입생", "저기요! 지하 2층 수영장이 어디예요? 새 알바생 선배가 알려 줬어요!"],["나", "(…내가 물려준 거짓말이 돌아왔다.)"],["수영모 쓴 신입생", "저 수영 선수였거든요. 그래서 이 학교 왔어요."]],
+ "success": ["하루짜리 수영장이 열렸습니다. 깊이 15cm, 추억은 측정 불가입니다."],
+ "gold": ["신입생이 15cm에서 25m를 헤엄쳤습니다. 세계 기록이라고 우기기로 했습니다."],
+ "fail": { "dry": "물이 다 샜습니다. 신입생이 \"그래도 좋았어요\"라고 했습니다. 그게 더 아팠습니다.", "downed": "수영장 바닥에 누웠습니다. 물은 없었습니다.", "caught": "무허가 수영장 개장으로 상담이 잡혔습니다. 구 조교가 수영모를 쓰고 왔습니다." },
+ "medal": { "by": "gauge:water", "better": "high", "gold": 60, "unit": "%" },
+ "reward": { "money": 7000, "credits": 1, "flags": ["pool-open"] },
+ "rules": [{"type": "gauge", "id": "water", "label": "물", "start": 30, "good": "high", "perSecond": -0.3, "empty": [{"fail": "dry"}]}],
+ "cast": {
+  "f": { "type": "studentD", "name": "수영모 쓴 신입생", "at": [-60,-32], "brave": true },
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-94,-57], "brave": true },
+  "su": { "type": "studentB", "name": "모수진", "at": [-20,-21], "brave": true },
+  "bok": { "type": "shopkeeper", "name": "복자 이모", "at": [-47,94], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-118,-74], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "q1",
+   "objective": "사실대로 말할까?",
+   "checkpoint": true,
+   "enter": [{"clock": "11:00"},{"weather": {"to": "cloudy", "seconds": 5}}],
+   "ask": {
+    "who": "f",
+    "text": "수영장… 있는 거죠? 다들 웃기만 해요.",
+    "seconds": 18,
+    "answers": [{"text": "오늘 저녁에 열려", "do": [{"say": [["수영모 쓴 신입생", "역시! 그럼 준비운동하고 있을게요! 여기서요! 여섯 시간!"]]},{"goto": "help"}]},{"text": "없어. 그런데 만들게", "do": [{"say": [["수영모 쓴 신입생", "…만들어요? 여기 이상해요. 와, 진짜 오길 잘했다."]]},{"goto": "help"}]}]
+   }
+  },
+  {
+   "id": "help",
+   "objective": "친구들에게 도움 청하기",
+   "checkpoint": true,
+   "hint": "광장 안팎의 네 사람. 순서는 마음대로",
+   "talk": [
+    { "who": "han", "text": "한결 선배에게 말하기", "do": [{"add": {"n": 1}},{"gauge": {"water": 8}},{"say": [["한결 선배", "드디어… 8년을 기다렸다. 이 거짓말이 진짜가 되는 날을!"]]}] },
+    { "who": "su", "text": "수진에게 말하기", "do": [{"add": {"n": 1}},{"gauge": {"water": 8}},{"say": [["모수진", "깊이 15cm면 안전해요. 물 2.4톤. …계산 끝났어요. 하죠."]]}] },
+    { "who": "bok", "text": "이모에게 말하기", "do": [{"add": {"n": 1}},{"gauge": {"water": 8}},{"say": [["복자 이모", "김장 비닐 있어. 40미터. 해마다 남아. 올해 쓸 데가 생겼네."]]}] },
+    { "who": "gu", "text": "구 조교에게 말하기", "do": [{"add": {"n": 1}},{"gauge": {"water": 8}},{"say": [["구 조교", "시설물 임시 사용 신청서, 제가 쓰겠습니다. 사유는 \"신입생\"."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "sheet",
+   "objective": "비닐을 펴서 돌로 누르기",
+   "checkpoint": true,
+   "hint": "바람이 비닐을 연으로 만들기 전에",
+   "rules": [
+    { "type": "collect", "items": [[-72,-37],[-82,-46],[-94,-57],[-52,-20],[-41,-11],[-62,-30]], "label": "누름돌", "count": "k" },
+    { "type": "wind", "x": 1.6, "z": -1, "gust": 1.6 }
+   ],
+   "on": [{"when": {"var": {"name": "k", "is": 3}}, "do": [{"say": [["한결 선배", "(비닐에 매달려) 나 난다! 야, 나 날아! 졸업 전에 난다!"]]}]}],
+   "goal": { "var": {"name": "k", "is": 6} }
+  },
+  {
+   "id": "rain",
+   "objective": "하늘이 돕는다. 양동이로 빗물 모으기",
+   "checkpoint": true,
+   "hint": "번갈아 누르세요. 다 같이 퍼 나릅니다",
+   "enter": [{"weather": {"to": "rain", "seconds": 2}},{"freeze": true},{"say": [[null,"비가 옵니다. 2월에, 이렇게. 아무도 도망가지 않습니다."]]}],
+   "rules": [{"type": "mash", "keys": ["A", "D"], "gauge": "water", "add": 0.9}],
+   "on": [{"when": {"after": 7}, "do": [{"say": [["모수진", "강수량이 예보의 세 배예요. 하늘도 신입생 편이네요."]]}]}],
+   "goal": { "after": 15 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "leak",
+   "objective": "물이 샌다! 구멍 막고 버티기",
+   "checkpoint": true,
+   "to": [-94,-57],
+   "enter": [{"boost": {"seconds": 2, "speed": 8}},{"say": [["구 조교", "서쪽 모서리 누수! 제가 발로 막고 있습니다! 양말이… 젖었습니다!"]]}],
+   "goal": { "all": [{"near": {"to": [-94,-57], "r": 5}},{"still": 4}] },
+   "leave": [{"gauge": {"water": 12}},{"say": [["구 조교", "막았습니다. 9년간 신은 구두를 바쳤습니다. 아깝지 않습니다."]]}]
+  },
+  {
+   "id": "open",
+   "objective": "개장 선언",
+   "checkpoint": true,
+   "to": [-62,-30],
+   "hint": "신입생 앞에서 Q로 크게 외치세요",
+   "goal": { "all": [{"near": {"to": [-62,-30], "r": 7}},{"any": [{"event": "shout"},{"after": 16}]}] },
+   "leave": [{"say": [["나", "지하 2층! 아니, 지상 0층 수영장! 개장합니다!"]]}]
+  },
+  {
+   "id": "swim",
+   "objective": "다 같이 첫 입수. 박자에 맞춰 물장구",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 110, "keys": ["A", "D"], "gauge": "water", "hit": 2, "miss": 1}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["수영모 쓴 신입생", "배영이에요! 배영은 돼요! 하늘 보여요! 비 맛있어요!"]]}] },
+    { "when": {"after": 12}, "do": [{"say": [["복자 이모", "감기 걸리기만 해 봐. 어묵 국물 한 솥 끓여 놨다."]]}] }
+   ],
+   "goal": { "after": 18 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "end1",
+   "objective": "신입생이 묻는다",
+   "ask": {
+    "who": "f",
+    "text": "내년에도 열려요?",
+    "seconds": 20,
+    "answers": [{"text": "이제 네가 열 차례야", "do": [{"say": [["수영모 쓴 신입생", "제가요? …그럼 저도 누구한테 거짓말해야겠네요. 진짜로 만들 거짓말."]]},{"goto": "end"}]},{"text": "비 오면", "do": [{"say": [["한결 선배", "8년 동안 그 말이 틀린 적이 없지. 비 오면 열려. 언제나."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

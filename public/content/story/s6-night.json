@@ -1,0 +1,118 @@
+{
+ "format": 1,
+ "id": "story.s6-night",
+ "title": "고개 위의 옛날 방송",
+ "chapter": "6학기 봄 · 진짜 마지막 곡",
+ "at": [-561,-51],
+ "prompt": "라디오 잡음을 따라가기",
+ "when": { "done": "story.s6-search" },
+ "intro": [[null,"의자에 묶인 라디오가 저절로 켜집니다."],["라디오", "…치직… 9년 전 오늘의 안암 방송입니다. 듣고 있는 사람 있습니까…"],["나", "이 목소리… 구 조교님?"]],
+ "success": ["마지막 방송이 끝났습니다. 9년 늦게 첫 청취자가 생겼습니다."],
+ "gold": ["세 방송을 한 번에 찾았습니다. 라디오가 따뜻해졌습니다."],
+ "fail": { "lost": "라디오가 일기예보만 말합니다. 내일도 언덕입니다.", "downed": "\"여기는 병원 방송입니다\"가 들렸습니다.", "caught": "방송에 상담 신청이 접수됐습니다." },
+ "reward": { "money": 8000, "credits": 1, "flags": ["old-radio"] },
+ "medal": { "by": "time", "better": "low", "gold": 190, "unit": "초" },
+ "vars": { "k": 0, "n": 0 },
+ "places": { "a": [-602,-144], "b": [-640,-186], "c": [-699,-206], "d": [-748,-244], "e": [-743,-345] },
+ "cast": {
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-750,-250], "brave": true, "later": true },
+  "su": { "type": "studentB", "name": "모수진", "at": [-742,-343], "brave": true, "later": true }
+ },
+ "rules": [{"type": "gauge", "id": "sig", "label": "수신", "start": 45, "good": "high", "perSecond": -1.6, "empty": [{"fail": "lost"}]}],
+ "steps": [
+  {
+   "id": "one",
+   "objective": "라디오가 또렷해지는 곳 찾기",
+   "checkpoint": true,
+   "to": "@a",
+   "hint": "가까워지면 수신이 오르고, 멀어지면 잡음이 커집니다",
+   "enter": [{"clock": "22:30"},{"weather": {"to": "clear", "seconds": 5}},{"gauge": {"sig": 25}}],
+   "on": [
+    { "when": {"near": {"to": "@a", "r": 26}}, "do": [{"gauge": {"sig": 4}}], "again": 1 },
+    { "when": {"after": 8}, "do": [{"say": [["라디오", "…신청곡은 없습니다. 신청자가 없어서요. 그래도 틀겠습니다…"]]}] }
+   ],
+   "goal": { "all": [{"near": {"to": "@a", "r": 4}},{"still": 2}] }
+  },
+  {
+   "id": "m1",
+   "objective": "첫 번째 방송 듣기",
+   "checkpoint": true,
+   "enter": [{"gauge": {"sig": 40}},{"say": [["라디오", "사연 하나. \"밴드를 그만둬야 할까요? 취직이 됐는데 손이 자꾸 박자를 셉니다.\""]]}],
+   "ask": {
+    "text": "라디오가 대답을 기다리는 것 같습니다.",
+    "seconds": 16,
+    "answers": [{"text": "그만두지 마세요", "do": [{"say": [["라디오", "…그런 답이 올 줄 알았습니다. 아무도 없는데 말이죠."]]},{"goto": "two"}]},{"text": "손은 남겨 두세요", "do": [{"say": [["라디오", "손은 남겨 두라… 적어 두겠습니다. 9년 뒤에 읽겠습니다."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "고갯마루까지 잡음 헤치기",
+   "checkpoint": true,
+   "to": "@c",
+   "hint": "바람 부는 쪽에서는 신호가 끊깁니다. 길가 돌탑이 신호를 모아 줍니다",
+   "enter": [{"gauge": {"sig": 15}}],
+   "rules": [
+    { "type": "wind", "x": 1.6, "z": 0.8, "gust": 1.2 },
+    { "type": "collect", "items": [[-622,-165],"@b",[-670,-196]], "label": "돌탑", "count": "k", "take": [{"gauge": {"sig": 22}}] }
+   ],
+   "on": [{"when": {"var": {"name": "k", "is": 2}}, "do": [{"say": [["라디오", "돌탑 앞에서 듣는 분은 소원을 비십시오. 저는 \"내일도 방송\"을 빌었습니다."]]}]}],
+   "goal": { "near": {"to": "@c", "r": 4} }
+  },
+  {
+   "id": "m2",
+   "objective": "두 번째 방송 듣기",
+   "checkpoint": true,
+   "enter": [{"gauge": {"sig": 40}},{"say": [["라디오", "다음 사연. \"1학년 후배가 자꾸 수영장을 묻습니다. 있다고 할까요?\""],["나", "…한결 선배 사연이네."]]}],
+   "ask": {
+    "text": "9년 전의 한결 선배에게 뭐라고 할까?",
+    "seconds": 16,
+    "answers": [{"text": "있다고 하세요", "do": [{"say": [["라디오", "\"있다고 했더니 후배가 매일 찾아옵니다. 행복합니다.\" 추신이 왔네요."]]},{"goto": "three"}]},{"text": "같이 찾으러 가세요", "do": [{"say": [["라디오", "그 답은 미래에서 온 것 같군요. 수영장도 거기 있습니까?"]]},{"goto": "three"}]}]
+   }
+  },
+  {
+   "id": "three",
+   "objective": "내리막을 달려 마지막 방송으로",
+   "checkpoint": true,
+   "to": "@d",
+   "hint": "건전지가 얼마 안 남았습니다. 이번에는 서두르세요",
+   "enter": [{"gauge": {"sig": 10}}],
+   "rules": [{"type": "timer", "seconds": 60, "label": "건전지", "end": [{"fail": "lost"}]},{"type": "crowd", "style": "standing", "from": "@c", "to": "@d", "count": 2}],
+   "goal": { "near": {"to": "@d", "r": 5} }
+  },
+  {
+   "id": "gu",
+   "objective": "고갯길의 목소리 주인",
+   "checkpoint": true,
+   "enter": [{"gauge": {"sig": 60}},{"spawn": ["gu"]},{"say": [["구 조교", "…그 라디오, 아직 살아 있었습니까. 주인은 그만뒀는데."]]}],
+   "ask": {
+    "who": "gu",
+    "text": "들으셨군요. 별로였죠?",
+    "seconds": 16,
+    "answers": [{"text": "지금도 하면 되죠", "do": [{"say": [["구 조교", "청취자가 한 명이면… 한 명이면 방송은 성립합니다. 규정상."]]},{"goto": "walk"}]},{"text": "손은 남겨 두셨네요", "do": [{"say": [["구 조교", "(손가락이 난간을 두드린다) …이건 습관입니다. 박자가 아니라."],["나", "네 박자던데요."]]},{"goto": "walk"}]}]
+   }
+  },
+  {
+   "id": "walk",
+   "objective": "구 조교와 별빛 아래 걷기",
+   "checkpoint": true,
+   "to": "@e",
+   "hint": "너무 앞서가면 놓칩니다. 구 조교는 오늘 뛰지 않습니다",
+   "enter": [{"spawn": ["su"]},{"gauge": {"sig": 50}}],
+   "rules": [{"type": "followers", "who": ["gu"], "count": "n", "gap": 1.4, "speed": 4.7, "stray": 30}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["구 조교", "이 길은 논문에 없습니다. 당신이 여기로는 도망친 적이 없어서."]]}] },
+    { "when": {"after": 15}, "do": [{"say": [["나", "오늘은 도망 안 가는데요."],["구 조교", "그래서 메모를 안 하고 있습니다."]]}] }
+   ],
+   "goal": { "near": {"to": "@e", "r": 5} }
+  },
+  {
+   "id": "live",
+   "objective": "9년 만의 생방송",
+   "enter": [{"freeze": true},{"say": [["모수진", "마이크 켜졌어요. 청취자 세 명, 비둘기 둘. 시작하세요."]]}],
+   "rules": [{"type": "rhythm", "bpm": 84, "keys": ["A", "D"], "gauge": "sig", "hit": 4, "miss": 2}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["구 조교", "여기는 안암 방송. 오늘도 듣고 있는 사람… 있군요."]]}]}],
+   "goal": { "after": 15 },
+   "leave": [{"freeze": false}]
+  }
+ ]
+}

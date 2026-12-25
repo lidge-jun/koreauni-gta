@@ -1,0 +1,96 @@
+{
+ "format": 1,
+ "id": "side.cross-signal",
+ "title": "신호등이 휴가 간 날",
+ "at": [-422,575],
+ "prompt": "오거리 교통정리 도와주기",
+ "when": { "done": "story.s1-shout" },
+ "intro": [["교통 봉사 어르신", "신호등이 고장이야. 다섯 갈래인데 손은 두 개뿐이고."],["나", "제가 뭘 하면 돼요?"],["교통 봉사 어르신", "목소리가 크다며. 내 세 번째 손 해."]],
+ "success": ["신호등이 돌아왔습니다. 사람들이 조금 아쉬워했습니다."],
+ "gold": ["한 번도 안 막혔습니다. 신호등이 자리를 걱정합니다."],
+ "fail": { "jam": "다섯 방향이 동시에 양보했습니다. 아무도 못 갔습니다.", "downed": "빨간불에 누웠습니다. 모범적입니다.", "caught": "수신호가 욕으로 오해받았습니다." },
+ "reward": { "money": 8000, "credits": 0 },
+ "medal": { "by": "gauge:flow", "better": "high", "gold": 70, "unit": "%" },
+ "vars": { "n": 0, "k": 0 },
+ "cast": {
+  "o": { "type": "resident", "name": "교통 봉사 어르신", "at": [-414,560], "brave": true },
+  "dk": { "type": "studentD", "name": "오리 아홉 마리 주인", "at": [-429,581], "brave": true },
+  "am": { "type": "shopkeeper", "name": "이삿짐 기사님", "at": [-428,516], "brave": true },
+  "bk": { "type": "studentA", "name": "짐자전거 학생", "at": [-458,513], "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "flow", "label": "흐름", "start": 70, "good": "high", "perSecond": -0.7, "empty": [{"fail": "jam"}]}],
+ "steps": [
+  {
+   "id": "q1",
+   "objective": "첫 신호 정하기",
+   "checkpoint": true,
+   "enter": [{"clock": "08:20"},{"weather": {"to": "clear", "seconds": 5}}],
+   "ask": {
+    "who": "o",
+    "text": "등교 줄이 서른 명, 버스가 한 대. 누구 먼저?",
+    "seconds": 14,
+    "answers": [{"text": "등교 줄", "do": [{"gauge": {"flow": -6}},{"say": [["교통 봉사 어르신", "서른 명이 건너는 동안 버스 안 마흔 명이 지각했네."]]},{"goto": "box"}]},{"text": "버스", "do": [{"gauge": {"flow": 12}},{"say": [["교통 봉사 어르신", "그렇지. 버스 안이 더 많아. 안 보이는 사람을 세는 거야."]]},{"goto": "box"}]},{"text": "비둘기", "do": [{"gauge": {"flow": -2}},{"say": [["교통 봉사 어르신", "비둘기는 알아서 가. 날개가 있는데 왜 걷는지는 몰라도."]]},{"goto": "box"}]}]
+   }
+  },
+  {
+   "id": "box",
+   "objective": "짐 상자가 쏟아졌다! 길에서 치우기",
+   "checkpoint": true,
+   "hint": "자동차가 기다립니다. 가까운 것부터 빠르게",
+   "enter": [{"say": [["이삿짐 기사님", "아이고, 상자! 안에 든 거 다 인형이야! 눈이 붙어 있어!"]]}],
+   "rules": [
+    { "type": "collect", "items": [[-428,516],[-413,532],[-411,547],[-418,571],[-429,581]], "label": "인형 상자", "count": "n", "take": [{"gauge": {"flow": 5}}] },
+    { "type": "crowd", "style": "crossing", "from": [-458,513], "to": [-411,562], "count": 3 }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [[null,"상자에서 곰 인형이 굴러 나와 횡단보도에 앉았습니다. 차들이 멈췄습니다."]]}]}],
+   "goal": { "var": {"name": "n", "is": 5} }
+  },
+  {
+   "id": "q2",
+   "objective": "오리 아홉 마리가 건너려고 한다",
+   "checkpoint": true,
+   "ask": {
+    "who": "dk",
+    "text": "얘네가 한 줄로만 걸어요. 중간에 끊으면 울어요.",
+    "seconds": 14,
+    "answers": [{"text": "다 멈춰!", "do": [{"gauge": {"flow": 4}},{"say": [[null,"다섯 방향이 전부 멈췄습니다. 창문마다 휴대폰이 나왔습니다."]]},{"goto": "duck"}]},{"text": "우리가 앞장서자", "do": [{"gauge": {"flow": 10}},{"say": [["오리 아홉 마리 주인", "오리들이 당신을 엄마로 정했대요. 축하드려요."]]},{"goto": "duck"}]}]
+   }
+  },
+  {
+   "id": "duck",
+   "objective": "오리 줄 앞에서 천천히 건너기",
+   "checkpoint": true,
+   "to": [-458,513],
+   "hint": "빨리 가면 줄이 끊깁니다. 시속 10km 아래로",
+   "rules": [{"type": "limit", "speed": 2.9},{"type": "followers", "who": ["dk"], "count": "n", "gap": 1.4, "speed": 4.7, "stray": 30}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["오리 아홉 마리 주인", "하나, 둘… 여덟. 어, 여덟?!"],["나", "뒤에요! 한 마리는 빵집 보고 있어요!"]]}] },
+    { "when": {"after": 14}, "do": [{"say": [[null,"아홉 번째 오리가 뛰어옵니다. 뛰는 모습은 전혀 오리답지 않습니다."]]}] }
+   ],
+   "goal": { "near": {"to": [-458,513], "r": 4} }
+  },
+  {
+   "id": "sig",
+   "objective": "수신호로 네 방향 풀기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 손끝까지 쭉!",
+   "enter": [{"freeze": true},{"say": [["교통 봉사 어르신", "이제 네 박자야. 왼쪽, 앞, 오른쪽, 앞. 춤이라고 생각해."]]}],
+   "rules": [{"type": "rhythm", "bpm": 96, "keys": ["A", "W", "D", "W"], "gauge": "flow", "hit": 3, "miss": 2}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["짐자전거 학생", "저분들 뭐예요? 공연이에요? 신호예요?"],["교통 봉사 어르신", "둘 다지!"]]}]}],
+   "goal": { "after": 18 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "q3",
+   "objective": "마지막 신호",
+   "checkpoint": true,
+   "ask": {
+    "who": "o",
+    "text": "구급차 소리다. 그런데 어느 쪽에서 오지?",
+    "seconds": 12,
+    "answers": [{"text": "귀를 기울인다", "do": [{"gauge": {"flow": 12}},{"say": [["나", "병원 반대쪽이요. 소리가 커지면서 높아져요."],["교통 봉사 어르신", "내 다음 세 번째 손은 귀로 정해야겠어."]]},{"goto": "end1"}]},{"text": "전부 비운다", "do": [{"gauge": {"flow": 6}},{"say": [["교통 봉사 어르신", "모르면 다 비워. 그게 40년 동안 배운 전부야."]]},{"goto": "end1"}]}]
+   }
+  },
+  { "id": "end1", "objective": "신호등이 켜졌다", "enter": [{"say": [["교통 봉사 어르신", "저것 봐라, 이제 와서 빨간불이네. 우리보고 멈추래."],["나", "같이 건너요. 초록불 되면요."]]}], "goal": {"after": 7} }
+ ]
+}

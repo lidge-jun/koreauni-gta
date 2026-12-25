@@ -1,0 +1,108 @@
+{
+ "format": 1,
+ "id": "story.s7-intern",
+ "title": "주식회사 그럭저럭의 하루",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-24,-268],
+ "prompt": "하루 체험 근무 가 보기",
+ "when": { "done": "story.s7-suit" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["면접관", "합격 축하합니다. 그럭저럭 하루 체험해 보시죠."],["한결 선배", "야, 우리 둘이 같은 팀이래. 이름이 \"아무튼팀\"이야."],["나", "무슨 일을 하는데요?"],["면접관", "그걸 찾는 게 첫 업무입니다."]],
+ "success": ["첫 업무를 찾았습니다. \"길 잃은 사람 안내\". 한결 선배가 울었습니다."],
+ "gold": ["퇴근 시간에 정확히 퇴근했습니다. 회사 역사상 처음이라고 합니다."],
+ "fail": { "downed": "산재 처리도 그럭저럭 됐습니다.", "caught": "상담사가 사내 복지였습니다. 구 조교였습니다.", "time": "결재가 내일로 넘어갔습니다. 내일도 그럭저럭일 겁니다." },
+ "rules": [{"type": "timer", "seconds": 330, "label": "퇴근 시간"}],
+ "cast": {
+  "b": { "type": "shopkeeper", "name": "면접관", "at": [-22,-266], "brave": true },
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-26,-270], "brave": true },
+  "c1": { "type": "resident", "name": "커피 부장님", "at": [34,-206], "brave": true },
+  "c2": { "type": "resident", "name": "도장 찾는 과장님", "at": [-12,-250], "brave": true },
+  "c3": { "type": "studentB", "name": "3년째 신입 사원", "at": [14,-209], "brave": true },
+  "v": { "type": "resident", "name": "길 잃은 방문객", "at": [77,-164], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "stamp",
+   "objective": "결재 도장 세 개 받기",
+   "checkpoint": true,
+   "enter": [{"clock": "09:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "hint": "세 사람이 서로 다른 사람에게 먼저 받으라고 합니다",
+   "talk": [
+    { "who": "c2", "text": "도장 부탁하기", "do": [{"add": {"n": 1}},{"say": [["도장 찾는 과장님", "도장이 없어. 3년째. 엄지로 찍어도 돼? 다들 그러던데."]]}] },
+    { "who": "c3", "text": "도장 부탁하기", "do": [{"add": {"n": 1}},{"say": [["3년째 신입 사원", "제 도장은 고구마로 판 거예요. 여름마다 새로 파요."]]}] },
+    { "who": "c1", "text": "도장 부탁하기", "do": [{"add": {"n": 1}},{"say": [["커피 부장님", "도장보다 커피지. 자, 컵 바닥 자국. 이게 내 결재야."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 3} }
+  },
+  {
+   "id": "coffee",
+   "objective": "커피 네 잔을 쏟지 않고 나르기",
+   "checkpoint": true,
+   "to": "b",
+   "hint": "기울면 반대쪽 키로 버티세요",
+   "enter": [{"give": {"item": "cof", "label": "커피 네 잔"}}],
+   "rules": [
+    { "type": "carry", "item": "cof", "label": "커피 네 잔", "top": 4.6 },
+    { "type": "gauge", "id": "cof", "label": "커피", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -15}] },
+    { "type": "balance", "id": "cof", "sway": 1.2, "spill": 5 },
+    { "type": "crowd", "style": "oncoming", "from": [34,-206], "to": [-12,-250], "count": 3 }
+   ],
+   "talk": [{"who": "b", "text": "커피 건네기", "do": [{"drop": true},{"goto": "meet"}]}]
+  },
+  {
+   "id": "meet",
+   "objective": "회의. 안건은 \"회의를 줄이자\"",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "회의를 줄이는 방법, 의견 있습니까?",
+    "seconds": 14,
+    "answers": [{"text": "지금 끝내요", "do": [{"say": [["면접관", "…회사 설립 이래 가장 짧은 회의입니다. 4초. 감동적이군요."]]},{"goto": "v"}]},{"text": "회의를 해 보죠", "do": [{"say": [["면접관", "좋습니다. 회의를 줄이는 회의를 위한 회의를 잡겠습니다."]]},{"goto": "v"}]},{"text": "(조용히 있는다)", "do": [{"say": [["한결 선배", "(속삭임) 다들 네 눈만 본다. 너 지금 제일 높은 사람 같아."]]},{"goto": "v"}]}]
+   }
+  },
+  {
+   "id": "v",
+   "objective": "창밖에 길 잃은 방문객이 보인다",
+   "checkpoint": true,
+   "enter": [{"say": [["한결 선배", "야, 저 사람 저 건물 세 번째 돈다. …나 저거 잘 알아. 가자!"]]}],
+   "rules": [{"type": "followers", "who": ["han"], "count": "n", "gap": 1.4, "speed": 6, "stray": 34}],
+   "talk": [{"who": "v", "text": "도와 드리기", "do": [{"goto": "vq"}]}]
+  },
+  {
+   "id": "vq",
+   "objective": "방문객의 목적지",
+   "checkpoint": true,
+   "ask": {
+    "who": "v",
+    "text": "\"그럭저럭\"이라는 회사를 찾는데, 다들 웃기만 하네요.",
+    "seconds": 14,
+    "answers": [{"text": "저희가 모실게요", "do": [{"say": [["길 잃은 방문객", "휴… 두 시간 만에 처음으로 \"저희\"라는 말을 들었어요."]]},{"goto": "back"}]},{"text": "거기 회사 맞아요?", "do": [{"say": [["한결 선배", "우리도 오늘 아침부터 그게 궁금했어요. 같이 확인하러 가요!"]]},{"goto": "back"}]}]
+   }
+  },
+  {
+   "id": "back",
+   "objective": "방문객을 회사로 안내하기",
+   "checkpoint": true,
+   "to": [-12,-250],
+   "hint": "너무 앞서가면 놓칩니다. 선배가 틀린 길을 말해도 무시하세요",
+   "rules": [{"type": "followers", "who": ["v", "han"], "count": "n", "gap": 1.4, "speed": 5, "stray": 32}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["한결 선배", "여기서 왼쪽! 아니, 오른쪽! …몸이 기억하는 거짓말이라 어쩔 수가 없네."]]}] },
+    { "when": {"after": 15}, "do": [{"say": [["길 잃은 방문객", "두 분, 안내하는 게 직업이세요? 정말 잘하시네요."]]}] }
+   ],
+   "goal": { "near": {"to": [-12,-250], "r": 5} }
+  },
+  {
+   "id": "end1",
+   "objective": "면접관의 표정이 바뀌었다",
+   "ask": {
+    "who": "b",
+    "text": "저분, 우리 회사 첫 고객입니다. 7년 만의. 어떻게 하신 겁니까?",
+    "seconds": 18,
+    "answers": [{"text": "길을 물어보시길래요", "do": [{"say": [["면접관", "…그걸 업무로 하죠. \"길을 물어보면 대답하는 팀\". 팀장은 한결 씨."],["한결 선배", "…저요? 틀리게 알려 줘도 돼요?"]]},{"goto": "end"}]},{"text": "선배가 알아봤어요", "do": [{"say": [["한결 선배", "나 원래 저 표정 전문이잖아. 8년 했어, 8년."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 7000, "credits": 1 },
+ "medal": { "by": "time", "better": "low", "gold": 160, "unit": "초" }
+}

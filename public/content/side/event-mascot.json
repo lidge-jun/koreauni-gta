@@ -1,0 +1,43 @@
+{
+ "format": 1,
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "id": "side.event-mascot",
+ "title": "가짜 호랑이 소동",
+ "at": [-404,520],
+ "when": { "done": "story.s1-name" },
+ "intro": [["상인", "호랑이다! 이번엔 진짜다!"],["나", "진짜는 지금 낮잠 자는데."]],
+ "success": ["가짜 호랑이는 치킨집 아르바이트생이었습니다. 지퍼가 고장 나 도움을 청하던 중이었습니다."],
+ "gold": ["지퍼까지 고쳐 줬습니다. 치킨 평생 할인을 받았습니다. 5%입니다."],
+ "fail": { "lost": "가짜 호랑이가 골목으로 사라졌습니다. 전설이 하나 더 생겼습니다.", "downed": "가짜 호랑이가 119를 불러 줬습니다.", "caught": "진짜 호랑이 주인으로 지목됐습니다. 맞는 말이라 할 말이 없습니다." },
+ "reward": { "money": 5000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 20, "unit": "초" },
+ "vars": {  },
+ "cast": { "m": {"type": "shopkeeper", "name": "가짜 호랑이", "at": [-412,500], "brave": true, "tags": ["tiger-costume"], "solid": false} },
+ "steps": [
+  {
+   "id": "run",
+   "objective": "겁먹고 뛰는 가짜 호랑이 진정시키기",
+   "to": "m",
+   "hint": "소리 지르면 더 빨리 뜁니다. 앞을 막으세요",
+   "enter": [
+    { "walk": {"who": "m", "to": [-416,400], "speed": 4.6, "then": [{"walk": {"who": "m", "to": [-420,345], "speed": 4.2, "then": [{"fail": "lost"}]}}]} },
+    { "startle": {"r": 16} },
+    { "crime": {"kind": "noise", "points": 4} }
+   ],
+   "on": [{"when": {"event": "shout"}, "do": [{"say": [["가짜 호랑이", "으아악! 살려 주세요! 아니, 어흥! 아니, 살려 주세요!"]]}]}],
+   "goal": { "near": {"to": "m", "r": 2.2} }
+  },
+  {
+   "id": "zip",
+   "objective": "지퍼를 어떻게 할까?",
+   "ask": {
+    "who": "m",
+    "text": "지퍼가 안 내려가요… 네 시간째예요…",
+    "seconds": 10,
+    "answers": [{"text": "힘껏 당긴다", "do": [{"say": [[null,"찌이익. 꼬리만 떨어졌습니다. 하지만 숨은 쉴 수 있습니다."]]},{"goto": "end"}]},{"text": "얼음물을 준다", "do": [{"say": [["가짜 호랑이", "살 것 같아요… 그냥 이대로 퇴근할래요. 지하철에서 자리는 나겠죠."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

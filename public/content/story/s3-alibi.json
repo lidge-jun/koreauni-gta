@@ -1,0 +1,129 @@
+{
+ "format": 1,
+ "id": "story.s3-alibi",
+ "title": "거의 다 온 사람",
+ "chapter": "3학기 가을 · 연락 두절",
+ "at": [-451,226],
+ "prompt": "조원의 알리바이 확인하기",
+ "when": { "done": "story.s3-read" },
+ "intro": [["휴대폰", "[조별과제방] 연락 두절 조원: 저 거의 다 왔어요!"],["모수진", "42분 전에도 거의 다 왔었어요. 증인을 찾아요."],["나", "이건 조별과제예요, 수사예요?"]],
+ "success": ["조원은 정말 거의 다 와 있었습니다. 반대 방향에서요."],
+ "gold": ["시간표가 완벽하게 맞았습니다. 모수진이 도표로 만들어 벽에 붙였습니다."],
+ "fail": { "gone": "조원이 다시 \"거의 다\" 왔습니다. 아무도 못 봤습니다.", "downed": "수사관이 먼저 쓰러졌습니다.", "caught": "증인 대신 조교가 왔습니다." },
+ "reward": {
+  "money": 6000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s3-alibi-empathy"}, "money": 1000, "note": "따뜻한 공감의 팀워크 (+1,000원)" },
+   { "when": {"flag": "s3-alibi-split"}, "money": 1000, "note": "반의 반부터 시작하는 과제 (+1,000원)" },
+   { "when": {"flag": "s3-alibi-bungeo"}, "money": 1000, "note": "우정의 붕어빵 머리 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "var:miss", "better": "low", "gold": 0, "unit": "점" },
+ "vars": { "h": 0, "miss": 0, "n": 0 },
+ "places": { "hill": [-578,375], "end": [-638,431] },
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-450,225], "brave": true },
+  "a": { "type": "shopkeeper", "name": "붕어빵 아저씨", "at": [-470,236], "brave": true },
+  "b": { "type": "resident", "name": "장기 두는 어르신", "at": [-520,228.1], "brave": true },
+  "c": { "type": "studentD", "name": "졸고 있는 학생", "at": [-586,239], "brave": true },
+  "x": { "type": "studentA", "name": "연락 두절 조원", "at": [-600,300], "brave": true, "later": true }
+ },
+ "steps": [
+  {
+   "id": "hear",
+   "objective": "세 증인에게 시각 묻기",
+   "checkpoint": true,
+   "hint": "누가 언제 봤는지 순서를 기억하세요",
+   "enter": [{"clock": "17:10"},{"weather": {"to": "clear", "seconds": 4}}],
+   "talk": [
+    { "who": "a", "text": "조원을 봤는지 묻기", "do": [{"add": {"h": 1}},{"say": [["붕어빵 아저씨", "봤지. 해 지기 시작할 때. 두 마리 사고 병원 쪽으로."]]}] },
+    { "who": "b", "text": "조원을 봤는지 묻기", "do": [{"add": {"h": 1}},{"say": [["장기 두는 어르신", "붕어 꼬리 물고 훈수 두더군. 그 훈수대로 했다가 졌어."]]}] },
+    { "who": "c", "text": "조원을 봤는지 묻기", "do": [{"add": {"h": 1}},{"say": [["졸고 있는 학생", "제 옆에서 같이 졸았어요… 일어나니까 언덕 위로… 음냐."]]}] }
+   ],
+   "goal": { "var": {"name": "h", "is": 3} }
+  },
+  {
+   "id": "order",
+   "objective": "조원이 지나간 순서는?",
+   "checkpoint": true,
+   "enter": [{"walk": {"who": "su", "to": "player", "speed": 5}}],
+   "ask": {
+    "who": "su",
+    "text": "순서를 맞추면 지금 어디 있는지 나와요.",
+    "seconds": 20,
+    "answers": [{"text": "낮잠, 장기, 붕어빵", "do": [{"add": {"miss": 1}},{"say": [["모수진", "그럼 붕어빵을 먹기 전에 꼬리를 물고 있었어야 해요."]]},{"goto": "order"}]},{"text": "붕어빵, 장기, 낮잠", "do": [{"say": [["모수진", "맞아요. 평균 속도 시속 1.1km. 달팽이보다 조금 빨라요."]]},{"goto": "hill"}]},{"text": "장기, 붕어빵, 낮잠", "do": [{"add": {"miss": 1}},{"say": [["모수진", "꼬리가 먼저 나올 수는 없어요. 붕어빵의 구조상."]]},{"goto": "order"}]}],
+    "silence": [{"goto": "order"}]
+   }
+  },
+  {
+   "id": "hill",
+   "objective": "언덕 위로 흔적 따라가기",
+   "checkpoint": true,
+   "to": "@hill",
+   "hint": "종이 봉투와 부스러기를 따라가세요",
+   "rules": [{"type": "collect", "items": [[-589,280],[-588,320],[-580,352]], "label": "부스러기", "count": "n"}],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 1}}, "do": [{"say": [["나", "팥이다. 아직 따뜻해."]]}] },
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "영수증. \"붕어빵 2, 추가 2, 추가 3.\""]]}] },
+    { "when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["나", "메모지? \"거의 다 했음\"이라고 연습한 글씨가 스무 줄."]]}] }
+   ],
+   "goal": { "all": [{"var": {"name": "n", "is": 3}},{"near": {"to": "@hill", "r": 5}}] }
+  },
+  {
+   "id": "see",
+   "objective": "조원 발견! 뒤에서 조용히 다가가기",
+   "checkpoint": true,
+   "to": "x",
+   "hint": "돌아볼 때 멈추세요. 들키면 달아납니다",
+   "enter": [{"spawn": ["x"]},{"place": {"to": "@hill"}},{"walk": {"who": "x", "to": [-601,397], "speed": 1.6, "then": [{"walk": {"who": "x", "to": "@end", "speed": 1.6}}]}}],
+   "rules": [
+    { "type": "gauge", "id": "sus", "label": "눈치", "start": 0, "good": "low", "full": [{"goto": "chase"}] },
+    { "type": "stealth", "id": "sus", "watchers": ["x"], "range": 12, "angle": 80, "fill": 3, "cool": 5 }
+   ],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["연락 두절 조원", "(전화) 네네, 지금 엘리베이터예요! 층이 많네요!"]]}]}],
+   "bonus": [
+    { "id": "s3-alibi-ghost", "label": "눈치 채이지 않고 완벽 잠입", "on": "leave", "when": {"gauge": {"id": "sus", "atMost": 15}}, "money": 2000, "gold": 1, "line": ["모수진", "발소리 제로. 조원이 아직도 전화 중인 줄 알았대요."] }
+   ],
+   "goal": { "near": {"to": "x", "r": 2.4} },
+   "next": "got"
+  },
+  {
+   "id": "chase",
+   "objective": "들켰다! 조원 따라잡기",
+   "checkpoint": true,
+   "to": "x",
+   "hint": "붕어빵을 일곱 개 먹은 사람입니다. 곧 지칩니다",
+   "enter": [
+    { "say": [["연락 두절 조원", "어! 어… 저 지금 막 찾고 있었어요, 여러분을!"]] },
+    { "walk": {"who": "x", "to": [-689,422], "speed": 5.2, "then": [{"walk": {"who": "x", "to": "@end", "speed": 3, "then": [{"stop": ["x"]}]}}]} }
+   ],
+   "goal": { "near": {"to": "x", "r": 2.4} }
+  },
+  {
+   "id": "got",
+   "objective": "조원의 진짜 이유 듣기",
+   "checkpoint": true,
+   "enter": [{"stop": ["x"]}],
+   "ask": {
+    "who": "x",
+    "text": "…도착하면 할 일이 생기잖아요. 그래서 거의 다만 와요.",
+    "seconds": 16,
+    "answers": [
+     {"text": "나도 그래", "do": [{"flag": "s3-alibi-empathy"},{"say": [["연락 두절 조원", "진짜요? 다들 뛰어다녀서 나만 그런 줄 알았어요."]]},{"goto": "walk"}]},
+     {"text": "반만 같이 하자", "do": [{"flag": "s3-alibi-split"},{"say": [["연락 두절 조원", "반은… 할 수 있을 것 같은데. 반의 반부터요?"]]},{"goto": "walk"}]},
+     {"text": "붕어빵 남았어?", "do": [{"flag": "s3-alibi-bungeo"},{"say": [["연락 두절 조원", "머리 하나요. 여기요. …이거 뇌물 아니에요. 우정이에요."]]},{"goto": "walk"}]}
+    ]
+   }
+  },
+  {
+   "id": "walk",
+   "objective": "조원과 함께 합숙 장소로 걷기",
+   "to": "@end",
+   "hint": "너무 앞서가면 놓칩니다. 이번엔 진짜로 도착시키세요",
+   "rules": [{"type": "escort", "who": "x", "to": "@end", "r": 5.5, "gap": 1.6, "speed": 4.9, "stray": 14, "warn": "저… 거의 다 왔어요! 조금만 기다려 주세요!", "arrive": [{"goto": "end1"}]}],
+   "on": [{"when": {"after": 5}, "do": [{"say": [["연락 두절 조원", "저 도착하면 뭐라고 해요?"],["나", "\"왔어요.\" 그거면 돼."]]}]}]
+  },
+  { "id": "end1", "objective": "도착", "enter": [{"say": [["연락 두절 조원", "…왔어요."],["모수진 (전화)", "기록할게요. 오후 6시 2분, 거의 다가 아니라 다 옴."]]}], "goal": {"after": 6} }
+ ]
+}

@@ -1,0 +1,88 @@
+{
+ "format": 1,
+ "id": "story.s4-spy",
+ "title": "혹시, 저쪽 학교세요?",
+ "chapter": "4학기 늦가을 · 정기전 주간",
+ "at": [-86.4,211.4],
+ "prompt": "스파이 색출 작전에 끼기",
+ "when": { "done": "story.s3-lost" },
+ "intro": [["한결 선배", "정기전 주간이다. 우리 동네에 저쪽 학교 스파이가 있어."],["나", "스파이가 와서 뭘 해요?"],["한결 선배", "몰라. 밥 먹나 봐."]],
+ "success": ["스파이의 임무는 학생증 돌려주기였습니다. 작전은 완벽히 실패했고 모두 행복합니다."],
+ "gold": ["스파이가 단골이 됐습니다. 외교는 이렇게 하는 겁니다."],
+ "fail": { "wrong": "엉뚱한 사람을 지목했습니다. 그분은 여기 40년 사셨습니다.", "downed": "첩보전은 위험합니다.", "caught": "당신이 스파이로 지목됐습니다." },
+ "reward": {
+  "money": 6000,
+  "credits": 1,
+  "flags": ["spy-friend"],
+  "note": "라이벌 학교에 아는 사람이 생겼습니다",
+  "branches": [
+   { "when": {"flag": "s4-spy-meal"}, "money": 1200, "note": "김밥 외교 성공 (+1,200원)" },
+   { "when": {"flag": "s4-spy-deport"}, "money": 1000, "note": "정중한 정류장 배웅 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 120, "unit": "초" },
+ "vars": { "heard": 0, "miss": 0 },
+ "places": { "stop": [-168,300] },
+ "cast": {
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-92,226], "brave": true },
+  "a": { "type": "studentA", "name": "빨간 목도리", "at": [-100,215], "brave": true },
+  "b": { "type": "studentD", "name": "김밥 든 사람", "at": [71,185], "brave": true },
+  "c": { "type": "studentB", "name": "지도 보는 사람", "at": [20,186], "brave": true },
+  "d": { "type": "resident", "name": "벤치 어르신", "at": [-160,205], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "listen",
+   "objective": "네 사람에게 길 물어보기",
+   "hint": "여기 사람이라면 틀릴 수 없는 것이 있습니다",
+   "talk": [
+    { "who": "a", "text": "이공계 가는 길 물어보기", "do": [{"say": [["빨간 목도리", "안암역에서 내려서 걸어야지. 고려대역에서 내리면 등산이야."]]},{"add": {"heard": 1}}] },
+    { "who": "b", "text": "뒷산 길 물어보기", "do": [{"say": [["김밥 든 사람", "다람쥐길? 다람쥐는 없고 청설모만 있어. 김밥 뺏긴 적 있어."]]},{"add": {"heard": 1}}] },
+    { "who": "c", "text": "이공계 가는 길 물어보기", "do": [{"say": [["지도 보는 사람", "고려대역에서 내리면 바로죠? 이름이 고려대역인데, 설마 멀겠어요?"]]},{"add": {"heard": 1}}] },
+    { "who": "d", "text": "수영장 물어보기", "do": [{"say": [["벤치 어르신", "지하 2층. 나 다닐 때는 3층이었어."]]},{"add": {"heard": 1}}] }
+   ],
+   "goal": { "var": {"name": "heard", "is": 4} },
+   "enter": [{"clock": "11:30"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "point",
+   "checkpoint": true,
+   "objective": "스파이 지목하기",
+   "hint": "이공계는 어느 역이 가까웠을까요?",
+   "bonus": [
+    { "id": "s4-spy-onededuction", "label": "오인 지목 없이 단번에 적중", "on": "leave", "when": {"var": {"name": "miss", "is": 0}}, "money": 2000, "gold": 15, "line": ["한결 선배", "한 번에 맞혔네! 탐정 동아리가 너 스카우트하려던 이유가 있어."] }
+   ],
+   "talk": [
+    { "who": "a", "text": "당신이 스파이!", "do": [{"add": {"miss": 1}},{"say": [["빨간 목도리", "나 과 학생회장인데."]]},{"if": {"when": {"var": {"name": "miss", "atLeast": 2}}, "then": [{"fail": "wrong"}]}}] },
+    { "who": "b", "text": "당신이 스파이!", "do": [{"add": {"miss": 1}},{"say": [["김밥 든 사람", "김밥 먹는 스파이가 어디 있어."]]},{"if": {"when": {"var": {"name": "miss", "atLeast": 2}}, "then": [{"fail": "wrong"}]}}] },
+    { "who": "d", "text": "당신이 스파이!", "do": [{"add": {"miss": 1}},{"say": [["벤치 어르신", "허허, 60년 만에 들켰군. 농담일세."]]},{"if": {"when": {"var": {"name": "miss", "atLeast": 2}}, "then": [{"fail": "wrong"}]}}] },
+    { "who": "c", "text": "당신이 스파이!", "do": [{"say": [["지도 보는 사람", "…역에서 40분 걸었어요. 이름을 왜 그렇게 지었어요?"]]},{"goto": "choice"}] }
+   ]
+  },
+  {
+   "id": "choice",
+   "objective": "스파이의 처분 정하기",
+   "enter": [{"say": [["지도 보는 사람", "저, 주운 학생증 돌려주러 왔는데요. 모수진 님이라고."]]}],
+   "ask": {
+    "who": "c",
+    "text": "저 이제 잡혀가나요?",
+    "seconds": 10,
+    "answers": [
+     {"text": "밥부터 먹고 가요", "do": [{"flag": "s4-spy-meal"},{"say": [["지도 보는 사람", "…저쪽 학교는 원래 이래요?"],["나", "저쪽은 그쪽이고요."]]},{"goto": "walk"}]},
+     {"text": "추방한다", "do": [{"flag": "s4-spy-deport"},{"say": [["나", "버스 정류장까지 정중하게 추방하겠습니다."],["지도 보는 사람", "추방이 친절하네요."]]},{"goto": "walk"}]}
+    ]
+   }
+  },
+  {
+   "id": "walk",
+   "objective": "스파이와 나란히 정류장까지 걷기",
+   "to": "@stop",
+   "hint": "너무 앞서가면 스파이가 또 길을 잃습니다",
+   "rules": [{"type": "escort", "who": "c", "to": "@stop", "r": 5.5, "gap": 1.6, "speed": 4.9, "stray": 14, "warn": "잠깐만요! 여기 지도에 없는 길이에요, 기다려요!", "arrive": [{"finish": true}]}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["지도 보는 사람", "솔직히 말하면, 여기 김밥이 더 맛있어요. 비밀이에요."]]}] },
+    { "when": {"after": 14}, "do": [{"say": [["나", "저도 비밀인데, 그쪽 잔디가 부러웠어요."]]}] }
+   ]
+  }
+ ]
+}

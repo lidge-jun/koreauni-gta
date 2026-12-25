@@ -1,0 +1,11 @@
+[
+ {"name":"zone1_humanities","x":-20,"y":115,"z":215,"tx":-215,"ty":12,"tz":10,"fov":52},
+ {"name":"zone2_education","x":235,"y":105,"z":-265,"tx":40,"ty":15,"tz":-370,"fov":55},
+ {"name":"zone3_law","x":30,"y":100,"z":-170,"tx":-105,"ty":22,"tz":-300,"fov":52},
+ {"name":"zone4_science_e","x":-430,"y":130,"z":640,"tx":-690,"ty":12,"tz":470,"fov":55},
+ {"name":"zone4_science_n","x":-560,"y":120,"z":130,"tx":-760,"ty":15,"tz":340,"fov":55},
+ {"name":"zone5_medicine","x":-450,"y":135,"z":130,"tx":-660,"ty":42,"tz":-60,"fov":55},
+ {"name":"zone5_dormitory","x":-330,"y":135,"z":-190,"tx":-500,"ty":45,"tz":-390,"fov":55},
+ {"name":"zone5_arena","x":-640,"y":140,"z":-330,"tx":-820,"ty":65,"tz":-485,"fov":52},
+ {"name":"arena_front","x":-742,"y":66,"z":-425,"tx":-800,"ty":70,"tz":-468,"fov":62}
+]

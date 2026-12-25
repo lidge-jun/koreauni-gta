@@ -1,0 +1,88 @@
+{
+ "format": 1,
+ "id": "side.lunch-union",
+ "title": "점심시간 7분 늘리기 위원회",
+ "at": [-9,24],
+ "prompt": "서명 운동 도와주기",
+ "when": { "done": "story.s2-enroll" },
+ "vars": { "n": 0 },
+ "intro": [["위원장", "점심시간이 60분인데 언덕 왕복이 53분입니다! 남는 건 7분!"],["나", "그래서 몇 분을 원하시는데요?"],["위원장", "67분이요. 저희는 양심적입니다."]],
+ "success": ["점심시간은 안 늘었습니다. 대신 언덕 중간에 김밥 수레가 생겼습니다."],
+ "gold": ["서명지에 학과장님 이름도 있습니다. 언덕을 제일 싫어하는 분입니다."],
+ "fail": { "time": "점심시간이 끝났습니다. 위원회는 굶었습니다.", "downed": "\"언덕의 희생자 1호\"로 전단에 실렸습니다.", "caught": "서명지 첫 줄에 구 조교 이름이 있었습니다. 점심은 중요하니까요." },
+ "rules": [{"type": "timer", "seconds": 280, "label": "점심시간"}],
+ "cast": {
+  "o": { "type": "studentC", "name": "위원장", "at": [-7,26], "brave": true },
+  "a": { "type": "studentA", "name": "뛰어가는 학생", "at": [-47,94], "brave": true, "patrol": [[-28,71],[-66,117]], "speed": 2.4 },
+  "b": { "type": "resident", "name": "언덕 위 교수님", "at": [-62,-30], "brave": true },
+  "c": { "type": "shopkeeper", "name": "언덕 밑 김밥 아저씨", "at": [-85,140], "brave": true },
+  "d": { "type": "shopkeeper", "name": "학과장님", "at": [-94,-57], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "sig",
+   "objective": "서명 세 개 받기",
+   "checkpoint": true,
+   "enter": [{"clock": "12:05"},{"weather": {"to": "clear", "seconds": 5}}],
+   "hint": "언덕 위, 언덕 밑, 그리고 뛰는 사람. 순서는 마음대로",
+   "talk": [
+    { "who": "a", "text": "뛰면서 서명 받기", "do": [{"add": {"n": 1}},{"say": [["뛰어가는 학생", "서명할 시간이 없어요! 그게 제 의견이에요!"],["나", "(발자국으로 받았다.)"]]}] },
+    { "who": "b", "text": "교수님께 서명 부탁하기", "do": [{"add": {"n": 1}},{"say": [["언덕 위 교수님", "7분이면 시 한 편은 읽지. 서명하네. 시로 쓰겠네."]]}] },
+    { "who": "c", "text": "김밥 아저씨께 서명 부탁하기", "do": [{"add": {"n": 1}},{"say": [["언덕 밑 김밥 아저씨", "점심시간이 늘면 두 줄 팔리지. 서명 두 번 해도 되나?"]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 3} }
+  },
+  {
+   "id": "tray",
+   "objective": "실험. 식판을 들고 언덕 오르기",
+   "checkpoint": true,
+   "to": [-41,-11],
+   "hint": "위원회의 증거 자료입니다. 국물을 흘리지 마세요",
+   "enter": [{"give": {"item": "tray", "label": "국물 식판"}},{"place": {"to": [-9,24]}}],
+   "rules": [
+    { "type": "gauge", "id": "soup", "label": "국물", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -15}], "empty": [{"gauge": {"soup": 60}},{"say": [["위원장", "국물 유실! 기록하세요! 이것도 증거입니다!"]]}] },
+    { "type": "carry", "item": "tray", "label": "국물 식판", "top": 4.4 },
+    { "type": "balance", "id": "soup", "sway": 1.3, "spill": 5 },
+    { "type": "crowd", "style": "oncoming", "from": [-9,24], "to": [-41,-11], "count": 3 }
+   ],
+   "goal": { "near": {"to": [-41,-11], "r": 4} },
+   "leave": [{"drop": true}]
+  },
+  { "id": "d", "objective": "학과장님을 만나다", "checkpoint": true, "talk": [{"who": "d", "text": "결과 보고하기", "do": [{"goto": "dq"}]}] },
+  {
+   "id": "dq",
+   "objective": "학과장님의 반론",
+   "checkpoint": true,
+   "ask": {
+    "who": "d",
+    "text": "언덕이 있어서 건강하다는 연구도 있네만.",
+    "seconds": 16,
+    "answers": [{"text": "배고픈 건강이에요", "do": [{"say": [["학과장님", "…자네 이름이 뭔가. 다음 학기 발표 수업에 꼭 오게."]]},{"goto": "idea"}]},{"text": "학과장님도 헉헉대셨잖아요", "do": [{"say": [["학과장님", "그건… 감탄한 걸세. 언덕에. 매일. 헉, 하고."]]},{"goto": "idea"}]},{"text": "그럼 언덕을 7분 낮춰요", "do": [{"say": [["학과장님", "시설팀에 문의하면 되겠군. 답은 내 정년 뒤에 오겠지만."]]},{"goto": "idea"}]}]
+   }
+  },
+  {
+   "id": "idea",
+   "objective": "다른 방법. 김밥 수레 자리 찾기",
+   "checkpoint": true,
+   "hint": "언덕 중간에서 그늘, 평지, 냄새가 다 좋은 곳",
+   "rules": [{"type": "near", "who": "c", "r": 7, "seconds": 9, "done": [{"goto": "end1"}]}],
+   "enter": [
+    { "walk": {"who": "c", "to": [-66,117], "speed": 2.4, "then": [{"walk": {"who": "c", "to": [-47,94], "speed": 2, "then": [{"stop": ["c"]}]}}]} },
+    { "say": [["언덕 밑 김밥 아저씨", "점심이 못 내려오면 김밥이 올라가지! 수레 좀 밀어 봐!"]] }
+   ],
+   "to": "c"
+  },
+  {
+   "id": "end1",
+   "objective": "위원회 해산 회의",
+   "ask": {
+    "who": "o",
+    "text": "그럼 저희… 이긴 건가요?",
+    "seconds": 16,
+    "answers": [{"text": "7분 벌었잖아요", "do": [{"say": [["위원장", "김밥 7분, 휴식 7분… 14분?! 위원회 이름을 바꿔야겠어요!"]]},{"goto": "end"}]},{"text": "이제 언덕 없애기 위원회요", "do": [{"say": [["위원장", "…첫 회의는 언덕 위에서 하죠. 아, 못 올라가겠네요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 140, "unit": "초" }
+}

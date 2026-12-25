@@ -1,0 +1,97 @@
+{
+ "format": 1,
+ "id": "side.market-voice",
+ "title": "시장에서 제일 큰 목소리",
+ "at": [44,181],
+ "prompt": "생선 경매 도와주기",
+ "when": { "done": "story.s1-shout" },
+ "vars": { "n": 0 },
+ "intro": [["경매 아저씨", "목이 쉬었어. 자네 목소리 크다며? 오늘 하루만 내 목 해 줘."],["나", "저 생선 이름도 몰라요."],["경매 아저씨", "크게 부르면 다 맞는 이름이야."]],
+ "success": ["오늘 시장에서 안 팔린 것은 당신 목소리뿐입니다."],
+ "gold": ["고등어가 신기록을 세웠습니다. 당신 이름을 딴 고등어가 나올 예정입니다."],
+ "fail": {
+  "bust": "손님들이 옆 골목으로 갔습니다. 생선이 한숨을 쉬었습니다.",
+  "time": "얼음이 다 녹았습니다. 생선이 자유로워 보였습니다.",
+  "downed": "생선 옆에 누웠습니다. 싱싱하다는 평을 받았습니다.",
+  "caught": "상담실까지 비린내가 따라왔습니다."
+ },
+ "medal": { "by": "gauge:heat", "better": "high", "gold": 75, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "heat", "label": "흥", "start": 45, "good": "high", "perSecond": -0.6, "empty": [{"fail": "bust"}]}],
+ "cast": {
+  "o": { "type": "shopkeeper", "name": "경매 아저씨", "at": [46,183], "brave": true },
+  "a": { "type": "resident", "name": "깐깐한 손님", "at": [59,182], "brave": true },
+  "b": { "type": "resident", "name": "손 큰 식당 주인", "at": [74,181], "brave": true },
+  "c": { "type": "studentD", "name": "자취 초보", "at": [29,183], "brave": true },
+  "i": { "type": "shopkeeper", "name": "얼음집 청년", "at": [119,180], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "call",
+   "objective": "박자에 맞춰 손님 부르기",
+   "checkpoint": true,
+   "hint": "오이소, 보이소, 사이소. 박자에 맞춰 누르세요",
+   "enter": [{"clock": "07:10"},{"weather": {"to": "clear", "seconds": 5}},{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 100, "keys": ["A", "W", "D"], "gauge": "heat", "hit": 4, "miss": 2}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["경매 아저씨", "(쉰 목소리) 그거야! 등 뒤에서 갈매기 소리가 나야 돼!"]]}]}],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "q1",
+   "objective": "깐깐한 손님의 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "이 고등어, 언제 잡은 거예요? 솔직하게.",
+    "seconds": 14,
+    "answers": [{"text": "어제 새벽이요", "do": [{"gauge": {"heat": 14}},{"say": [["깐깐한 손님", "솔직하네. 다들 방금이라고 해서 아무도 안 믿었거든."]]},{"goto": "ice"}]},{"text": "방금 전에요", "do": [{"gauge": {"heat": -8}},{"say": [["깐깐한 손님", "여긴 산이에요, 학생. 바다가 아니라."]]},{"goto": "ice"}]},{"text": "본인한테 물어보세요", "do": [{"gauge": {"heat": 6}},{"say": [["깐깐한 손님", "(고등어를 본다) …눈빛은 믿을 만하네."]]},{"goto": "ice"}]}]
+   }
+  },
+  {
+   "id": "ice",
+   "objective": "얼음이 녹는다! 얼음집까지 뛰기",
+   "checkpoint": true,
+   "to": "i",
+   "enter": [{"boost": {"seconds": 3, "speed": 8.4}}],
+   "rules": [{"type": "timer", "seconds": 45, "label": "얼음"},{"type": "crowd", "style": "crossing", "from": [59,180], "to": [119,178], "count": 4}],
+   "talk": [{"who": "i", "text": "얼음 한 상자 받기", "do": [{"say": [["얼음집 청년", "경매 목소리죠? 여기까지 들려요. 냉동고도 떨렸어요."]]},{"goto": "back"}]}]
+  },
+  {
+   "id": "back",
+   "objective": "얼음 상자를 안고 돌아오기",
+   "checkpoint": true,
+   "to": "o",
+   "hint": "기울면 반대쪽 키로 버티세요. 부딪히면 얼음이 샙니다",
+   "enter": [{"give": {"item": "ice", "label": "얼음 상자"}}],
+   "rules": [
+    { "type": "timer", "seconds": 70, "label": "얼음" },
+    { "type": "carry", "item": "ice", "label": "얼음 상자", "top": 5 },
+    { "type": "balance", "id": "heat", "sway": 1.1, "spill": 3 },
+    { "type": "crowd", "style": "oncoming", "from": [119,178], "to": [59,180], "count": 3 }
+   ],
+   "talk": [{"who": "o", "text": "얼음 붓기", "do": [{"drop": true},{"gauge": {"heat": 12}},{"say": [["경매 아저씨", "살았다! 자, 이제 진짜 경매다. 저 식당 주인을 봐."]]},{"goto": "q2"}]}]
+  },
+  {
+   "id": "q2",
+   "objective": "손 큰 식당 주인이 손가락 두 개를 폈다",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "(말없이 손가락 두 개)",
+    "seconds": 14,
+    "answers": [{"text": "두 상자!", "do": [{"gauge": {"heat": 16}},{"say": [["손 큰 식당 주인", "역시 큰 목소리가 큰 숫자를 알아듣네! 가져가!"]]},{"goto": "q3"}]},{"text": "두 마리!", "do": [{"gauge": {"heat": -4}},{"say": [["손 큰 식당 주인", "내 가게 이름이 \"산더미\"야. 두 마리로 산을 어떻게 쌓아?"]]},{"goto": "q3"}]},{"text": "브이!", "do": [{"gauge": {"heat": 8}},{"say": [["손 큰 식당 주인", "(같이 브이) …나 사진 찍는 줄 알았네. 두 상자 줘요."]]},{"goto": "q3"}]}]
+   }
+  },
+  {
+   "id": "q3",
+   "objective": "마지막 한 마리와 자취 초보",
+   "ask": {
+    "who": "c",
+    "text": "저… 한 마리도 팔아요? 요리는 처음인데요.",
+    "seconds": 18,
+    "answers": [{"text": "굽는 법까지 팔아요", "do": [{"say": [["경매 아저씨", "껍질부터! 뒤집는 건 딱 한 번! 인생이랑 똑같아!"]]},{"goto": "end"}]},{"text": "그건 선물이에요", "do": [{"say": [["자취 초보", "…엄마한테 사진 보내도 돼요? \"나 생선 샀어\"라고요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

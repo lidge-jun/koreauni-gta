@@ -1,0 +1,11 @@
+[{"name": "close_day", "eye": [3.7, 1.75, 2.0], "look": [4.7, 2.0, 0], "fov": 60, "clock": 840, "rain": false, "show": "campus.wall_sample.near"},
+{"name": "close_night", "eye": [3.7, 1.75, 2.0], "look": [4.7, 2.0, 0], "fov": 60, "clock": 1290, "rain": false, "show": "campus.wall_sample.near"},
+{"name": "close_rain", "eye": [3.7, 1.75, 2.0], "look": [4.7, 2.0, 0], "fov": 60, "clock": 900, "rain": true, "show": "campus.wall_sample.near"},
+{"name": "eye_day", "eye": [1.0, 1.65, 8.5], "look": [4.4, 3.4, 0], "fov": 60, "clock": 840, "rain": false, "show": "campus.wall_sample.near"},
+{"name": "eye_night", "eye": [1.0, 1.65, 8.5], "look": [4.4, 3.4, 0], "fov": 60, "clock": 1290, "rain": false, "show": "campus.wall_sample.near"},
+{"name": "eye_rain", "eye": [1.0, 1.65, 8.5], "look": [4.4, 3.4, 0], "fov": 60, "clock": 900, "rain": true, "show": "campus.wall_sample.near"},
+{"name": "wing_day", "eye": [2.5, 1.65, 24], "look": [10.2, 5.6, 0], "fov": 50, "clock": 840, "rain": false, "show": "campus.wall_sample.wing"},
+{"name": "wing_night", "eye": [2.5, 1.65, 24], "look": [10.2, 5.6, 0], "fov": 50, "clock": 1290, "rain": false, "show": "campus.wall_sample.wing"},
+{"name": "wing_rain", "eye": [2.5, 1.65, 24], "look": [10.2, 5.6, 0], "fov": 50, "clock": 900, "rain": true, "show": "campus.wall_sample.wing"},
+{"name": "rake_2m", "eye": [3.0, 1.6, 2.0], "look": [4.6, 1.5, 0], "fov": 60, "clock": 960, "rain": false, "show": "campus.wall_sample.near"},
+{"name": "rake_foot", "eye": [5.2, 1.65, 2.6], "look": [6.6, 0.4, 0], "fov": 60, "clock": 960, "rain": false, "show": "campus.wall_sample.near"}]

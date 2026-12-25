@@ -1,0 +1,37 @@
+{
+ "format": 1,
+ "id": "story.s6-chair",
+ "title": "의자로 출근하기",
+ "chapter": "6학기 봄 · 진짜 마지막 곡",
+ "at": [-556,-520],
+ "prompt": "학과장님 의자 돌려주러 가기",
+ "when": { "done": "story.s6-night" },
+ "intro": [["모수진", "축제 때 쓴 의자, 학과장실에서 빌린 거래요. 반납 기한이 7분 남았어요."],["나", "북문까지요? 차는요?"],["모수진", "바퀴는 이미 달려 있잖아요."]],
+ "success": ["의자가 제자리로 돌아갔습니다. 바퀴에서 김이 납니다."],
+ "gold": ["학과장님이 의자를 업무용 차량으로 등록했습니다."],
+ "fail": { "play": "의자는 도착했는데 사람이 없습니다.", "downed": "의자가 먼저 일어났습니다.", "caught": "무면허 의자 운전. 벌점은 앉은 만큼입니다." },
+ "reward": { "money": 6000, "credits": 1 },
+ "medal": { "by": "time", "better": "low", "gold": 90, "unit": "초" },
+ "vars": {  },
+ "cast": { "dean": {"type": "resident", "name": "학과장님", "at": [-84,-350], "later": true, "brave": true} },
+ "steps": [
+  {
+   "id": "slide",
+   "play": { "activity": "chair", "override": {"limitS": 95, "params": {"falls": 5}} },
+   "enter": [{"clock": "08:50"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "sorry",
+   "objective": "학과장님께 의자 반납하기",
+   "enter": [{"spawn": ["dean"]}],
+   "to": "dean",
+   "ask": {
+    "who": "dean",
+    "text": "이 의자… 원래 바퀴가 다섯 개였는데.",
+    "seconds": 10,
+    "answers": [{"text": "네 개로도 됩니다", "do": [{"say": [["학과장님", "증명했군. 논문으로 쓰게."]]},{"goto": "end1"}]},{"text": "바람이 가져갔습니다", "do": [{"say": [["학과장님", "그 바람, 내 의자도 재작년에 가져갔지. 자네 선배 한결이라고."]]},{"goto": "end1"}]}]
+   }
+  },
+  { "id": "end1", "objective": "북문에서 숨 돌리기", "enter": [{"say": [["휴대폰", "[한결] 그 의자 아직 살아 있냐? 안부 전해 줘."]]}], "goal": {"after": 4} }
+ ]
+}

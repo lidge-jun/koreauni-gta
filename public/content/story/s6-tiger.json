@@ -1,0 +1,113 @@
+{
+ "format": 1,
+ "id": "story.s6-tiger",
+ "title": "과제가 삐쳤다",
+ "at": [-729,-415],
+ "prompt": "사라진 과제 찾기",
+ "when": { "done": "story.s6-gu" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["휴대폰", "[단톡방] 모수진: 과제가 집을 나갔어요. 밥그릇에 쪽지가 있어요."],["나", "호랑이가 쪽지를요?"],["휴대폰", "[단톡방] 모수진: 발자국이요. 제가 해석했어요. \"바쁘냐.\""]],
+ "success": ["과제가 돌아왔습니다. 이제 일정표에 \"과제\"가 두 번 적혀 있습니다. 하나는 산책입니다."],
+ "gold": ["과제가 등을 먼저 내밀었습니다. 삐친 척은 사실 어제 끝났답니다."],
+ "fail": { "flee": "과제가 꼬리를 한 번 흔들고 다른 언덕으로 갔습니다. 덜 삐쳤을 때 다시 오랍니다.", "downed": "과제가 목덜미를 물어 양지에 놔 줬습니다. 아직 삐친 상태입니다.", "caught": "구 조교가 과제의 하소연을 들어 주고 있었습니다." },
+ "medal": { "by": "gauge:love", "better": "high", "gold": 70, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "love", "label": "과제의 마음", "start": 35, "good": "high", "empty": [{"fail": "flee"}]}],
+ "cast": { "t": {"type": "tiger", "name": "과제", "at": [-642,-482], "brave": true}, "k": {"type": "studentD", "name": "과제 팬클럽 꼬마", "at": [-659,-459], "brave": true} },
+ "steps": [
+  {
+   "id": "foot",
+   "objective": "커다란 발자국 네 개 따라가기",
+   "checkpoint": true,
+   "enter": [{"clock": "17:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "rules": [{"type": "collect", "items": [[-713,-402],[-694,-404],[-683,-418],[-667,-437]], "label": "발자국", "count": "n"}],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 1}}, "do": [{"say": [["나", "깊네. 일부러 꾹꾹 밟았어. 화난 거다."]]}] },
+    { "when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["나", "여기서 한 번 뒤돌아봤네. …누가 따라오나 본 거지?"]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "k",
+   "objective": "팬클럽 꼬마의 증언",
+   "checkpoint": true,
+   "talk": [
+    { "who": "k", "text": "과제 봤는지 묻기", "do": [{"say": [["과제 팬클럽 꼬마", "봤어요. 저기서 한숨 쉬고 있어요. 호랑이 한숨은 바람이 불어요."],["과제 팬클럽 꼬마", "형이 \"과제는 나중에\" 맨날 그러잖아요. 과제가 다 들었대요."]]},{"goto": "sorry"}] }
+   ]
+  },
+  {
+   "id": "sorry",
+   "objective": "등을 돌린 과제에게 뭐라고 할까?",
+   "checkpoint": true,
+   "to": "t",
+   "ask": {
+    "text": "과제가 이쪽을 보지 않습니다. 귀만 이쪽을 향해 있습니다.",
+    "seconds": 20,
+    "answers": [{"text": "미안해. 바빴어", "do": [{"gauge": {"love": 6}},{"say": [[null,"귀가 뒤로 누웠습니다. \"바빴어\"는 틀린 답인가 봅니다."]]},{"goto": "sit"}]},{"text": "보고 싶었어", "do": [{"gauge": {"love": 18}},{"say": [[null,"꼬리 끝이 까딱했습니다. 본인은 모르는 것 같습니다."]]},{"goto": "sit"}]},{"text": "네 이름 뜻 알아?", "do": [{"gauge": {"love": 14}},{"say": [["나", "미루고 싶어도 결국 돌아가게 되는 거. 그래서 과제야."]]},{"goto": "sit"}]}]
+   }
+  },
+  {
+   "id": "sit",
+   "objective": "과제 옆에 앉아 9초 기다리기",
+   "checkpoint": true,
+   "to": "t",
+   "hint": "먼저 만지지 마세요. 과제가 정합니다",
+   "on": [{"when": {"after": 4}, "do": [{"say": [[null,"과제가 1cm 가까워졌습니다. 우연인 척합니다."]]}]}],
+   "goal": { "all": [{"near": {"to": "t", "r": 5}},{"still": 9}] },
+   "leave": [{"gauge": {"love": 15}},{"say": [[null,"묵직한 머리가 어깨에 내려앉았습니다. 무겁습니다. 아주 좋습니다."]]}]
+  },
+  {
+   "id": "ride1",
+   "objective": "둘이서만 드라이브. 노을 쪽으로",
+   "checkpoint": true,
+   "to": [-546,-530],
+   "hint": "Shift로 질주, Space로 도약",
+   "rules": [{"type": "ride", "profile": "tiger", "who": "t"}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["나", "처음 탔을 때 기억나? 너 덤불에 나 버리려고 했잖아."]]}]}],
+   "goal": { "near": {"to": [-546,-530], "r": 7} },
+   "leave": [{"gauge": {"love": 10}}]
+  },
+  {
+   "id": "q2",
+   "objective": "과제가 갈림길에서 멈췄다",
+   "checkpoint": true,
+   "ask": {
+    "text": "왼쪽은 집, 오른쪽은 멀리 돌아가는 길입니다.",
+    "seconds": 14,
+    "answers": [{"text": "멀리 돌아가자", "do": [{"gauge": {"love": 16}},{"say": [[null,"\"어흥!\" 오늘 들은 것 중에 제일 큰 소리입니다. 비둘기가 다 날았습니다."]]},{"goto": "ride2"}]},{"text": "네가 골라", "do": [{"gauge": {"love": 12}},{"say": [[null,"과제가 오른쪽을 골랐습니다. 고르는 척을 5초쯤 하고요."]]},{"goto": "ride2"}]}]
+   }
+  },
+  {
+   "id": "ride2",
+   "objective": "셔틀길을 거슬러 달리기",
+   "checkpoint": true,
+   "to": [-436,-430],
+   "hint": "Shift로 질주. 과제가 신났습니다",
+   "rules": [
+    { "type": "ride", "profile": "tiger", "who": "t" },
+    { "type": "collect", "items": [[-510,-504],[-485,-480],[-460,-450]], "label": "나비", "count": "k", "take": [{"gauge": {"love": 5}}] }
+   ],
+   "goal": { "near": {"to": [-436,-430], "r": 7} }
+  },
+  {
+   "id": "ride3",
+   "objective": "기숙사 앞까지 나란히",
+   "checkpoint": true,
+   "to": [-346,-332],
+   "hint": "Space로 도약하면 과제가 좋아합니다",
+   "rules": [{"type": "ride", "profile": "tiger", "who": "t"}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["창문 여는 기숙사생", "어! 과제다! 과제 했다! …아니, 과제가 왔다!"]]}]}],
+   "goal": { "near": {"to": [-346,-332], "r": 7} }
+  },
+  {
+   "id": "end1",
+   "objective": "약속 하나",
+   "ask": {
+    "text": "과제가 앞발을 내밉니다. 도장을 찍으라는 것 같습니다.",
+    "seconds": 18,
+    "answers": [{"text": "매주 산책하자", "do": [{"say": [[null,"발도장이 일정표 토요일 칸을 전부 덮었습니다. 계약 완료입니다."]]},{"goto": "end"}]},{"text": "졸업해도 같이 가자", "do": [{"say": [[null,"과제가 처음으로 이쪽을 똑바로 봤습니다. 그리고 아주 천천히 눈을 감았다 떴습니다."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 1 },
+ "chapter": "6학기 봄 · 진짜 마지막 곡"
+}

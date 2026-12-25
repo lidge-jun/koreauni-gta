@@ -1,0 +1,102 @@
+{
+ "format": 1,
+ "id": "story.s6-storm",
+ "title": "비 오는 축제 둘째 날",
+ "chapter": "6학기 봄 · 진짜 마지막 곡",
+ "at": [-104,-65],
+ "prompt": "무대가 젖기 전에 돕기",
+ "when": { "done": "story.s6-balloon" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["축제 준비위", "비 와요! 예보가 틀렸어요! 무대, 전선, 솜사탕 전부 밖에 있어요!"],["나", "뭐부터요?"],["축제 준비위", "솜사탕이요! 제일 먼저 없어지니까요!"]],
+ "success": ["축제는 취소되지 않았습니다. 장화 신은 사람이 신발 신은 사람보다 많았습니다."],
+ "gold": ["솜사탕 하나가 끝까지 살아남았습니다. 마지막 곡의 주인공에게 줬습니다."],
+ "fail": { "wet": "축제가 녹았습니다. 분홍색 웅덩이가 남았습니다.", "downed": "우비를 덮고 누웠습니다. 관객이 무대로 착각했습니다.", "caught": "비 오는 날의 상담실은 붐볐습니다." },
+ "medal": { "by": "gauge:fest", "better": "high", "gold": 55, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "fest", "label": "축제", "start": 70, "good": "high", "perSecond": -0.6, "empty": [{"fail": "wet"}]}],
+ "cast": {
+  "o": { "type": "studentD", "name": "축제 준비위", "at": [-102,-67], "brave": true },
+  "s": { "type": "shopkeeper", "name": "솜사탕 아저씨", "at": [-151,-111], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-62,-30], "brave": true },
+  "k": { "type": "studentA", "name": "울먹이는 공연자", "at": [-41,-11], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "s",
+   "objective": "솜사탕 수레를 처마 밑으로 이끌기",
+   "checkpoint": true,
+   "enter": [{"clock": "16:00"},{"weather": {"to": "rain", "seconds": 5}}],
+   "talk": [{"who": "s", "text": "수레 같이 밀기", "do": [{"follow": {"who": ["s"], "gap": 1.6, "speed": 4.6}},{"goto": "s2"}]}]
+  },
+  {
+   "id": "s2",
+   "objective": "수레와 함께 비를 피하기",
+   "checkpoint": true,
+   "to": [-118,-74],
+   "hint": "너무 앞서가면 놓칩니다. 빗줄기가 수레를 노립니다",
+   "rules": [
+    { "type": "followers", "who": ["s"], "count": "n", "gap": 1.4, "speed": 4.6, "stray": 26 },
+    { "type": "crowd", "style": "oncoming", "from": [-151,-111], "to": [-118,-74], "count": 3 }
+   ],
+   "on": [{"when": {"after": 5}, "do": [{"say": [["솜사탕 아저씨", "비 맞은 솜사탕은 그냥 설탕물이야! 인생이랑 비슷해!"]]}]}],
+   "goal": { "near": {"to": [-118,-74], "r": 4} },
+   "leave": [{"gauge": {"fest": 14}}]
+  },
+  {
+   "id": "wire",
+   "objective": "젖은 전선 네 곳에 덮개 씌우기",
+   "checkpoint": true,
+   "hint": "물웅덩이를 피해 가까운 곳부터",
+   "rules": [
+    { "type": "collect", "items": [[-94,-57],[-82,-46],[-72,-37],[-62,-30]], "label": "덮개", "count": "n", "take": [{"gauge": {"fest": 5}}] },
+    { "type": "wind", "x": 1.2, "z": 0.8, "gust": 1.4 }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["축제 준비위", "조심해요! 그 줄은 조명이고 이 줄은 빨랫줄이에요! 왜 있는지는 몰라요!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  { "id": "gu", "objective": "안전 점검 나온 구 조교", "checkpoint": true, "talk": [{"who": "gu", "text": "무대 허가 받기", "do": [{"goto": "gq"}]}] },
+  {
+   "id": "gq",
+   "objective": "구 조교의 판단",
+   "checkpoint": true,
+   "ask": {
+    "who": "gu",
+    "text": "규정상 우천 시 공연은 취소입니다. …반론 있습니까?",
+    "seconds": 16,
+    "answers": [{"text": "천막 치면 실내예요", "do": [{"gauge": {"fest": 10}},{"say": [["구 조교", "지붕이 있고, 벽이 셋. 흠. 규정상 실내군요. 천막은 제가 들겠습니다."]]},{"goto": "tent"}]},{"text": "관객이 안 갔어요", "do": [{"gauge": {"fest": 12}},{"say": [["구 조교", "(뒤를 본다) 우비가 이백 벌… 취소 도장을 어디 뒀는지 잊었습니다."]]},{"goto": "tent"}]}]
+   }
+  },
+  {
+   "id": "tent",
+   "objective": "천막 줄을 번갈아 당기기",
+   "checkpoint": true,
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "mash", "keys": ["A", "D"], "gauge": "fest", "add": 0.8}],
+   "on": [{"when": {"after": 5}, "do": [{"say": [["구 조교", "하나, 둘! 하나, 둘! …이 박자, 나쁘지 않습니다."]]}]}],
+   "goal": { "after": 12 },
+   "leave": [{"freeze": false}]
+  },
+  { "id": "k", "objective": "울먹이는 공연자", "checkpoint": true, "talk": [{"who": "k", "text": "옆에 서기", "do": [{"goto": "kq"}]}] },
+  {
+   "id": "kq",
+   "objective": "공연자에게 한마디",
+   "checkpoint": true,
+   "ask": {
+    "who": "k",
+    "text": "기타 줄이 젖어서 소리가 이상해요. 못 하겠어요.",
+    "seconds": 16,
+    "answers": [{"text": "비 소리랑 맞을 거야", "do": [{"say": [["울먹이는 공연자", "(한 음을 튕긴다) …어? 진짜네. 일부러 낸 소리 같아요."]]},{"goto": "clap"}]},{"text": "우리가 박수로 칠게", "do": [{"say": [["울먹이는 공연자", "그럼 저는 노래만요. 박자는 이백 명한테 맡길게요."]]},{"goto": "clap"}]}]
+   }
+  },
+  {
+   "id": "clap",
+   "objective": "이백 명의 박수로 반주하기",
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 94, "keys": ["A", "D"], "gauge": "fest", "hit": 3, "miss": 1}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [[null,"비가 조금씩 가늘어집니다. 아무도 눈치채지 못합니다."]]}]},{"when": {"after": 13}, "do": [{"weather": {"to": "clear", "seconds": 5}}]}],
+   "goal": { "after": 18 },
+   "leave": [{"freeze": false}]
+  }
+ ],
+ "reward": { "money": 7000, "credits": 1 }
+}

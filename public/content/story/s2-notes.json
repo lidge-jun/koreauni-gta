@@ -1,0 +1,159 @@
+{
+ "format": 1,
+ "id": "story.s2-notes",
+ "title": "젖으면 안 되는 필기",
+ "chapter": "2학기 장마 · 빈자리 있음",
+ "at": [-425,219],
+ "prompt": "비 오는 날 필기 배달 맡기",
+ "when": { "done": "story.s2-enroll" },
+ "intro": [["복자 이모", "어제 손님이 필기를 놓고 갔다. 도서관에 있을 거야."],["나", "누군지는요?"],["복자 이모", "이름은 안 적혔고, 글씨가 자로 잰 것 같더라."]],
+ "success": ["필기는 한 장도 안 젖었습니다. 주인은 없고, 의자에 가방만 있었습니다."],
+ "gold": ["종이가 바삭합니다. 당신은 물이 뚝뚝 떨어집니다."],
+ "fail": { "wet": "필기가 수채화가 됐습니다. 미대에서 관심을 보였습니다.", "downed": "필기는 살았고 당신은 누웠습니다. 순서가 바뀌었습니다.", "caught": "상담 기록지가 먼저 젖었습니다." },
+ "reward": {
+  "money": 6000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s2-notes-note"}, "money": 1000, "note": "다정한 메모 한 장 (+1,000원)" },
+   { "when": {"flag": "s2-notes-bag-hello"}, "money": 1000, "note": "가방과의 첫 인사 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "gauge:dry", "better": "high", "gold": 60, "unit": "%" },
+ "vars": { "n": 0, "k": 0 },
+ "places": { "a": [-352,201], "b": [-287,107], "c": [-196,15], "d": [-96,-81], "e": [-32,-285] },
+ "cast": {
+  "u": { "type": "resident", "name": "우산 쓴 어르신", "at": [-346,203], "brave": true },
+  "w": { "type": "studentC", "name": "우산 없는 학생", "at": [-292,110], "brave": true },
+  "gu": { "type": "assistant", "name": "순찰하던 조교", "at": [-190,10], "brave": true }
+ },
+ "rules": [
+  { "type": "carry", "item": "notes", "label": "필기 묶음" },
+  {
+   "type": "gauge",
+   "id": "dry",
+   "label": "마른 정도",
+   "start": 90,
+   "good": "high",
+   "perSecond": -0.55,
+   "empty": [{"fail": "wet"}],
+   "changes": [
+    { "while": {"speed": {"atLeast": 6.4}}, "add": -0.4 },
+    { "while": {"any": [{"near": {"to": "u", "r": 3}},{"near": {"to": "gu", "r": 3}}]}, "add": 4 },
+    { "on": "bump", "add": -4 }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "id": "one",
+   "objective": "처마 밑까지 필기 지키기",
+   "checkpoint": true,
+   "to": "@a",
+   "hint": "너무 빨리 달리면 물이 튑니다. 우산 곁에서는 마릅니다",
+   "enter": [{"clock": "11:20"},{"weather": {"to": "rain", "seconds": 3}},{"give": {"item": "notes", "label": "필기 묶음"}}],
+   "rules": [{"type": "crowd", "style": "oncoming", "from": [-425,219], "to": "@a", "count": 2}],
+   "goal": { "near": {"to": "@a", "r": 4} }
+  },
+  {
+   "id": "grand",
+   "objective": "우산 하나, 사람 둘",
+   "checkpoint": true,
+   "enter": [{"gauge": {"dry": 22}}],
+   "ask": {
+    "who": "u",
+    "text": "학생, 그거 끌어안고 어디 가? 우산은?",
+    "seconds": 14,
+    "answers": [{"text": "필기가 써야 해서요", "do": [{"say": [["우산 쓴 어르신", "사람보다 종이가 상전이네. 나 때는 책을 머리에 썼어."]]},{"goto": "two"}]},{"text": "같이 써도 돼요?", "do": [{"say": [["우산 쓴 어르신", "언덕 앞까지만. 나는 언덕은 안 가. 언덕이 나한테 와야지."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "어르신 우산 밑에 붙어 가기",
+   "to": "u",
+   "hint": "3m 안에 붙어 걸으면 필기가 마릅니다",
+   "enter": [{"walk": {"who": "u", "to": "@b", "speed": 2.8}}],
+   "rules": [{"type": "near", "who": "u", "r": 3.2, "seconds": 24, "done": [{"goto": "split"}]}],
+   "on": [{"when": {"after": 9}, "do": [{"say": [["우산 쓴 어르신", "1학년이지? 얼굴에 \"환불 되나요\"라고 쓰여 있어."]]}]}]
+  },
+  {
+   "id": "split",
+   "objective": "우산 없는 학생을 만났다",
+   "checkpoint": true,
+   "enter": [{"gauge": {"dry": 15}}],
+   "ask": {
+    "who": "w",
+    "text": "저도 도서관 가요. 봉투 하나 있는데 나눌까요?",
+    "seconds": 14,
+    "answers": [
+     {"text": "필기를 넣는다", "do": [{"add": {"k": 1}},{"flag": "s2-notes-bag"},{"gauge": {"dry": 25}},{"say": [["우산 없는 학생", "저는 원래 젖는 사람이에요. 괜찮아요. 매년 이래요."]]},{"goto": "three"}]},
+     {"text": "봉투는 네가 써", "do": [{"flag": "s2-notes-shared"},{"say": [["우산 없는 학생", "…이런 사람 처음 봐요. 대신 웅덩이 위치 알려 줄게요!"]]},{"goto": "three"}]}
+    ]
+   }
+  },
+  {
+   "id": "three",
+   "objective": "웅덩이를 피해 자유마루까지",
+   "to": "@c",
+   "hint": "빠른 웅덩이 길과 느린 마른 길이 있습니다",
+   "rules": [
+    { "type": "wind", "x": 1.2, "z": -0.8, "gust": 1 },
+    { "type": "crowd", "style": "crossing", "from": "@b", "to": "@c", "count": 2 },
+    { "type": "random", "every": [7,10], "most": 3, "pick": [{"do": [{"say": [[null,"처마에서 물이 한 바가지 떨어졌습니다."]]},{"gauge": {"dry": -6}}]},{"do": [{"say": [["우산 없는 학생 (멀리서)", "거기 깊어요! 저 방금 만났어요!"]]}]},{"do": [{"say": [[null,"빗방울이 잠깐 가늘어졌습니다. 지금입니다."]]},{"gauge": {"dry": 7}}]}] }
+   ],
+   "goal": { "near": {"to": "@c", "r": 4} },
+   "checkpoint": true,
+   "enter": [{"gauge": {"dry": 25}}]
+  },
+  {
+   "id": "gu",
+   "objective": "조교의 우산 안에서 해명하기",
+   "checkpoint": true,
+   "enter": [{"gauge": {"dry": 25}}],
+   "ask": {
+    "who": "gu",
+    "text": "빗속에서 뛰는 사람은 보통 뭔가를 숨기고 있습니다.",
+    "seconds": 14,
+    "answers": [{"text": "필기를 숨겼어요", "do": [{"say": [["순찰하던 조교", "…글씨가 완벽하군요. 이건 보호해야 합니다. 가십시오."]]},{"goto": "four"}]},{"text": "감기를 숨겼어요", "do": [{"say": [["순찰하던 조교", "병원은 반대쪽입니다. 우산은 못 드립니다. 하나뿐이라."]]},{"goto": "four"}]}]
+   }
+  },
+  {
+   "id": "four",
+   "objective": "광장을 가로질러 뛰기",
+   "checkpoint": true,
+   "to": "@d",
+   "hint": "천둥이 치면 사람들이 한꺼번에 뜁니다",
+   "rules": [{"type": "crowd", "style": "oncoming", "from": "@c", "to": "@d", "count": 4}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [[null,"천둥입니다. 광장 사람들이 모두 같은 처마로 뜁니다."]]},{"startle": {"r": 25}}]}],
+   "goal": { "near": {"to": "@d", "r": 5} },
+   "enter": [{"gauge": {"dry": 25}}]
+  },
+  {
+   "id": "five",
+   "objective": "도서관까지 마지막 언덕",
+   "checkpoint": true,
+   "to": "@e",
+   "enter": [{"gauge": {"dry": 25}}],
+   "rules": [{"type": "wind", "x": -1.2, "z": 1, "gust": 1.2},{"type": "crowd", "style": "standing", "from": "@d", "to": "@e", "count": 4}],
+   "on": [
+    { "when": {"after": 10}, "do": [{"say": [["나", "자로 잰 글씨… 표지에 \"오차 없음\"이라고 적혀 있네."]]}] },
+    { "when": {"after": 22}, "do": [{"say": [[null,"젖은 양말이 박자를 맞춥니다. 철퍽, 철퍽."]]}] }
+   ],
+   "bonus": [
+    { "id": "s2-notes-crisp", "label": "필기 마른 정도 70% 이상 사수", "on": "leave", "when": {"gauge": {"id": "dry", "atLeast": 70}}, "money": 2000, "gold": 10, "line": ["복자 이모", "(전화) 필기 바삭하게 전했다며? 고생했어, 국수 한 그릇 외상 깎아 줄게!"] }
+   ],
+   "goal": { "near": {"to": "@e", "r": 5} }
+  },
+  {
+   "id": "end1",
+   "objective": "가방만 있는 자리에 필기 올려놓기",
+   "ask": {
+    "text": "의자에는 사람 대신 가방. 옆에 메모지가 있습니다.",
+    "seconds": 14,
+    "answers": [
+     {"text": "쪽지를 남긴다", "do": [{"flag": "s2-notes-note"},{"say": [["나", "\"김밥집에 두고 가셨어요. 글씨가 예뻐요.\""]]},{"goto": "end"}]},
+     {"text": "가방에게 인사한다", "do": [{"flag": "s2-notes-bag-hello"},{"say": [["나", "안녕. 주인 오면 전해 줘."],[null,"가방은 말이 없습니다. 하지만 이 가방, 또 만날 것 같습니다."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ]
+}

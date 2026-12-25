@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "side.way-petal",
+ "title": "꽃잎 청소와 꽃잎 도둑",
+ "at": [-424,264],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s5-dark" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["비질하는 아저씨", "쓸어도 쓸어도 떨어져. 근데 누가 내 꽃잎 자루를 가져갔어!"],["나", "꽃잎을 왜 훔쳐요?"],["비질하는 아저씨", "그게 제일 궁금해!"]],
+ "success": ["꽃잎은 졸업하는 언니의 침대 위에 뿌려질 예정이었습니다. 자루째로요."],
+ "gold": ["꽃잎 한 장도 안 흘렸습니다. 아저씨가 비를 물려주려 합니다."],
+ "fail": { "gone": "꽃길만 남았습니다. 범인은 꽃길로 갔습니다.", "downed": "꽃잎 위에 누웠습니다. 사진은 잘 나왔습니다.", "caught": "꽃잎 절도의 공범이 됐습니다." },
+ "cast": {
+  "o": { "type": "resident", "name": "비질하는 아저씨", "at": [-426,266], "brave": true },
+  "t": { "type": "studentA", "name": "자루 든 학생", "at": [-423,304], "brave": true, "later": true }
+ },
+ "steps": [
+  {
+   "id": "trail",
+   "objective": "꽃잎 흔적 따라가기",
+   "rules": [{"type": "collect", "items": [[-424,279],[-423,294],[-423,309],[-422,324]], "label": "꽃잎 무더기", "count": "n"}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "발자국이 총총총. 신난 도둑이다."]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "chase",
+   "objective": "자루 든 학생 따라잡기",
+   "checkpoint": true,
+   "to": "t",
+   "enter": [
+    { "spawn": ["t"] },
+    { "walk": {"who": "t", "to": [-421,354], "speed": 5, "then": [{"walk": {"who": "t", "to": [-420,384], "speed": 4, "then": [{"walk": {"who": "t", "to": [-418,412], "speed": 4, "then": [{"fail": "gone"}]}}]}}]} },
+    { "say": [["자루 든 학생", "앗! 이건 훔친 게 아니라 빌린… 꽃잎은 못 돌려주는구나!"]] }
+   ],
+   "goal": { "near": {"to": "t", "r": 2.4} },
+   "leave": [{"stop": ["t"]}]
+  },
+  {
+   "id": "q",
+   "objective": "도둑의 사정",
+   "ask": {
+    "who": "t",
+    "text": "언니가 내일 떠나요. 꽃 볼 시간도 없이 짐만 싸서요.",
+    "seconds": 18,
+    "answers": [{"text": "나도 뿌려 줄게", "do": [{"say": [["자루 든 학생", "진짜요? 그럼 문 열 때 신호 줄게요. \"언니 불났어!\"라고."]]},{"goto": "end"}]},{"text": "아저씨 허락부터 받자", "do": [{"say": [["비질하는 아저씨", "…두 자루 더 가져가. 올해 쓸 일이 생겼네, 이놈의 꽃잎."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

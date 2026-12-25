@@ -1,0 +1,92 @@
+{
+ "format": 1,
+ "id": "side.film-first",
+ "title": "첫 컷",
+ "at": [-262,66],
+ "prompt": "영화 동아리 \"필름 넷\" 돕기",
+ "intro": [["감독", "배우가 도망갔어요. 카메라 들 줄 알죠? 누르면 찍혀요."],["나", "감독님은 뭐 해요?"],["감독", "고뇌요."]],
+ "success": ["첫 컷 완성. 감독이 \"다시\"를 두 번밖에 안 외쳤습니다."],
+ "gold": ["세 컷 모두 원테이크. 감독이 고뇌를 멈췄습니다."],
+ "fail": { "time": "해가 졌습니다. 이제 흑백 영화입니다.", "downed": "열연이었습니다. 카메라는 꺼져 있었습니다.", "caught": "무단 촬영으로 상담했습니다. 그것도 찍을걸." },
+ "reward": { "money": 6000, "credits": 0, "flags": ["cap-camera"], "note": "필름 카메라: 사진첩 임무가 열립니다" },
+ "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
+ "vars": { "zn": 0 },
+ "cast": {
+  "dir": { "type": "studentB", "name": "감독", "at": [-262,66], "brave": true },
+  "runner": { "type": "studentA", "name": "달리는 배우", "at": [-240,40], "brave": true, "patrol": [[-234,34],[-248,40]], "speed": 3.4 },
+  "cat": { "type": "tiger", "name": "길고양이 역", "at": [-248,76], "brave": true, "later": true },
+  "zd": { "type": "studentC", "name": "영화 감독", "at": [-258,68], "brave": true },
+  "zc": { "type": "drone", "name": "고양이 주연", "at": [-250,72], "brave": true, "solid": false, "later": true }
+ },
+ "rules": [],
+ "steps": [
+  {
+   "id": "still",
+   "checkpoint": true,
+   "objective": "감독의 고뇌를 가까이서 찍기",
+   "hint": "화면 가운데에 두고 F",
+   "rules": [
+    { "type": "photo", "subjects": {"dir": {"of": "dir", "label": "고뇌하는 감독", "min": 1.6, "max": 5}}, "bad": [{"say": [["감독", "고뇌가 잘렸어요!"]]}] },
+    { "type": "timer", "seconds": 170, "label": "해 지기 전" }
+   ],
+   "goal": { "photo": "dir" }
+  },
+  {
+   "id": "run",
+   "checkpoint": true,
+   "objective": "달리는 배우를 화면에 담기",
+   "enter": [{"say": [["감독", "다음은 움직이는 컷! 배우가 돌아왔어요! 도망가는 연기 중이에요!"]]}],
+   "rules": [{"type": "photo", "subjects": {"runner": {"of": "runner", "label": "달리는 배우", "min": 3, "max": 12}}, "bad": [{"say": [["감독", "배경만 뛰고 있잖아요!"]]}]}],
+   "goal": { "photo": "runner" }
+  },
+  {
+   "id": "cat",
+   "checkpoint": true,
+   "objective": "길고양이 역을 멀리서 찍기",
+   "enter": [{"spawn": ["cat"]},{"say": [["감독", "마지막은 길고양이 컷. 섭외가 좀… 크게 됐어요."],["나", "저건 과제인데요."]]}],
+   "rules": [{"type": "photo", "subjects": {"cat": {"of": "cat", "label": "길고양이 역", "min": 7, "max": 22}}, "bad": [{"say": [["감독", "고양이가 너무 커서 안 들어와요! 뒤로!"]]}]}],
+   "goal": { "photo": "cat" }
+  },
+  {
+   "id": "z1",
+   "objective": "고양이 배우가 대기실에서 안 나온다",
+   "checkpoint": true,
+   "ask": {
+    "who": "zd",
+    "text": "주연 고양이가 출연료 협상을 요구해요. 야옹 세 번이래요.",
+    "seconds": 16,
+    "answers": [{"text": "참치로 협상", "do": [{"say": [["영화 감독", "수락! 대신 클로즈업은 왼쪽 얼굴만이래요."]]},{"goto": "z2"}]},{"text": "대역을 쓴다", "do": [{"say": [[null,"당신이 네 발로 섰습니다. 감독이 고개를 저었습니다. 꼬리가 없습니다."]]},{"goto": "z2"}]}]
+   }
+  },
+  {
+   "id": "z2",
+   "objective": "소품 네 개 찾아오기",
+   "checkpoint": true,
+   "rules": [{"type": "collect", "items": [[-266,99],[-289,109],[-302,125],[-245,73]], "label": "소품", "count": "zn"}],
+   "on": [
+    { "when": {"var": {"name": "zn", "is": 2}}, "do": [{"say": [["나", "슬레이트에 \"첫 컷 27번째\"라고 써 있네. 첫 컷이 스물일곱 번이면…"]]}] },
+    { "when": {"var": {"name": "zn", "is": 4}}, "do": [{"say": [["나", "확성기 안에 새 둥지가 있다. 조심히 들자."]]}] }
+   ],
+   "goal": { "var": {"name": "zn", "is": 4} }
+  },
+  {
+   "id": "z3",
+   "objective": "고양이 주연의 마지막 장면 찍기",
+   "checkpoint": true,
+   "enter": [{"spawn": ["zc"]},{"walk": {"who": "zc", "to": [-238,65], "speed": 1.6}}],
+   "hint": "조용히 기다리면 카메라를 봅니다",
+   "rules": [{"type": "photo", "subjects": {"zc": {"of": "zc", "label": "고양이 주연", "min": 2.5, "max": 9}}, "bad": [{"say": [["영화 감독", "컷! 배우가 하품했어요. …아니, 살려요. 연기일지도 몰라요."]]}]}],
+   "goal": { "photo": "zc" }
+  },
+  {
+   "id": "z4",
+   "objective": "첫 컷을 본 감독의 표정",
+   "ask": {
+    "who": "zd",
+    "text": "…이거예요. 3년 동안 머릿속에만 있던 거. 어때요? 솔직하게요.",
+    "seconds": 16,
+    "answers": [{"text": "고양이가 다 했네요", "do": [{"say": [["영화 감독", "그렇죠! 감독은 고양이를 기다리는 사람이에요. 이제 알았어요."]]},{"goto": "end"}]},{"text": "다음 장면이 궁금해요", "do": [{"say": [["영화 감독", "저도요. 저도 처음으로 그래요. 내일 또 찍어요!"]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

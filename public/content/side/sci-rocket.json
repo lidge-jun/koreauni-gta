@@ -1,0 +1,125 @@
+{
+ "format": 1,
+ "id": "side.sci-rocket",
+ "title": "물로켓은 돌아오지 않는다",
+ "at": [-630,485],
+ "prompt": "물로켓 동아리 구경하기",
+ "when": { "done": "story.s2-seat" },
+ "intro": [["로켓 회장", "세 번 쏴서 한 번도 못 찾았어요. 로켓이 아니라 이민이에요."],["나", "어디로 갔는데요?"],["로켓 회장", "그걸 알면 과학이게요?"]],
+ "success": ["로켓이 돌아왔습니다. 바람과 언덕과 할머니의 도움으로요."],
+ "gold": ["낙하지점을 정확히 맞혔습니다. 회장이 울었습니다. 물인지 눈물인지 모릅니다."],
+ "fail": { "lost": "로켓이 국경을 넘었습니다. 구 경계요.", "downed": "착륙 지점이 당신이었습니다.", "caught": "비행 허가는 상담실에서 받지 않습니다." },
+ "reward": { "money": 9000, "credits": 0 },
+ "medal": { "by": "var:hit", "better": "high", "gold": 2, "unit": "점" },
+ "vars": { "n": 0, "hit": 0, "m": 0 },
+ "cast": {
+  "c": { "type": "studentB", "name": "로켓 회장", "at": [-628,487], "brave": true },
+  "e": { "type": "studentD", "name": "바람 담당", "at": [-634,489], "brave": true },
+  "gr": { "type": "resident", "name": "빨래 걷는 할머니", "at": [-692,503], "brave": true, "later": true },
+  "r": { "type": "drone", "name": "물로켓", "at": [-634,498], "brave": true, "later": true, "solid": false }
+ },
+ "steps": [
+  {
+   "id": "parts",
+   "objective": "발사대 부품 네 개 모으기",
+   "checkpoint": true,
+   "enter": [{"clock": "14:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "rules": [{"type": "collect", "items": [[-634,498],[-656,490],[-646,472],[-630,462]], "label": "부품", "count": "n"}],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 1}}, "do": [{"say": [["로켓 회장", "그건 날개예요. 원래는 도시락 뚜껑이었어요."]]}] },
+    { "when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["바람 담당", "그 병은 제가 다 마셨어요. 2리터. 과학은 희생이에요."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "q1",
+   "objective": "1차 발사. 바람은 서쪽에서 분다",
+   "checkpoint": true,
+   "ask": {
+    "who": "e",
+    "text": "풍선이 동쪽으로 눕고 있어요. 어느 쪽으로 겨눌까요?",
+    "seconds": 16,
+    "answers": [{"text": "바람을 거슬러서", "do": [{"add": {"hit": 1}},{"say": [["바람 담당", "맞바람을 계산에 넣는 사람! 우리 동아리에 없던 인재예요!"]]},{"goto": "pump"}]},{"text": "바람을 따라", "do": [{"say": [["바람 담당", "그럼 아주 멀리 가요. 세 번째 로켓이 그랬어요."]]},{"goto": "pump"}]},{"text": "그냥 위로", "do": [{"say": [["바람 담당", "위로 간 건 아래로 와요. 어디 아래인지가 문제죠."]]},{"goto": "pump"}]}]
+   }
+  },
+  {
+   "id": "pump",
+   "objective": "F와 C로 공기 넣기",
+   "checkpoint": true,
+   "hint": "번갈아 누를수록 압력이 올라갑니다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "air", "label": "압력", "start": 0, "good": "high", "perSecond": -3},{"type": "mash", "keys": ["F", "C"], "gauge": "air", "add": 4}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"say": [["로켓 회장", "더! 더! 병이 비명을 지를 때까지!"]]}] },
+    { "when": {"gauge": {"id": "air", "atLeast": 98}}, "do": [{"goto": "fly1"}], "again": 2 }
+   ]
+  },
+  {
+   "id": "fly1",
+   "objective": "로켓이 날아간다! 따라가기",
+   "checkpoint": true,
+   "to": [-692,503],
+   "hint": "하늘의 물줄기를 따라 달리세요",
+   "enter": [
+    { "freeze": false },
+    { "remove": ["r"] },
+    { "spawn": ["r"] },
+    { "walk": {"who": "r", "to": [-692,503], "speed": 7} },
+    { "boost": {"seconds": 4, "speed": 8.8} },
+    { "say": [["로켓 회장", "발사! 저쪽! 아니 저쪽! 바람 담당!!"]] }
+   ],
+   "rules": [{"type": "timer", "seconds": 60, "label": "물줄기", "end": [{"fail": "lost"}]},{"type": "crowd", "style": "crossing", "from": [-634,498], "to": [-692,503], "count": 3}],
+   "on": [{"when": {"after": 5}, "do": [{"say": [[null,"머리 위로 비가 지나갔습니다. 로켓 전용 비입니다."]]}]}],
+   "goal": { "near": {"to": [-692,503], "r": 5} },
+   "leave": [{"remove": ["r"]}]
+  },
+  {
+   "id": "gr",
+   "objective": "빨랫줄에 걸린 로켓",
+   "checkpoint": true,
+   "enter": [{"spawn": ["gr"]}],
+   "talk": [{"who": "gr", "text": "로켓 돌려받기", "do": [{"say": [["빨래 걷는 할머니", "이거 자네 거야? 벌써 네 개째야. 셋은 화분으로 쓰고 있어."]]},{"goto": "gr2"}]}]
+  },
+  {
+   "id": "gr2",
+   "objective": "화분이 된 로켓 세 개",
+   "checkpoint": true,
+   "ask": {
+    "who": "gr",
+    "text": "저것들도 가져갈 텐가? 상추가 자라는데.",
+    "seconds": 16,
+    "answers": [{"text": "상추 먼저 다 드시고요", "do": [{"add": {"hit": 1}},{"say": [["빨래 걷는 할머니", "그럼 가을에 와. 고추 심으면 겨울이고."]]},{"goto": "back"}]},{"text": "착륙장으로 써도 돼요?", "do": [{"add": {"hit": 1}},{"say": [["빨래 걷는 할머니", "여기로 쏘겠다고? 빨래 없는 날만. 화요일하고 비 오는 날."]]},{"goto": "back"}]}]
+   }
+  },
+  {
+   "id": "back",
+   "objective": "할머니의 조언대로 2차 발사 준비",
+   "checkpoint": true,
+   "to": [-634,498],
+   "hint": "할머니 말. \"까치가 앉은 쪽은 바람이 없어.\"",
+   "rules": [{"type": "collect", "items": [[-665,488],[-656,490]], "label": "까치 깃털", "count": "m"}],
+   "goal": { "all": [{"var": {"name": "m", "is": 2}},{"near": {"to": [-634,498], "r": 5}}] }
+  },
+  {
+   "id": "q2",
+   "objective": "2차 발사. 까치는 북쪽 지붕에 앉아 있다",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "각도는요? 우리 신기록이 걸렸어요!",
+    "seconds": 16,
+    "answers": [{"text": "45도", "do": [{"say": [["로켓 회장", "교과서네요! 교과서대로 옆 건물을 넘습니다!"]]},{"goto": "count"}]},{"text": "할머니 쪽으로 30도", "do": [{"add": {"hit": 1}},{"say": [["로켓 회장", "상추를 조준! 이 말을 하게 될 줄은 몰랐어요!"]]},{"goto": "count"}]},{"text": "80도", "do": [{"say": [["바람 담당", "그건 우리 머리로 와요. 다들 우산!"]]},{"goto": "count"}]}]
+   }
+  },
+  {
+   "id": "count",
+   "objective": "발사 신호 외치기",
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "cnt", "label": "응원", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 80, "keys": ["A", "D"], "gauge": "cnt", "hit": 9, "miss": 2}],
+   "on": [{"when": {"after": 9}, "do": [{"say": [["빨래 걷는 할머니 (멀리서)", "받았다! 상추는 무사해!"]]}]}],
+   "goal": { "after": 13 },
+   "leave": [{"freeze": false}]
+  }
+ ]
+}

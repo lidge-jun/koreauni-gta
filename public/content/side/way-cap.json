@@ -1,0 +1,52 @@
+{
+ "format": 1,
+ "id": "side.way-cap",
+ "title": "가면 쓴 응원단",
+ "at": [0,-187],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s7-suit" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["호랑이 탈", "(웅얼웅얼) 탈이… 안 벗겨져… 공연 두 시간 전인데…"],["나", "앞은 보여요?"],["호랑이 탈", "(웅얼) 콧구멍으로요."]],
+ "success": ["탈이 벗겨졌습니다. 안에는 또 작은 탈이 있었습니다."],
+ "gold": ["한 번도 안 부딪히고 무대까지 갔습니다. 콧구멍이 넓어서요."],
+ "fail": { "lost": "탈 쓴 사람이 다른 학교 응원석에 도착했습니다.", "downed": "호랑이가 당신을 업었습니다. 앞은 여전히 안 보입니다.", "caught": "호랑이 두 마리 사건으로 보고됐습니다." },
+ "cast": { "t": {"type": "studentA", "name": "호랑이 탈", "at": [2,-189], "brave": true}, "o": {"type": "resident", "name": "기름 파는 할머니", "at": [-20,-165], "brave": true} },
+ "steps": [
+  {
+   "id": "walk",
+   "objective": "탈 쓴 사람의 눈이 되어 주기",
+   "to": "o",
+   "hint": "너무 앞서가면 놓칩니다. 콧구멍 시야는 좁습니다",
+   "rules": [
+    { "type": "followers", "who": ["t"], "count": "n", "gap": 1.4, "speed": 4, "stray": 20, "lost": [{"fail": "lost"}] },
+    { "type": "limit", "speed": 3.8 },
+    { "type": "crowd", "style": "oncoming", "from": [0,-187], "to": [-20,-165], "count": 2 }
+   ],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["호랑이 탈", "(웅얼) 왼쪽에 비둘기. 오른쪽에… 큰 비둘기."],["나", "그건 사람이에요."]]}]}],
+   "talk": [{"who": "o", "text": "참기름 부탁하기", "do": [{"say": [["기름 파는 할머니", "머리 큰 손님이네. 귀 뒤에 두 방울이면 돼."]]},{"goto": "pull"}]}]
+  },
+  {
+   "id": "pull",
+   "objective": "F와 C로 번갈아 탈 당기기",
+   "checkpoint": true,
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "off", "label": "탈", "start": 0, "good": "high"},{"type": "mash", "keys": ["F", "C"], "gauge": "off", "add": 4}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["호랑이 탈", "(웅얼) 아야, 그건 진짜 귀예요!"]]}]},{"when": {"gauge": {"id": "off", "atLeast": 96}}, "do": [{"goto": "q"}]}]
+  },
+  {
+   "id": "q",
+   "objective": "탈 속의 얼굴",
+   "enter": [{"freeze": false}],
+   "ask": {
+    "who": "t",
+    "text": "푸하! 살았다… 저, 사실 탈 쓰면 용기가 나서 쓴 건데.",
+    "seconds": 18,
+    "answers": [{"text": "안 써도 충분해요", "do": [{"say": [["호랑이 탈", "지금 안 썼는데도 말하고 있네요. …어, 진짜네."]]},{"goto": "end"}]},{"text": "작은 탈은 어때요?", "do": [{"say": [["호랑이 탈", "눈만 가리는 거요? …그럼 반만 용감한 걸로 시작할게요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

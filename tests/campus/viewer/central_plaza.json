@@ -1,0 +1,206 @@
+[
+ {
+  "name": "aerial",
+  "eye": [
+   0.4,
+   31.2,
+   68
+  ],
+  "look": [
+   -0.6,
+   29.3,
+   0
+  ],
+  "fov": 30.98,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "fountain",
+  "eye": [
+   -9,
+   3.0,
+   9
+  ],
+  "look": [
+   14,
+   3.4,
+   -20
+  ],
+  "fov": 62,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "court_right",
+  "eye": [
+   38,
+   0.95,
+   1.5
+  ],
+  "look": [
+   54,
+   2.2,
+   -9
+  ],
+  "fov": 75,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "court_left",
+  "eye": [
+   -60,
+   1.0,
+   3
+  ],
+  "look": [
+   -55,
+   -0.2,
+   -15
+  ],
+  "fov": 62,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "street_left",
+  "eye": [
+   -45,
+   3.6,
+   22
+  ],
+  "look": [
+   -60,
+   1.2,
+   -10
+  ],
+  "fov": 70,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "benches",
+  "eye": [
+   19.5,
+   5.2,
+   -32
+  ],
+  "look": [
+   27,
+   3.3,
+   -44
+  ],
+  "fov": 60,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "deck",
+  "eye": [
+   -18,
+   5,
+   -22
+  ],
+  "look": [
+   -27,
+   3.2,
+   -45
+  ],
+  "fov": 60,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "steps",
+  "eye": [
+   0,
+   6.0,
+   -60
+  ],
+  "look": [
+   0,
+   5.2,
+   -80
+  ],
+  "fov": 60,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "brick",
+  "eye": [
+   0,
+   2.5,
+   25
+  ],
+  "look": [
+   3,
+   0.8,
+   20
+  ],
+  "fov": 55,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "night",
+  "eye": [
+   -60,
+   1.0,
+   3
+  ],
+  "look": [
+   -55,
+   -0.2,
+   -15
+  ],
+  "fov": 62,
+  "clock": 1290,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "rain",
+  "eye": [
+   0,
+   2.8,
+   30
+  ],
+  "look": [
+   0,
+   1.2,
+   0
+  ],
+  "fov": 60,
+  "clock": 720,
+  "rain": true,
+  "show": "campus.central_plaza.lod0"
+ },
+ {
+  "name": "down",
+  "eye": [
+   -56,
+   -1.6,
+   -14
+  ],
+  "look": [
+   -56,
+   -1.9,
+   -17
+  ],
+  "fov": 75,
+  "clock": 720,
+  "rain": false,
+  "show": "campus.central_plaza.lod0"
+ }
+]

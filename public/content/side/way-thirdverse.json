@@ -1,0 +1,56 @@
+{
+ "format": 1,
+ "id": "side.way-thirdverse",
+ "title": "아무도 모르는 3절",
+ "at": [-181,142],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s4-guide" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["응원단 막내", "비상이에요! 응원가 3절을 아는 사람이 없어요!"],["나", "2절까지만 부르면 안 돼요?"],["응원단 막내", "올해는 저쪽이 3절을 달래요. 지금 지어야 해요. 뜻은 나중에요."]],
+ "success": ["3절이 완성됐습니다. 아무도 뜻을 모르지만 다들 따라 부릅니다."],
+ "gold": ["노래가 언덕을 넘었습니다. 저쪽 학교도 흥얼거립니다."],
+ "fail": { "downed": "후렴에서 쓰러졌습니다. 연출인 줄 알고 박수가 나왔습니다.", "caught": "가사에 구 조교 이름이 들어간 게 문제였습니다." },
+ "cast": { "o": {"type": "studentD", "name": "응원단 막내", "at": [-179,144], "brave": true} },
+ "steps": [
+  {
+   "id": "l1",
+   "objective": "첫 줄 짓기",
+   "checkpoint": true,
+   "ask": {
+    "who": "o",
+    "text": "\"언덕을 넘고 넘어\" 다음은요?",
+    "seconds": 15,
+    "answers": [{"text": "숨이 차도 웃으며", "do": [{"say": [["응원단 막내", "숨이 차도 웃으며! 이건 진짜네요. 우리 학교 언덕이니까."]]},{"goto": "l2"}]},{"text": "또 언덕이 나오네", "do": [{"say": [["응원단 막내", "또 언덕이! 나오네! …슬픈데 신나요. 채택."]]},{"goto": "l2"}]}]
+   }
+  },
+  {
+   "id": "l2",
+   "objective": "둘째 줄 짓기",
+   "checkpoint": true,
+   "ask": {
+    "who": "o",
+    "text": "\"너와 내가 만난 날\"은요?",
+    "seconds": 15,
+    "answers": [{"text": "신발 끈이 풀렸네", "do": [{"say": [["응원단 막내", "사랑 노래 같다가 갑자기 신발. 응원가는 그래야죠."]]},{"goto": "sing"}]},{"text": "줄이 너무 길었네", "do": [{"say": [["응원단 막내", "학식 줄에서 만난 사이! 다들 울겠다."]]},{"goto": "sing"}]}]
+   }
+  },
+  {
+   "id": "sing",
+   "objective": "처음 불러 보기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 틀려도 크게",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "sing", "label": "목청", "start": 30, "good": "high"},{"type": "rhythm", "bpm": 104, "keys": ["W", "S"], "gauge": "sing", "hit": 6, "miss": 2}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"say": [[null,"지나가던 학생 셋이 이미 아는 노래인 척 따라 부릅니다."]]}] },
+    { "when": {"after": 10}, "do": [{"say": [["응원단 막내", "2층 창문에서도 불러요! 가사는 다르지만!"]]}] }
+   ],
+   "goal": { "after": 14 },
+   "leave": [{"freeze": false}]
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

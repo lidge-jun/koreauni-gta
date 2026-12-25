@@ -1,0 +1,89 @@
+{
+ "format": 1,
+ "id": "side.stream-lantern",
+ "title": "등불이 떠내려가는 밤",
+ "at": [230,177],
+ "prompt": "정릉천 등불 지키기",
+ "when": { "all": [{"night": true},{"done": "story.s3-read"}] },
+ "vars": { "n": 0 },
+ "intro": [["등불 할머니", "소원 등을 다섯 개 띄웠는데 하나가 말을 안 들어. 혼자 가네."],["나", "누구 소원인데요?"],["등불 할머니", "글쎄. 이름을 안 쓰고 갔어. 따라가 봐."]],
+ "success": ["등불이 주인을 찾아갔습니다. 소원은 \"누가 내 등을 봐 줬으면\"이었습니다."],
+ "gold": ["등불이 한 번도 흔들리지 않았습니다. 개천이 조용히 도와줬습니다."],
+ "fail": { "out": "등불이 꺼졌습니다. 소원은 물이 기억하기로 했습니다.", "downed": "개천이 자장가를 불러 줬습니다.", "caught": "등불 아래에서 상담을 했습니다. 고해성사 같았습니다." },
+ "medal": { "by": "gauge:lamp", "better": "high", "gold": 60, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "lamp", "label": "등불", "start": 85, "good": "high", "perSecond": -0.45, "empty": [{"fail": "out"}]}],
+ "cast": {
+  "o": { "type": "resident", "name": "등불 할머니", "at": [228,179], "brave": true },
+  "l": { "type": "drone", "name": "떠내려가는 등불", "at": [232,172], "brave": true, "solid": false },
+  "w": { "type": "studentB", "name": "물수제비 던지는 학생", "at": [256,116], "brave": true },
+  "p": { "type": "studentC", "name": "다리 밑의 학생", "at": [278,66], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "등불과 나란히 걷기",
+   "checkpoint": true,
+   "to": "l",
+   "hint": "등불 곁 7m. 곁에 사람이 있으면 잘 안 꺼집니다",
+   "enter": [
+    { "clock": "22:20" },
+    { "weather": {"to": "clear", "seconds": 5} },
+    { "walk": {"who": "l", "to": [242,149], "speed": 2.4, "then": [{"walk": {"who": "l", "to": [252,126], "speed": 2.2}}]} }
+   ],
+   "rules": [{"type": "near", "who": "l", "r": 7, "seconds": 20, "done": [{"goto": "stone"}]}],
+   "on": [
+    { "when": {"near": {"to": "l", "r": 7}}, "do": [{"gauge": {"lamp": 1}}], "again": 1 },
+    { "when": {"after": 8}, "do": [{"say": [[null,"등불 옆면에 작은 글씨. \"3년째 같은 소원입니다.\""]]}] }
+   ]
+  },
+  { "id": "stone", "objective": "물수제비가 등불로 날아온다!", "checkpoint": true, "talk": [{"who": "w", "text": "잠깐 멈춰 달라고 하기", "do": [{"goto": "sq"}]}] },
+  {
+   "id": "sq",
+   "objective": "돌 던지는 이유",
+   "checkpoint": true,
+   "ask": {
+    "who": "w",
+    "text": "아홉 번 튀기면 소원이 이뤄진대서요. 최고 기록 여덟 번이요.",
+    "seconds": 16,
+    "answers": [{"text": "같이 던져 보자", "do": [{"say": [[null,"하나, 둘… 여덟, 아홉. 아홉 번째에서 등불이 살짝 흔들렸습니다."],["물수제비 던지는 학생", "봤어요?! 봤죠?! 증인 있다!"]]},{"goto": "reed"}]},{"text": "소원이 뭔데?", "do": [{"say": [["물수제비 던지는 학생", "아홉 번 튀기는 거요. …어? 그럼 순환 논리네요?"]]},{"goto": "reed"}]}]
+   }
+  },
+  {
+   "id": "reed",
+   "objective": "갈대에 걸린 등불. 길 네 군데 터 주기",
+   "checkpoint": true,
+   "enter": [{"remove": ["l"]},{"gauge": {"lamp": 12}}],
+   "rules": [{"type": "collect", "items": [[250,130],[254,121],[259,109],[264,98]], "label": "갈대 더미", "count": "n"},{"type": "wind", "x": 1.2, "z": 0.8, "gust": 1.2}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "글씨가 더 있네. \"답장은 바라지 않지만, 있으면 읽습니다.\""]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "ans",
+   "objective": "등불에 답장을 쓸까?",
+   "checkpoint": true,
+   "ask": {
+    "text": "주머니에 펜이 있습니다. 등불은 잠깐 멈춰 있습니다.",
+    "seconds": 18,
+    "answers": [{"text": "\"봤어요\"라고 쓴다", "do": [{"gauge": {"lamp": 12}},{"say": [["나", "이거면 됐겠지. 길게 쓰면 가라앉을 것 같아."]]},{"goto": "two"}]},{"text": "\"저도요\"라고 쓴다", "do": [{"gauge": {"lamp": 10}},{"say": [["나", "무슨 소원인지는 모르지만, 아마 나도 그럴 거야."]]},{"goto": "two"}]},{"text": "그림을 그린다", "do": [{"gauge": {"lamp": 8}},{"say": [["나", "호랑이인데… 고구마가 됐네. 그래도 웃는 고구마야."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "다시 떠난 등불을 다리까지 따라가기",
+   "checkpoint": true,
+   "to": "l",
+   "enter": [{"spawn": ["l"]},{"place": {"to": [264,98]}},{"walk": {"who": "l", "to": [276,70], "speed": 2, "then": [{"stop": ["l"]}]}}],
+   "hint": "등불 곁 7m",
+   "rules": [{"type": "near", "who": "l", "r": 7, "seconds": 15, "done": [{"goto": "own"}]}],
+   "on": [{"when": {"near": {"to": "l", "r": 7}}, "do": [{"gauge": {"lamp": 1}}], "again": 1}]
+  },
+  {
+   "id": "own",
+   "objective": "다리 밑에 앉아 있던 사람",
+   "talk": [
+    { "who": "p", "text": "등불 건져 주기", "do": [{"say": [["다리 밑의 학생", "…답장이다. 3년 만에 처음이에요. 고구마가 웃고 있네요."],["다리 밑의 학생", "내년에는 이름 쓸게요. 받는 사람이 있다는 걸 알았으니까."]]},{"finish": true}] }
+   ]
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

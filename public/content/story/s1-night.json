@@ -1,0 +1,112 @@
+{
+ "format": 1,
+ "id": "story.s1-night",
+ "title": "첫 밤샘은 아무 이유 없이",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "at": [-234,45],
+ "prompt": "한결 선배와 밤 산책 나서기",
+ "when": { "done": "story.s1-shout" },
+ "vars": { "n": 0, "k": 0, "w": 0 },
+ "intro": [["한결 선배", "집에 가기엔 아깝고, 할 일은 없고. 이런 날이 제일 중요해."],["나", "뭐 하는데요?"],["한결 선배", "아무것도. 그걸 새벽까지 하는 거야."]],
+ "success": ["해가 떴습니다. 한 일은 없는데 셀 수 없이 많은 일이 있었습니다."],
+ "gold": ["네 가지 바보 같은 내기를 전부 이겼습니다. 상품은 해돋이였습니다."],
+ "fail": { "lost": "선배가 길에서 잠들었습니다. 서서요.", "downed": "첫 밤샘은 밤 11시에 끝났습니다.", "caught": "새벽 두 시의 구 조교는 낮보다 빠릅니다." },
+ "cast": {
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-232,47], "brave": true },
+  "o": { "type": "shopkeeper", "name": "편의점 야간 직원", "at": [-181,148], "brave": true },
+  "c": { "type": "resident", "name": "새벽 환경미화원", "at": [-107,79], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "b1",
+   "objective": "첫 내기. 그림자 먼저 안 밟기",
+   "checkpoint": true,
+   "to": [-263,95],
+   "hint": "너무 앞서가면 놓칩니다. 가로등 사이를 조심스레",
+   "enter": [{"clock": "23:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "rules": [{"type": "escort", "who": "han", "to": [-263,95], "r": 5, "gap": 1.6, "speed": 5.2, "stray": 16, "warn": "야, 첫 밤샘인데 혼자 뛰면 어떡해! 기다려!", "arrive": [{"goto": "b2"}]}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["한결 선배", "그림자 밟으면 학점이 0.1 깎인대. 내가 지어낸 거지만 나는 믿어."]]}]}]
+  },
+  {
+   "id": "b2",
+   "objective": "둘째 내기. 먼저 웃으면 지는 7초",
+   "checkpoint": true,
+   "hint": "움직이면 집니다",
+   "enter": [{"face": {"who": "han", "to": "player"}}],
+   "on": [{"when": {"after": 3}, "do": [{"say": [["한결 선배", "(콧구멍을 벌렁거린다) …나 지금 진지해."]]}]}],
+   "goal": { "all": [{"still": 7},{"after": 7}] },
+   "leave": [{"add": {"w": 1}},{"say": [["한결 선배", "푸하! 졌다. 너 무서운 애구나. 1학년이 표정이 없어!"]]}]
+  },
+  { "id": "o", "objective": "셋째 내기. 천 원으로 제일 이상한 간식 사기", "checkpoint": true, "talk": [{"who": "o", "text": "추천 받기", "do": [{"goto": "oq"}]}] },
+  {
+   "id": "oq",
+   "objective": "야간 직원의 추천",
+   "checkpoint": true,
+   "ask": {
+    "who": "o",
+    "text": "이 시간 손님은 셋 중 하나예요. 배고픈, 외로운, 둘 다인 사람.",
+    "seconds": 16,
+    "answers": [
+     {"text": "둘 다요", "do": [{"flag": "s1-night-share"},{"money": -1000},{"say": [["편의점 야간 직원", "그럼 1+1이요. 하나는 누구 주세요. 그러라고 1+1이에요."]]},{"goto": "pig"}]},
+     {"text": "그냥 심심한 사람이요", "do": [{"flag": "s1-night-jelly"},{"money": -1000},{"say": [["편의점 야간 직원", "네 번째다! 여기 삼각김밥 모양 젤리요. 아무도 안 사 갔어요."]]},{"goto": "pig"}]}
+    ]
+   }
+  },
+  {
+   "id": "pig",
+   "objective": "넷째 내기. 자는 비둘기 세기",
+   "checkpoint": true,
+   "hint": "비둘기 옆을 지나며 조용히 세세요. 달리면 깹니다",
+   "rules": [{"type": "limit", "speed": 4},{"type": "collect", "items": [[-171,131],[-148,111],[-130,110],[-118,97]], "label": "자는 비둘기", "count": "n"}],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["한결 선배", "(속삭임) 쟤는 한쪽 눈 뜨고 잔다. 나도 강의 때 저래."]]}] },
+    { "when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [["나", "네 마리."],["한결 선배", "나는 다섯. …아, 하나는 비닐봉지네."]]}] }
+   ],
+   "bonus": [
+    { "id": "s1-night-pigeons", "label": "자는 비둘기 신속 카운트", "on": "leave", "when": {"not": {"after": 35}}, "money": 1500, "gold": 10, "line": ["한결 선배", "비둘기 한 마리도 안 깼네. 야간 특공대냐?"] }
+   ],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "c",
+   "objective": "새벽 네 시의 빗자루 소리",
+   "checkpoint": true,
+   "talk": [{"who": "c", "text": "인사하기", "do": [{"say": [["새벽 환경미화원", "집에 안 간 거야, 일찍 나온 거야? …둘 다 아니구먼. 좋은 나이다."]]},{"goto": "cq"}]}]
+  },
+  {
+   "id": "cq",
+   "objective": "빗자루를 빌려 드릴까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "여기까지만 쓸면 해가 떠. 매일 재 봤어.",
+    "seconds": 16,
+    "answers": [
+     {"text": "같이 쓸어요", "do": [{"add": {"w": 1}},{"flag": "s1-night-broom"},{"say": [["새벽 환경미화원", "그럼 오늘은 해가 5분 일찍 뜨겠네."]]},{"goto": "top"}]},
+     {"text": "해 뜨는 자리가 어디예요?", "do": [{"flag": "s1-night-sunrise"},{"say": [["새벽 환경미화원", "저 계단 꼭대기. 근데 다 쓸고 봐야 예뻐. 이유는 몰라."]]},{"goto": "top"}]}
+    ]
+   }
+  },
+  {
+   "id": "top",
+   "objective": "해가 뜨기 전에 광장까지 뛰기",
+   "to": [-62,-30],
+   "hint": "하늘이 밝아 옵니다. 너무 앞서가면 놓칩니다",
+   "enter": [{"clock": "05:40"},{"boost": {"seconds": 3, "speed": 8}}],
+   "rules": [{"type": "escort", "who": "han", "to": [-62,-30], "r": 6, "gap": 1.6, "speed": 6.2, "stray": 20, "warn": "야, 해 뜨는 건 같이 봐야지! 잠깐 기다려!", "arrive": [{"say": [[null,"해가 뜹니다. 둘 다 말이 없습니다. 이긴 사람이 누구인지는 잊었습니다."]]},{"finish": true}]}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["한결 선배", "야, 나 1학년 때도 여기 뛰었어! 그때는 혼자였는데!"]]}]}],
+   "bonus": [
+    { "id": "s1-night-dawn-help", "label": "새벽 빗자루 함께 들기", "on": "leave", "when": {"flag": "s1-night-broom"}, "money": 1200, "gold": 10, "line": ["새벽 환경미화원", "덕분에 오늘은 해가 진짜 5분 일찍 떴네!"] }
+   ]
+  }
+ ],
+ "reward": {
+  "money": 7000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s1-night-share"}, "money": 800, "note": "편의점 1+1 나눔 (+800원)" },
+   { "when": {"flag": "s1-night-jelly"}, "money": 800, "note": "삼각김밥 젤리 개척자 (+800원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 160, "unit": "초" }
+}

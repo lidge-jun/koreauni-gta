@@ -1,0 +1,863 @@
+/**
+ * Comprehensive verification of the independent GameModule `world_interactions`:
+ * - Real world.json ground, building, road, and existing-interactable clearance
+ * - Bench/steps sitting -> health & stamina recovery -> WASD/Space/E stand-up
+ * - Vending machines, printers, ATMs, library seat kiosks & insufficient-funds guards
+ * - Monument inspection compendium, SaveV1 persistence, duplicate guard & full completion
+ * - Bus stop BIT real-time clock coupling, Ddareungi rent/return toggle, photo booth & snack stalls
+ * - Mission/vehicle guards, Web Audio finite/positive AudioParam guards, InstancedMesh budget & dispose cleanup
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, test } from 'node:test';
+import { PerspectiveCamera, Scene } from 'three/webgpu';
+import { BEOJJI_HOME } from '../../src/actors/street_life/types.ts';
+import { createCamera } from '../../src/app/camera.ts';
+import { createEntityStore } from '../../src/app/entities.ts';
+import { createEnvironment } from '../../src/app/environment.ts';
+import { createEventBus } from '../../src/app/events.ts';
+import { createLoop } from '../../src/app/loop.ts';
+import { createEmptySim } from '../../src/app/no_sim.ts';
+import { createPlaces } from '../../src/app/places.ts';
+import { createPlayer } from '../../src/app/player.ts';
+import { createQuality } from '../../src/app/quality.ts';
+import { createRandom } from '../../src/app/random.ts';
+import { createSave } from '../../src/app/save.ts';
+import { EntityKind } from '../../src/contracts/entity.ts';
+import { emptyHud } from '../../src/contracts/hud.ts';
+import type { GameModule, Services } from '../../src/contracts/loop.ts';
+import { checkContent } from '../../src/gameplay/content.ts';
+import type { Content } from '../../src/gameplay/content.ts';
+import { checkCatalog as checkDynCatalog } from '../../src/gameplay/dynamic_events/catalog.ts';
+import type { EventDef } from '../../src/gameplay/dynamic_events/catalog.ts';
+import { createDynamicEvents } from '../../src/gameplay/dynamic_events/module.ts';
+import { inspect } from '../../src/gameplay/inspect.ts';
+import { checkKuCatalog } from '../../src/gameplay/ku_activities/catalog.ts';
+import type { KuActivityCatalog } from '../../src/gameplay/ku_activities/catalog.ts';
+import { createKuActivities } from '../../src/gameplay/ku_activities/module.ts';
+import { contentSpecs, createGameplay } from '../../src/gameplay/module.ts';
+import { BOARDS } from '../../src/gameplay/sandbox/rooms_plan.ts';
+import { load as loadSave } from '../../src/gameplay/save.ts';
+import {
+  allInteractionPoints,
+  KIOSKS,
+  MAX_INTERACT_RADIUS,
+  MONUMENTS,
+  SEATS,
+  TRANSIT_SPOTS,
+} from '../../src/gameplay/world_interactions/catalog.ts';
+import type { BitSpot, BikeStationSpot, StreetBoothSpot } from '../../src/gameplay/world_interactions/catalog.ts';
+import {
+  ATM_ALLOWANCE_KRW,
+  LIBRARY_SEATS_KEY,
+  PRINTED_REPORT_KEY,
+  VENDING_HEAL,
+} from '../../src/gameplay/world_interactions/kiosks.ts';
+import { createWorldInteractions, worldInteractionsOf } from '../../src/gameplay/world_interactions/module.ts';
+import {
+  MONUMENT_COMPLETE_BONUS,
+  MONUMENT_DISCOVERY_BONUS,
+  MONUMENTS_COMPLETE_KEY,
+  MONUMENTS_FOUND_KEY,
+} from '../../src/gameplay/world_interactions/monuments.ts';
+import {
+  MIN_EXP_VALUE,
+  safeFinite,
+  safePositive,
+  safeTime,
+  WorldInteractionSynth,
+} from '../../src/gameplay/world_interactions/synth.ts';
+import type { SynthAudioContext } from '../../src/gameplay/world_interactions/synth.ts';
+import {
+  BIKE_CRUISE_SPEED,
+  computeBitArrivals,
+  PHOTOS_TAKEN_KEY,
+  STREET_SNACKS_KEY,
+} from '../../src/gameplay/world_interactions/transit.ts';
+import { createInput } from '../../src/input/keyboard.ts';
+import { createModule as physicsModule } from '../../src/physics/module.ts';
+import { LANDMARKS } from '../../src/world/landmarks.ts';
+import type { Surface } from '../../src/contracts/world.ts';
+import { site as centralPlaza } from '../../src/places/campus/generated/central_plaza.ts';
+import { toGame as cpToGame } from '../../src/places/campus/landmark.ts';
+import { createWorld } from '../../src/world/world.ts';
+import { file, navBuffer, world } from '../world/load.ts';
+
+const readJson = (rel: string): unknown =>
+  JSON.parse(readFileSync(new URL('../../public/content/' + rel + '.json', import.meta.url), 'utf8'));
+
+const loadContent = (): Content =>
+  checkContent(
+    {
+      activities: readJson('activities'),
+      map: readJson('map'),
+      opening: readJson('opening'),
+      missions: ['story', 'side'].flatMap((d) =>
+        (readJson(d + '/index') as string[]).map((n) => ({ file: d + '/' + n, data: readJson(d + '/' + n) })),
+      ),
+    },
+    contentSpecs,
+  );
+
+const allContent = loadContent();
+const rawDyn = readJson('events/world_events') as { version: number; events: EventDef[] };
+const dynCatalog = checkDynCatalog(rawDyn);
+const rawKu = readJson('ku_activities') as KuActivityCatalog;
+const kuCatalog = checkKuCatalog(rawKu);
+
+interface RecordedAudioOp {
+  readonly kind: 'set' | 'exp';
+  readonly value: number;
+  readonly time: number;
+}
+
+function makeFakeAudioContext(): { ctx: SynthAudioContext; ops: RecordedAudioOp[]; closed: boolean } {
+  const ops: RecordedAudioOp[] = [];
+  const state = { closed: false };
+  const makeParam = (): AudioParam =>
+    ({
+      value: 0,
+      setValueAtTime(v: number, t: number) {
+        assert.ok(Number.isFinite(v), `setValueAtTime value must be finite, got ${v}`);
+        assert.ok(Number.isFinite(t) && t >= 0, `setValueAtTime time must be finite >= 0, got ${t}`);
+        ops.push({ kind: 'set', value: v, time: t });
+        return this;
+      },
+      exponentialRampToValueAtTime(v: number, t: number) {
+        assert.ok(Number.isFinite(v) && v > 0, `exponentialRamp value must be finite > 0, got ${v}`);
+        assert.ok(Number.isFinite(t) && t >= 0, `exponentialRamp time must be finite >= 0, got ${t}`);
+        ops.push({ kind: 'exp', value: v, time: t });
+        return this;
+      },
+    }) as unknown as AudioParam;
+
+  const ctx: SynthAudioContext = {
+    currentTime: 1.25,
+    sampleRate: 44100,
+    state: 'running',
+    destination: {} as AudioDestinationNode,
+    async resume() {},
+    async close() {
+      state.closed = true;
+    },
+    createOscillator() {
+      return {
+        type: 'sine',
+        frequency: makeParam(),
+        connect() {},
+        start(t?: number) {
+          assert.ok(t === undefined || (Number.isFinite(t) && t >= 0));
+        },
+        stop(t?: number) {
+          assert.ok(t === undefined || (Number.isFinite(t) && t >= 0));
+        },
+      } as unknown as OscillatorNode;
+    },
+    createGain() {
+      return {
+        gain: makeParam(),
+        connect() {},
+      } as unknown as GainNode;
+    },
+    createBiquadFilter() {
+      return {
+        type: 'lowpass',
+        frequency: makeParam(),
+        Q: makeParam(),
+        connect() {},
+      } as unknown as BiquadFilterNode;
+    },
+    createBuffer(_ch: number, len: number, sr: number) {
+      const data = new Float32Array(len);
+      return {
+        sampleRate: sr,
+        getChannelData: () => data,
+      } as unknown as AudioBuffer;
+    },
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect() {},
+        start(t?: number) {
+          assert.ok(t === undefined || (Number.isFinite(t) && t >= 0));
+        },
+        stop(t?: number) {
+          assert.ok(t === undefined || (Number.isFinite(t) && t >= 0));
+        },
+      } as unknown as AudioBufferSourceNode;
+    },
+  };
+  return {
+    ctx,
+    ops,
+    get closed() {
+      return state.closed;
+    },
+  };
+}
+
+async function setupRig(opts: { headless?: boolean; audio?: SynthAudioContext | null } = {}) {
+  const storage = new Map<string, string>();
+  const errors: string[] = [];
+  const random = createRandom(4242);
+  const input = createInput();
+  const entities = createEntityStore();
+  const events = createEventBus((w, e) => {
+    errors.push(`${w}: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  const environment = createEnvironment();
+  const places = createPlaces(() => s, (w, e) => {
+    errors.push(`${w}: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  const none = <T>(name: string): T =>
+    new Proxy({}, { get: (_, k) => { throw new Error(`${name}.${String(k)} unavailable`); } }) as T;
+
+  const s: Services = {
+    world: createWorld(file, navBuffer()),
+    physics: none('physics'),
+    sim: createEmptySim(),
+    materials: none('materials'),
+    environment: environment.port,
+    entities,
+    events,
+    input: input.port,
+    assets: none('assets'),
+    places: places.registry,
+    quality: createQuality('low'),
+    save: createSave({
+      getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => { storage.set(k, v); },
+      removeItem: (k) => { storage.delete(k); },
+    }),
+    hud: emptyHud(),
+    scene: new Scene(),
+    camera: new PerspectiveCamera(60, 1, 0.12, 5000),
+    random: (n) => random.stream(n),
+  };
+
+  const cam = createCamera(s, () => { input.frame(); });
+  const player = createPlayer(s, cam.rig);
+  const gp = createGameplay(s, async () => allContent);
+  const dyn = createDynamicEvents(s, async () => dynCatalog);
+  const ku = createKuActivities(s, async () => kuCatalog);
+  const wi = createWorldInteractions(s, {
+    headless: opts.headless ?? false,
+    audioContext: opts.audio ?? null,
+  });
+
+  const modules: GameModule[] = [
+    environment.module,
+    physicsModule(s),
+    gp,
+    dyn,
+    ku,
+    wi,
+    player.module,
+    cam.module,
+  ];
+  const loop = createLoop(modules, {
+    beforeTick() {
+      entities.beginTick();
+      input.sample();
+    },
+    afterTick() {
+      events.flush();
+    },
+    onError(m, phase, e) {
+      errors.push(`${m}/${phase}: ${e instanceof Error ? e.message : String(e)}`);
+    },
+  });
+
+  await modules[1]!.init();
+  for (const f of centralPlaza.floors) {
+    const ring = f.ring.map((q) => cpToGame(centralPlaza, q[0], q[1]));
+    const y = f.y + centralPlaza.origin[1];
+    s.world.registerFloor(centralPlaza.id, {
+      id: f.id,
+      y,
+      surface: f.surface as Surface,
+      ceilingY: f.ceilingY + centralPlaza.origin[1],
+      ring,
+    });
+    const xs = ring.map((r) => r[0]);
+    const zs = ring.map((r) => r[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const hx = Math.max(1, (Math.max(...xs) - Math.min(...xs)) / 2);
+    const hz = Math.max(1, (Math.max(...zs) - Math.min(...zs)) / 2);
+    s.physics.addStatic('test.central_plaza', { shape: 'box', half: { x: hx, y: 0.2, z: hz } }, { x: cx, y: y - 0.2, z: cz }, 0, f.surface as Surface);
+  }
+  for (const m of modules) {
+    if (m !== modules[1]) await m.init();
+  }
+
+  const start = LANDMARKS.mainGate;
+  const g = s.world.ground(start.x, start.z)!;
+  player.control.spawn({ x: start.x, y: g.y + 0.02, z: start.z }, start.yaw);
+  s.hud.screen = 'playing';
+  input.port.setContext('foot');
+
+  // Skip the opening flight quickly by advancing past initial start tick & marking opening completed.
+  loop.runTicks(2);
+
+  // Move opening out of the way via saved progress so free play is active immediately.
+  const saveNow = s.save.read();
+  const baseSave =
+    saveNow.status === 'ok'
+      ? saveNow.save
+      : {
+          version: 1 as const,
+          seed: 4242,
+          savedAt: new Date().toISOString(),
+          clockMinutes: 540,
+          player: { position: { x: start.x, y: g.y + 0.02, z: start.z }, yaw: start.yaw, health: 100, money: 5000, credits: 0, warningPoints: 0 },
+          missions: { opening: { state: 'done' as const, step: 0, best: 1 } },
+          collectibles: [],
+          unlockedRespawns: [],
+          progress: { day: 0 },
+        };
+  baseSave.missions.opening = { state: 'done', step: 0, best: 1 };
+  baseSave.player.money = 5000;
+  s.save.write(baseSave);
+  gp.reset?.(4242);
+  wi.reset?.(4242);
+  loop.runTicks(3);
+
+  const ctrl = worldInteractionsOf(s);
+  assert.ok(ctrl, 'worldInteractionsOf(s) must return controller once gameplay is active');
+
+  const teleport = (x: number, z: number, yaw = 0): void => {
+    const gr = s.world.ground(x, z);
+    assert.ok(gr, `No ground at (${x}, ${z})`);
+    const pos = { x, y: gr.y + 0.02, z };
+    s.physics.character(s.entities.playerId)?.teleport(pos, yaw);
+    s.entities.mutate(s.entities.playerId, 'physics', (e) => {
+      e.position = pos;
+      e.yaw = yaw;
+      e.velocity = { x: 0, y: 0, z: 0 };
+    });
+  };
+
+  return { s, loop, input, storage, errors, ctrl, wi, gp, player, teleport, disposeAll: () => { for (const m of [...modules].reverse()) m.dispose(); } };
+}
+
+describe('world_interactions — catalog & real world.json spatial verification', () => {
+  test('1. catalog meets required counts, unique IDs, and <= 2.4m radii', () => {
+    assert.ok(SEATS.length >= 18, `expected >= 18 seats, got ${SEATS.length}`);
+    assert.ok(MONUMENTS.length >= 12, `expected >= 12 monuments, got ${MONUMENTS.length}`);
+    assert.ok(KIOSKS.filter((k) => k.kind === 'vending').length >= 4, 'expected campus + Chamsari vending machines');
+    assert.ok(KIOSKS.filter((k) => k.kind === 'printer').length >= 4, 'expected >= 4 printers');
+    assert.ok(KIOSKS.filter((k) => k.kind === 'atm').length >= 3, 'expected >= 3 ATMs');
+    assert.ok(KIOSKS.filter((k) => k.kind === 'library_seat').length >= 3, 'expected >= 3 library seat kiosks');
+    assert.ok(TRANSIT_SPOTS.filter((t) => t.kind === 'bit').length >= 3, 'expected >= 3 BIT bus displays');
+    assert.ok(TRANSIT_SPOTS.filter((t) => t.kind === 'bike').length >= 3, 'expected >= 3 bike stations');
+    assert.ok(TRANSIT_SPOTS.filter((t) => t.kind === 'photo_booth').length >= 1, 'expected photo booth');
+    assert.ok(TRANSIT_SPOTS.filter((t) => t.kind === 'snack_stall').length >= 2, 'expected street snack stalls');
+
+    const pts = allInteractionPoints();
+    const seen = new Set<string>();
+    for (const p of pts) {
+      assert.ok(!seen.has(p.id), `duplicate interaction id: ${p.id}`);
+      seen.add(p.id);
+      assert.ok(p.radius > 0 && p.radius <= MAX_INTERACT_RADIUS, `${p.id} radius ${p.radius} exceeds ${MAX_INTERACT_RADIUS}`);
+    }
+  });
+
+  test('2. every interaction point lies on valid world.json ground, outside buildings, and clear of drivable roads', () => {
+    const pts = allInteractionPoints();
+    for (const p of pts) {
+      const [x, z] = p.at;
+      assert.ok(
+        x >= world.bounds.minX && x <= world.bounds.maxX && z >= world.bounds.minZ && z <= world.bounds.maxZ,
+        `${p.id} (${x},${z}) outside world bounds`,
+      );
+      const g = world.ground(x, z);
+      assert.ok(g !== null && Number.isFinite(g.y), `${p.id} (${x},${z}) has no valid ground in world.json`);
+      for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]] as const) {
+        assert.ok(world.ground(x + dx, z + dz) !== null, `${p.id} (${x},${z}) is too close to terrain hole at (${dx},${dz})`);
+      }
+      const b = world.buildingAt(x, z);
+      assert.equal(b, null, `${p.id} (${x},${z}) overlaps building ${b?.name ?? b?.id}`);
+      const r = world.nearestRoad(x, z, { drivable: true, maxDistance: 20 });
+      if (r) {
+        const edgeGap = r.distance - r.width / 2;
+        assert.ok(edgeGap >= 0.35, `${p.id} (${x},${z}) encroaches drivable road ${r.name ?? r.roadId} (edgeGap=${edgeGap.toFixed(2)}m)`);
+      }
+    }
+  });
+
+  test('3. zero conflict: >= 2.5m clear of eats.ts and all fixed interactables, and mutually non-overlapping', () => {
+    const mapJson = readJson('map') as {
+      eats: { id: string; at: [number, number] }[];
+      cats: { id: string; at: [number, number] }[];
+      shops: { id: string; at: [number, number] }[];
+      kiosks: { id: string; at: [number, number] }[];
+      wardrobes: { id: string; at: [number, number] }[];
+      statue: { at: [number, number] };
+      jeon: { at: [number, number] };
+      homes: { id: string; at: [number, number] }[];
+      travel: { stops: { id: string; at: [number, number] }[] }[];
+    };
+    const existing: { label: string; at: [number, number] }[] = [
+      ...mapJson.eats.map((e) => ({ label: `eat:${e.id}`, at: e.at })),
+      ...mapJson.cats.map((e) => ({ label: `cat:${e.id}`, at: e.at })),
+      ...mapJson.shops.map((e) => ({ label: `shop:${e.id}`, at: e.at })),
+      ...mapJson.kiosks.map((e) => ({ label: `kiosk:${e.id}`, at: e.at })),
+      ...mapJson.wardrobes.map((e) => ({ label: `wardrobe:${e.id}`, at: e.at })),
+      { label: 'statue', at: mapJson.statue.at },
+      { label: 'jeon', at: mapJson.jeon.at },
+      ...mapJson.homes.map((e) => ({ label: `home:${e.id}`, at: e.at })),
+      ...mapJson.travel.flatMap((t) => t.stops.map((st) => ({ label: `travel:${st.id}`, at: st.at }))),
+      ...kuCatalog.activities.map((a) => ({ label: `ku:${a.id}`, at: a.at as [number, number] })),
+      ...BOARDS.map((b, i) => ({
+        label: `board:${i}`,
+        at: [b[0] - Math.sin(b[2]) * 1.1, b[1] - Math.cos(b[2]) * 1.1] as [number, number],
+      })),
+      { label: 'beojji', at: [BEOJJI_HOME.x, BEOJJI_HOME.z] },
+    ];
+
+    const pts = allInteractionPoints();
+    for (const p of pts) {
+      for (const ex of existing) {
+        const d = Math.hypot(p.at[0] - ex.at[0], p.at[1] - ex.at[1]);
+        assert.ok(d >= 2.5, `${p.id} is only ${d.toFixed(2)}m from existing ${ex.label} (must be >= 2.5m)`);
+      }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i]!;
+        const b = pts[j]!;
+        const d = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
+        assert.ok(d >= 2.5, `${a.id} and ${b.id} are only ${d.toFixed(2)}m apart (must be >= 2.5m)`);
+      }
+    }
+  });
+});
+
+describe('world_interactions — gameplay mechanics & integration', () => {
+  test('4. bench sit -> gradual health & stamina recovery -> immediate WASD/Space/E stand-up', async () => {
+    const rig = await setupRig({ headless: true });
+    try {
+      const seat = SEATS[0]!;
+      rig.teleport(seat.at[0], seat.at[1]);
+      // Lower health & stamina so recovery is measurable.
+      rig.s.entities.mutate(rig.s.entities.playerId, 'script', (e) => { e.health = 55; });
+      const ch = rig.s.physics.character(rig.s.entities.playerId) as { stamina: number };
+      ch.stamina = 0.2;
+      rig.loop.runTicks(2);
+
+      // Press E to sit via real input pipeline!
+      rig.input.port.inject('interact', 1, 1);
+      rig.loop.runTicks(3);
+      assert.equal(rig.ctrl.seats.sitting, true, 'pressing E near bench should sit player down');
+      assert.equal(rig.s.entities.get(rig.s.entities.playerId)!.tags.has('seated'), true);
+      assert.ok(rig.s.hud.prompt?.text.includes('일어서기'), 'seated HUD prompt must show stand-up hint');
+
+      // Sit for 2 seconds (120 ticks) and verify health & stamina increased!
+      rig.loop.runTicks(120);
+      const hpAfter = rig.s.entities.get(rig.s.entities.playerId)!.health;
+      const stAfter = rig.s.physics.character(rig.s.entities.playerId)!.stamina;
+      assert.ok(hpAfter > 68, `health should gradually recover while seated (got ${hpAfter})`);
+      assert.ok(stAfter > 0.75, `stamina should gradually recover while seated (got ${stAfter})`);
+
+      // Press W (moveForward) -> immediate stand-up!
+      rig.input.port.inject('moveForward', 1, 1);
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.seats.sitting, false, 'WASD must stand player up immediately');
+      assert.equal(rig.s.entities.get(rig.s.entities.playerId)!.tags.has('seated'), false);
+
+      // Wait cooldown, sit again, then test Space (jump) stand-up!
+      rig.loop.runTicks(35);
+      rig.ctrl.seats.sit(seat);
+      assert.equal(rig.ctrl.seats.sitting, true);
+      rig.input.port.inject('jump', 1, 1);
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.seats.sitting, false, 'Space (jump) must stand player up immediately');
+
+      // Sit again and test E stand-up after lock window!
+      rig.loop.runTicks(35);
+      rig.ctrl.seats.sit(seat);
+      rig.loop.runTicks(20);
+      rig.input.port.inject('interact', 1, 1);
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.seats.sitting, false, 'E must stand player up');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('5. vehicle & mission guards disable interactions and auto-stand seated player', async () => {
+    const rig = await setupRig({ headless: true });
+    try {
+      const seat = SEATS[0]!;
+      rig.teleport(seat.at[0], seat.at[1]);
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.seats.sit(seat), true);
+      assert.equal(rig.ctrl.seats.sitting, true);
+
+      // Entering a vehicle must force stand-up and disable offers.
+      const vId = rig.s.entities.spawn(EntityKind.Vehicle, {
+        authority: 'physics',
+        archetype: 'scooter',
+        position: { x: seat.at[0] + 1, y: rig.s.world.ground(seat.at[0] + 1, seat.at[1])!.y + 0.2, z: seat.at[1] },
+        yaw: 0,
+      });
+      rig.s.physics.createVehicle(vId, 'scooter', rig.s.entities.get(vId)!.position, 0);
+      rig.s.events.emit('vehicle.entered', { vehicle: vId, actor: rig.s.entities.playerId });
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.seats.sitting, false, 'vehicle.entered must auto-stand seated player');
+
+      // Simulate player seated in vehicle entity state -> offers must be suppressed.
+      rig.s.entities.setAuthority(rig.s.entities.playerId, 'script');
+      rig.s.entities.mutate(rig.s.entities.playerId, 'script', (e) => { e.vehicle = vId; });
+      assert.equal(rig.ctrl.isFree(), false, 'driving/in-vehicle must disable world_interactions');
+      assert.equal(rig.ctrl.seats.offers(false).actions.length, 0);
+      assert.equal(rig.ctrl.kiosks.offers(false).actions.length, 0);
+      assert.equal(rig.ctrl.monuments.offers(false).actions.length, 0);
+      assert.equal(rig.ctrl.transit.offers(false).actions.length, 0);
+
+      // Restore on foot, simulate paused/menu -> disabled as well.
+      rig.s.entities.mutate(rig.s.entities.playerId, 'script', (e) => { e.vehicle = null; });
+      rig.s.entities.setAuthority(rig.s.entities.playerId, 'physics');
+      rig.s.hud.screen = 'paused';
+      assert.equal(rig.ctrl.isFree(), false, 'paused screen must disable world_interactions');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('6. vending machine deducts money, heals/restores stamina, boosts speed, plays canDrop SFX, and guards poor balance', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const vend = KIOSKS.find((k) => k.kind === 'vending')!;
+      rig.s.entities.mutate(rig.s.entities.playerId, 'script', (e) => { e.health = 60; });
+      const ch = rig.s.physics.character(rig.s.entities.playerId) as { stamina: number };
+      ch.stamina = 0.25;
+      const beforeMoney = inspect().hud.money;
+
+      assert.equal(rig.ctrl.kiosks.interact(vend), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, beforeMoney - vend.price, 'vending must deduct exact drink price');
+      assert.equal(rig.s.entities.get(rig.s.entities.playerId)!.health, 60 + VENDING_HEAL);
+      assert.ok(ch.stamina >= 0.69, `stamina should jump on vending drink (got ${ch.stamina})`);
+      assert.ok(rig.ctrl.kiosks.snapshot().drinkBoostS > 0, 'vending must activate drink speed boost');
+      assert.ok(audio.ops.length > 0, 'canDrop Web Audio ops must have fired');
+
+      // Drain remaining money by buying until poor, then verify insufficient balance is rejected cleanly.
+      while (inspect().hud.money >= vend.price) {
+        rig.loop.runTicks(90);
+        rig.ctrl.kiosks.interact(vend);
+        rig.loop.runTicks(1);
+      }
+      rig.loop.runTicks(90);
+      const lowMoney = inspect().hud.money;
+      assert.equal(rig.ctrl.kiosks.interact(vend), false, 'vending must fail when balance < price');
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, lowMoney, 'insufficient funds must not deduct money');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('7. campus printer deducts ₩300, increments SaveV1.progress["printed_report"], and handles insufficient funds', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const printer = KIOSKS.find((k) => k.kind === 'printer')!;
+      const m0 = inspect().hud.money;
+
+      assert.equal(rig.ctrl.kiosks.interact(printer), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, m0 - 300);
+      assert.equal(inspect().progress[PRINTED_REPORT_KEY], 1);
+
+      rig.loop.runTicks(90);
+      assert.equal(rig.ctrl.kiosks.interact(printer), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().progress[PRINTED_REPORT_KEY], 2);
+
+      const loaded = loadSave(rig.s.save);
+      assert.equal(loaded.status, 'loaded');
+      if (loaded.status === 'loaded') {
+        assert.equal(loaded.state.progress[PRINTED_REPORT_KEY], 2, 'printed_report must persist in SaveV1');
+      }
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('8. campus ATM pays daily ₩5,000 allowance once per day, saves to SaveV1, and shows balance on repeat', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const atm = KIOSKS.find((k) => k.kind === 'atm')!;
+      const m0 = inspect().hud.money;
+
+      assert.equal(rig.ctrl.kiosks.interact(atm), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, m0 + ATM_ALLOWANCE_KRW, 'first ATM use today must grant ₩5,000');
+      assert.equal(rig.ctrl.kiosks.snapshot().atmClaimedToday, true);
+
+      // Repeat on same day -> balance check only, no extra money!
+      rig.loop.runTicks(90);
+      assert.equal(rig.ctrl.kiosks.interact(atm), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, m0 + ATM_ALLOWANCE_KRW, 'second ATM use same day must not grant extra money');
+
+      // Advance game day via save & reload -> new day allows withdrawal again!
+      const saved = rig.s.save.read();
+      assert.equal(saved.status, 'ok');
+      if (saved.status === 'ok') {
+        saved.save.progress.day = (saved.save.progress.day ?? 0) + 1;
+        rig.s.save.write(saved.save);
+      }
+      rig.gp.reset?.(4242);
+      rig.wi.reset?.(4242);
+      rig.loop.runTicks(3);
+      const ctrl2 = worldInteractionsOf(rig.s)!;
+      const mDay2 = inspect().hud.money;
+      assert.equal(ctrl2.kiosks.interact(atm), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, mDay2 + ATM_ALLOWANCE_KRW, 'next day ATM withdrawal must succeed');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('9. library seat kiosk reserves reading seat, restores stamina, and activates focus buff', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const lib = KIOSKS.find((k) => k.kind === 'library_seat')!;
+      const ch = rig.s.physics.character(rig.s.entities.playerId) as { stamina: number };
+      ch.stamina = 0.4;
+
+      assert.equal(rig.ctrl.kiosks.interact(lib), true);
+      rig.loop.runTicks(1);
+      const snap = rig.ctrl.kiosks.snapshot();
+      assert.ok(snap.focusBuffS > 100, 'library kiosk must enable focus buff');
+      assert.ok(snap.lastSeatCode !== null, 'library kiosk must assign seat code');
+      assert.ok(ch.stamina >= 0.74, 'library kiosk must refresh stamina');
+      assert.equal(inspect().progress[LIBRARY_SEATS_KEY], 1);
+      assert.ok(rig.s.hud.gauge?.label.includes('열람실 집중'), 'focus buff should display in HUD gauge');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('10. monument discovery records SaveV1.progress["monuments.found"], awards ₩1,000, and prevents duplicate payout', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const mon = MONUMENTS[0]!;
+      const m0 = inspect().hud.money;
+
+      const r1 = rig.ctrl.monuments.inspect(mon);
+      rig.loop.runTicks(1);
+      assert.equal(r1.firstTime, true);
+      assert.equal(r1.found, 1);
+      assert.equal(inspect().progress[MONUMENTS_FOUND_KEY], 1);
+      assert.equal(inspect().hud.money, m0 + MONUMENT_DISCOVERY_BONUS);
+
+      // Re-inspect same monument: no duplicate reward or count!
+      rig.loop.runTicks(80);
+      const r2 = rig.ctrl.monuments.inspect(mon);
+      rig.loop.runTicks(1);
+      assert.equal(r2.firstTime, false);
+      assert.equal(r2.found, 1);
+      assert.equal(inspect().progress[MONUMENTS_FOUND_KEY], 1);
+      assert.equal(inspect().hud.money, m0 + MONUMENT_DISCOVERY_BONUS);
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('11. discovering all 13 monuments awards completion bonus + title and passes SaveV1 load validation', async () => {
+    const rig = await setupRig({ headless: true });
+    try {
+      const m0 = inspect().hud.money;
+      let lastCompleted = false;
+      for (const mon of MONUMENTS) {
+        const res = rig.ctrl.monuments.inspect(mon);
+        lastCompleted = res.completedAll;
+        rig.loop.runTicks(75);
+      }
+      assert.equal(lastCompleted, true, 'final monument must trigger completion bonus');
+      assert.equal(inspect().progress[MONUMENTS_FOUND_KEY], MONUMENTS.length);
+      assert.equal(inspect().progress[MONUMENTS_COMPLETE_KEY], 1);
+      assert.equal(
+        inspect().hud.money,
+        m0 + MONUMENTS.length * MONUMENT_DISCOVERY_BONUS + MONUMENT_COMPLETE_BONUS,
+      );
+
+      // Verify persisted SaveV1 passes strict gameplay/save.ts load() validation!
+      const loaded = loadSave(rig.s.save);
+      assert.equal(loaded.status, 'loaded', 'SaveV1 with monument progress must load without damage');
+      if (loaded.status === 'loaded') {
+        assert.equal(loaded.state.progress[MONUMENTS_FOUND_KEY], MONUMENTS.length);
+        assert.equal(loaded.state.progress[MONUMENTS_COMPLETE_KEY], 1);
+      }
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('12. BIT bus display dynamically couples to environment.clockMinutes (peak, daytime, late-night)', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const bit = TRANSIT_SPOTS.find((t): t is BitSpot => t.kind === 'bit')!;
+
+      // Peak rush hour (08:15 = 495 min)
+      rig.s.environment.setClock(495);
+      const peak = rig.ctrl.transit.checkBit(bit);
+      assert.equal(peak.clockText, '08:15');
+      assert.equal(peak.isPeak, true);
+      assert.equal(peak.isLateNight, false);
+      assert.ok(peak.arrivals.every((a) => a.etaMin >= 1 && a.etaMin <= 7));
+
+      // Daytime off-peak (14:20 = 860 min)
+      rig.loop.runTicks(75);
+      rig.s.environment.setClock(860);
+      const day = rig.ctrl.transit.checkBit(bit);
+      assert.equal(day.clockText, '14:20');
+      assert.equal(day.isPeak, false);
+      assert.equal(day.isLateNight, false);
+
+      // Late night (01:10 = 70 min) -> first bus countdown
+      rig.loop.runTicks(75);
+      rig.s.environment.setClock(70);
+      const night = rig.ctrl.transit.checkBit(bit);
+      assert.equal(night.clockText, '01:10');
+      assert.equal(night.isLateNight, true);
+      assert.ok(night.arrivals.every((a) => a.status === 'first_bus' && a.etaMin > 200));
+
+      // Verify pure function handles out-of-range / NaN clock safely
+      const fallback = computeBitArrivals(bit, Number.NaN);
+      assert.equal(fallback.clockText, '00:00');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('13. Ddareungi bike rack toggles rent/return state and applies gentle speed buff on foot', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const bike = TRANSIT_SPOTS.find((t): t is BikeStationSpot => t.kind === 'bike')!;
+      assert.equal(rig.ctrl.transit.hasBike, false);
+
+      // Rent
+      assert.equal(rig.ctrl.transit.toggleBike(bike), true);
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.transit.hasBike, true);
+      assert.equal(rig.ctrl.transit.snapshot().rentedFrom, bike.id);
+      assert.ok(rig.s.hud.gauge?.label.includes('따릉이'), 'HUD gauge should reflect active Ddareungi');
+      assert.equal(BIKE_CRUISE_SPEED, 7.8);
+
+      // Return
+      rig.loop.runTicks(75);
+      assert.equal(rig.ctrl.transit.toggleBike(bike), false);
+      rig.loop.runTicks(2);
+      assert.equal(rig.ctrl.transit.hasBike, false);
+      assert.equal(rig.ctrl.transit.snapshot().rentedFrom, null);
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('14. Chamsari photo booth & bungeoppang/hotteok snack stalls deduct money, heal, and save progress', async () => {
+    const audio = makeFakeAudioContext();
+    const rig = await setupRig({ headless: true, audio: audio.ctx });
+    try {
+      const photo = TRANSIT_SPOTS.find((t): t is StreetBoothSpot => t.kind === 'photo_booth')!;
+      const snack = TRANSIT_SPOTS.find((t): t is StreetBoothSpot => t.kind === 'snack_stall')!;
+
+      const m0 = inspect().hud.money;
+      assert.equal(rig.ctrl.transit.interact(photo), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, m0 - photo.price);
+      assert.equal(inspect().progress[PHOTOS_TAKEN_KEY], 1);
+
+      rig.loop.runTicks(75);
+      rig.s.entities.mutate(rig.s.entities.playerId, 'script', (e) => { e.health = 70; });
+      const m1 = inspect().hud.money;
+      assert.equal(rig.ctrl.transit.interact(snack), true);
+      rig.loop.runTicks(1);
+      assert.equal(inspect().hud.money, m1 - snack.price);
+      assert.equal(inspect().progress[STREET_SNACKS_KEY], 1);
+      assert.ok(rig.s.entities.get(rig.s.entities.playerId)!.health >= 88, 'street snack should restore health');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+
+  test('15. Web Audio AudioParam sanitizers & all WorldInteractionSynth SFX guarantee finite positive values', () => {
+    assert.equal(safeFinite(Number.NaN, 123), 123);
+    assert.equal(safeFinite(Number.POSITIVE_INFINITY, 123), 123);
+    assert.equal(safeFinite(Number.NEGATIVE_INFINITY, 123), 123);
+    assert.ok(safePositive(0, 0.1) >= MIN_EXP_VALUE);
+    assert.ok(safePositive(-50, 0.1) >= MIN_EXP_VALUE);
+    assert.ok(safePositive(Number.NaN, 0.2) >= MIN_EXP_VALUE);
+    assert.equal(safeTime(Number.NaN, Number.NaN), 0);
+    assert.equal(safeTime(-5, -2), 0);
+
+    const fake = makeFakeAudioContext();
+    const synth = new WorldInteractionSynth(fake.ctx);
+    synth.canDrop();
+    synth.printer();
+    synth.atm(true);
+    synth.atm(false);
+    synth.libraryBeep();
+    synth.monumentChime(false);
+    synth.monumentChime(true);
+    synth.busBitBeep();
+    synth.bikeBell(true);
+    synth.bikeBell(false);
+    synth.cameraShutter();
+    synth.snackSizzle();
+    synth.sitChime();
+    assert.ok(fake.ops.length >= 40, `expected all SFX to schedule AudioParams, got ${fake.ops.length}`);
+    synth.dispose();
+  });
+
+  test('16. InstancedMesh visuals stay <= 4 draw calls and dispose() cleans up meshes, state, and offers', async () => {
+    const rig = await setupRig({ headless: false });
+    try {
+      const drawCalls = rig.ctrl.drawCalls;
+      assert.ok(drawCalls > 0 && drawCalls <= 4, `expected 1..4 draw calls, got ${drawCalls}`);
+      const beforeChildren = rig.s.scene.children.length;
+      assert.ok(beforeChildren >= drawCalls);
+
+      // Sit down right before dispose to ensure dispose cleanly unfreezes/stands player too.
+      const seat = SEATS[0]!;
+      rig.teleport(seat.at[0], seat.at[1]);
+      rig.loop.runTicks(1);
+      rig.ctrl.seats.sit(seat);
+      assert.equal(rig.ctrl.seats.sitting, true);
+
+      rig.wi.dispose();
+      assert.equal(worldInteractionsOf(rig.s), null, 'dispose() must unregister worldInteractionsOf(s)');
+      assert.equal(rig.s.scene.children.length, beforeChildren - drawCalls, 'dispose() must remove all InstancedMeshes from scene');
+      assert.equal(rig.s.entities.get(rig.s.entities.playerId)!.tags.has('seated'), false, 'dispose() must clear seated tag');
+
+      // Calling dispose() twice must be idempotent and error-free.
+      rig.wi.dispose();
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+  });
+});

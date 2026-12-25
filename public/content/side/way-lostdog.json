@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "side.way-lostdog",
+ "title": "목줄 끝에 아무도 없다",
+ "at": [-338,169],
+ "auto": true,
+ "radius": 20,
+ "delay": 1,
+ "when": { "done": "story.s5-dark" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [[null,"목줄을 문 강아지가 혼자 걸어옵니다. 산책 중인 표정입니다."],["나", "주인은 어디 두고 왔어?"],[null,"강아지가 자기 목줄을 내밉니다."]],
+ "success": ["강아지가 주인을 찾았습니다. 주인은 자기가 강아지를 찾은 줄 압니다."],
+ "gold": ["강아지가 가고 싶은 곳만 갔습니다. 전부 맞는 길이었습니다."],
+ "fail": { "lost": "강아지가 혼자 집에 갔습니다. 문도 열 줄 압니다.", "downed": "강아지가 얼굴을 핥아 깨웠습니다.", "caught": "강아지가 대신 짖어 줬습니다. 효과는 없었습니다." },
+ "cast": {
+  "d": { "type": "drone", "name": "산책하는 강아지", "at": [-336,171], "brave": true, "solid": false },
+  "o": { "type": "resident", "name": "빈 목줄 든 주인", "at": [-240,24], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "강아지가 이끄는 대로 걷기",
+   "to": "d",
+   "hint": "강아지 곁 6m. 냄새를 맡으면 같이 멈추세요",
+   "enter": [
+    { "walk": {"who": "d", "to": [-309,132], "speed": 2.8, "then": [{"walk": {"who": "d", "to": [-289,109], "speed": 1.8, "then": [{"walk": {"who": "d", "to": [-266,99], "speed": 3.4}}]}}]} }
+   ],
+   "rules": [{"type": "near", "who": "d", "r": 6, "seconds": 24, "done": [{"goto": "q"}]}],
+   "on": [{"when": {"after": 9}, "do": [{"say": [[null,"전봇대마다 멈춥니다. 뉴스를 읽는 중입니다."]]}]},{"when": {"after": 17}, "do": [{"say": [[null,"다른 강아지의 소식에 꼬리를 세 번 흔들었습니다."]]}]}]
+  },
+  {
+   "id": "q",
+   "objective": "강아지가 갈림길에 앉았다",
+   "checkpoint": true,
+   "ask": {
+    "text": "왼쪽 냄새, 오른쪽 냄새. 그리고 당신을 봅니다.",
+    "seconds": 16,
+    "answers": [{"text": "네가 골라", "do": [{"say": [[null,"강아지가 벌떡 일어나 앞장섭니다. 그 말을 기다렸습니다."]]},{"goto": "two"}]},{"text": "간식 냄새 나는 쪽", "do": [{"say": [[null,"간식집을 지나, 결국 가려던 길로 돌아왔습니다. 만족한 얼굴입니다."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "빈 목줄 든 주인에게 데려가기",
+   "checkpoint": true,
+   "to": "o",
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["d"], "count": "n", "gap": 1.4, "speed": 5.4, "stray": 26, "lost": [{"fail": "lost"}]}],
+   "talk": [{"who": "o", "text": "강아지 돌려주기", "do": [{"say": [["빈 목줄 든 주인", "뽀송아! 너 어디 갔었어! 목줄은 내가 들고 있는데 왜 또 있어?"],["나", "본인이 챙겨 나왔나 봐요."]]},{"finish": true}]}]
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

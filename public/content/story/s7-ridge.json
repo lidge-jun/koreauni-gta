@@ -1,0 +1,111 @@
+{
+ "format": 1,
+ "id": "story.s7-ridge",
+ "title": "길 잃기 전문가",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-435,186],
+ "prompt": "한결 선배와 밤 산책",
+ "when": { "done": "story.s7-capsule" },
+ "intro": [["한결 선배", "잠이 안 와서. 너도지? 고개 넘어 운동장까지 걷자."],["나", "길은 아세요?"],["한결 선배", "8년을 다녔는데 설마."]],
+ "success": ["운동장 불빛이 보입니다. 선배는 처음부터 길을 알고 있었습니다."],
+ "gold": ["네 번 꺾고 네 번 다 맞았습니다. 선배가 조금 서운해했습니다."],
+ "fail": {
+  "lost": "선배가 진짜로 길을 잃었습니다. 전화가 왔습니다. \"여기 예쁘다.\"",
+  "dark": "손전등이 꺼졌습니다. 선배가 그럴듯한 유령 이야기를 시작했습니다.",
+  "downed": "선배가 업고 내려왔습니다. 길은 틀렸습니다.",
+  "caught": "야간 산책도 상담 대상입니다."
+ },
+ "reward": { "money": 9000, "credits": 1 },
+ "medal": { "by": "var:miss", "better": "low", "gold": 0, "unit": "점" },
+ "vars": { "n": 0, "miss": 0, "k": 0 },
+ "places": { "a": [-534,-27], "b": [-570,-90], "c": [-602,-144], "d": [-650,-188], "e": [-699,-206], "f": [-760,-280] },
+ "cast": { "han": {"type": "studentC", "name": "한결 선배", "at": [-433,188], "brave": true}, "dog": {"type": "resident", "name": "야간 산책 아주머니", "at": [-566,-86], "brave": true} },
+ "rules": [{"type": "gauge", "id": "lamp", "label": "손전등", "start": 100, "good": "high", "perSecond": -0.5, "empty": [{"fail": "dark"}]}],
+ "steps": [
+  {
+   "id": "one",
+   "objective": "한결 선배 곁에서 걷기",
+   "checkpoint": true,
+   "hint": "선배 곁 5m. 선배가 멈추면 같이 멈추세요",
+   "to": "han",
+   "enter": [{"clock": "23:20"},{"weather": {"to": "clear", "seconds": 5}},{"walk": {"who": "han", "to": "@a", "speed": 3}}],
+   "rules": [{"type": "near", "who": "han", "r": 5, "seconds": 32, "done": [{"goto": "q1"}]}],
+   "on": [
+    { "when": {"after": 7}, "do": [{"say": [["한결 선배", "면접관이 물었잖아, 왜 8년이냐고. 사실 대답이 하나 더 있었어."]]}] },
+    { "when": {"after": 18}, "do": [{"say": [["한결 선배", "누가 \"수영장 어디예요?\" 하면 뛰어나갔거든. 그게 좋았어."]]}] }
+   ]
+  },
+  {
+   "id": "q1",
+   "objective": "첫 갈림길",
+   "checkpoint": true,
+   "ask": {
+    "who": "han",
+    "text": "왼쪽은 불빛, 오른쪽은 솔밭. 내가 길을 까먹었네?",
+    "seconds": 16,
+    "answers": [{"text": "불빛 쪽", "do": [{"say": [["한결 선배", "오, 맞을 수도. 나는 항상 반대로 가서 몰라."]]},{"goto": "two"}]},{"text": "솔밭 쪽", "do": [{"add": {"miss": 1}},{"say": [["한결 선배", "좋아, 모험! …아, 가시. 모험은 따갑구나."]]},{"goto": "two"}]},{"text": "선배 알잖아요", "do": [{"say": [["한결 선배", "…들켰냐. 그래도 네가 골라. 오늘은 네가 앞이야."]]},{"goto": "two"}]}]
+   },
+   "enter": [{"stop": ["han"]}]
+  },
+  {
+   "id": "two",
+   "objective": "앞장서서 고개 중턱까지",
+   "checkpoint": true,
+   "to": "@c",
+   "hint": "너무 앞서가면 놓칩니다. 반딧불 병을 주우면 손전등이 오래갑니다",
+   "enter": [{"gauge": {"lamp": 10}}],
+   "rules": [
+    { "type": "followers", "who": ["han"], "count": "n", "gap": 1.4, "speed": 4.7, "stray": 28, "lost": [{"fail": "lost"}] },
+    { "type": "collect", "items": [[-549,-40],[-572,-59],[-582,-88],[-594,-115]], "label": "태양광 등", "count": "k", "take": [{"gauge": {"lamp": 14}}] }
+   ],
+   "on": [
+    { "when": {"var": {"name": "k", "is": 1}}, "do": [{"say": [["한결 선배", "누가 길에 등을 놨네. 헤매는 사람이 많았나 보다."]]}] },
+    { "when": {"var": {"name": "k", "is": 3}}, "do": [{"say": [["한결 선배", "이거 사실 내가 놨어. 4년 전에. 나도 헤매서."]]}] }
+   ],
+   "goal": { "near": {"to": "@c", "r": 4} }
+  },
+  {
+   "id": "sound",
+   "objective": "솔밭에서 소리가 난다",
+   "checkpoint": true,
+   "hint": "움직이지 말고 3초 동안 듣기",
+   "enter": [{"say": [[null,"부스럭. 부스럭부스럭."],["한결 선배", "쉿. 움직이지 마. 저건… 저건…"]]}],
+   "goal": { "all": [{"still": 3},{"after": 3}] },
+   "leave": [{"say": [[null,"청설모입니다. 솔방울을 들고 이쪽을 한심하게 봅니다."],["한결 선배", "…내가 먼저 무서워한 거 말하지 마라."]]}]
+  },
+  {
+   "id": "three",
+   "objective": "바람 부는 고갯마루 넘기",
+   "checkpoint": true,
+   "to": "@e",
+   "hint": "너무 앞서가면 놓칩니다. 바람이 세면 잠깐 기다리세요",
+   "enter": [{"gauge": {"lamp": 15}}],
+   "rules": [{"type": "followers", "who": ["han"], "count": "n", "gap": 1.4, "speed": 4.7, "stray": 28, "lost": [{"fail": "lost"}]},{"type": "wind", "x": 1.4, "z": 1.2, "gust": 1.4}],
+   "on": [
+    { "when": {"after": 7}, "do": [{"say": [["한결 선배", "취직하면 여기 밤바람도 끝이네. 아니, 퇴근하고 오면 되나?"]]}] },
+    { "when": {"after": 18}, "do": [{"say": [["나", "오세요. 제가 길 물어볼게요."],["한결 선배", "틀리게 알려 줘도 돼?"]]}] }
+   ],
+   "goal": { "near": {"to": "@e", "r": 4} }
+  },
+  {
+   "id": "q2",
+   "objective": "선배의 진짜 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "han",
+    "text": "내가 나가면… 여기 신입생들은 누가 헤매게 해 주냐?",
+    "seconds": 18,
+    "answers": [{"text": "제가 할게요", "do": [{"say": [["한결 선배", "너는 길을 너무 잘 알아. …그래도 부탁한다."]]},{"goto": "race"}]},{"text": "이제 안 헤매도 되죠", "do": [{"say": [["한결 선배", "헤매야 사람을 만나지. 너랑 나도 그랬잖아."]]},{"goto": "race"}]},{"text": "같이 나가요", "do": [{"say": [["한결 선배", "…그 말을 몇 년 기다린 것 같은데. 놀랍게도 네가 했네."]]},{"goto": "race"}]}]
+   }
+  },
+  {
+   "id": "race",
+   "objective": "운동장 불빛까지 달리기",
+   "to": "@f",
+   "hint": "선배는 내리막에서 의외로 빠릅니다",
+   "enter": [{"boost": {"seconds": 3, "speed": 8.4}},{"say": [["한결 선배", "먼저 가는 사람이 졸업한다! 시작!"]]}],
+   "rules": [{"type": "rival", "who": "han", "to": "@f", "speed": 4.6, "delay": 1, "arrive": [{"say": [["한결 선배", "내가 이겼다! …어? 이러면 내가 졸업이네?"]]},{"finish": true}]}],
+   "goal": { "near": {"to": "@f", "r": 5} }
+  }
+ ]
+}

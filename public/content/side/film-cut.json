@@ -1,0 +1,106 @@
+{
+ "format": 1,
+ "id": "side.film-cut",
+ "title": "편집실의 새벽",
+ "at": [-262,82],
+ "prompt": "영화를 완성하러 가기",
+ "when": { "done": "side.film-first" },
+ "intro": [["감독", "찍은 건 많은데 영화가 안 돼요. 순서를 정해 주세요. 저는 다 좋아서 못 골라요."]],
+ "success": ["상영 끝. 엔딩에 당신 이름이 \"아무거나 다 한 사람\"으로 올라갔습니다."],
+ "gold": ["상영 끝. 관객이 한 번 더 틀어 달라고 했습니다."],
+ "fail": { "downed": "잠깐 누웠습니다. 일은 그대로 있습니다.", "caught": "상담실에 다녀왔습니다. 일은 그대로 있습니다." },
+ "reward": { "money": 8000, "credits": 0, "flags": ["film-done"], "note": "광장 벽에 영화 포스터가 붙습니다" },
+ "medal": { "by": "var:laugh", "better": "high", "gold": 90, "unit": "점" },
+ "vars": { "laugh": 0, "open": 0 },
+ "cast": {
+  "dir": { "type": "studentB", "name": "감독", "at": [-259,80], "brave": true },
+  "c1": { "type": "studentA", "name": "관객 1", "at": [-256,83], "brave": true },
+  "c2": { "type": "resident", "name": "관객 2", "at": [-257,86], "brave": true },
+  "zu": { "type": "studentA", "name": "상영 담당", "at": [-262,86], "brave": true },
+  "zq": { "type": "studentD", "name": "맨 뒤의 관객", "at": [-258,88], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "open",
+   "objective": "첫 장면 고르기",
+   "ask": {
+    "who": "dir",
+    "text": "첫 장면은 뭘로 할까요?",
+    "seconds": 14,
+    "answers": [{"text": "고뇌하는 감독", "do": [{"set": {"open": 1}},{"add": {"laugh": 1}},{"say": [["관객 1", "배우보다 감독이 먼저 나오네."]]},{"goto": "mid"}]},{"text": "커다란 고양이", "do": [{"set": {"open": 2}},{"add": {"laugh": 2}},{"say": [["관객 2", "고양이가… 고양이가 저렇게 커요?"]]},{"goto": "mid"}]},{"text": "검은 화면 30초", "do": [{"set": {"open": 3}},{"say": [["관객 1", "휴대폰 꺼진 줄 알았어요."]]},{"goto": "mid"}]}]
+   }
+  },
+  {
+   "id": "mid",
+   "objective": "가운데 장면 고르기",
+   "ask": {
+    "who": "dir",
+    "text": "추격 장면 음악은요?",
+    "seconds": 14,
+    "answers": [{"text": "긴박한 북소리", "do": [{"add": {"laugh": 1}},{"say": [["관객 2", "심장 뛴다. 아, 이건 커피 때문이구나."]]},{"goto": "last"}]},{"text": "리코더", "do": [{"add": {"laugh": 2}},{"say": [["관객 1", "왜 슬프지? 왜 웃기지? 왜 둘 다지?"]]},{"goto": "last"}]},{"text": "무음", "do": [{"if": {"when": {"var": {"name": "open", "is": 3}}, "then": [{"add": {"laugh": 2}},{"say": [["관객 2", "30초 암전에 무음. 일관성이 있어. 거장이야."]]}], "else": [{"say": [["관객 1", "스피커 고장 났어요!"]]}]}},{"goto": "last"}]}]
+   }
+  },
+  {
+   "id": "last",
+   "objective": "마지막 장면 고르기",
+   "ask": {
+    "who": "dir",
+    "text": "끝은요?",
+    "seconds": 14,
+    "answers": [{"text": "다 같이 밥 먹기", "do": [{"add": {"laugh": 1}},{"say": [["감독", "…우리 진짜 밥 먹으러 갈까요?"]]},{"goto": "show"}]},{"text": "다시 첫 장면으로", "do": [{"if": {"when": {"var": {"name": "open", "is": 2}}, "then": [{"add": {"laugh": 2}},{"say": [["관객 2", "또 고양이다! 박수!"]]}], "else": [{"say": [["관객 1", "어, 처음부터 다시 트는 줄 알고 나갈 뻔했어요."]]},{"add": {"laugh": 1}}]}},{"goto": "show"}]},{"text": "\"계속\"", "do": [{"say": [["감독", "2편 예산은 없는데요."],["관객 1", "그래서 더 궁금해!"]]},{"add": {"laugh": 1}},{"goto": "show"}]}]
+   }
+  },
+  {
+   "id": "show",
+   "objective": "상영 지켜보기",
+   "enter": [{"clock": "20:40"},{"say": [[null,"불이 꺼지고, 벽에 네모난 빛이 뜹니다. 관객 세 명이 스무 명이 됩니다."],["감독", "저 원래 이거 끝나면 휴학하려고 했는데요. …한 편만 더 찍고요."]]}],
+   "goal": { "after": 9 }
+  },
+  {
+   "id": "z1",
+   "objective": "상영 10분 전, 영사기 전구가 나갔다!",
+   "checkpoint": true,
+   "to": [-242,22],
+   "enter": [{"boost": {"seconds": 3, "speed": 8.4}},{"say": [["상영 담당", "전구요! 자유마루 창고에 하나 남았어요! 뛰어요!"]]}],
+   "rules": [{"type": "crowd", "style": "oncoming", "from": [-250,72], "to": [-242,22], "count": 3}],
+   "goal": { "near": {"to": [-242,22], "r": 4} },
+   "leave": [{"say": [["나", "전구 상자에 \"마지막 하나. 떨어뜨리지 말 것.\" 글씨가 떨리네."]]}]
+  },
+  {
+   "id": "z2",
+   "objective": "전구를 안고 조심히 돌아오기",
+   "checkpoint": true,
+   "to": "zu",
+   "hint": "기울면 반대쪽 키로 버티세요",
+   "enter": [{"give": {"item": "bulb", "label": "마지막 전구"}}],
+   "rules": [
+    { "type": "carry", "item": "bulb", "label": "마지막 전구", "top": 4.6 },
+    { "type": "gauge", "id": "zl", "label": "전구", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -20}] },
+    { "type": "balance", "id": "zl", "sway": 1.2, "spill": 4 }
+   ],
+   "talk": [{"who": "zu", "text": "전구 끼우기", "do": [{"drop": true},{"say": [["상영 담당", "들어왔다! …어? 화면이 거꾸로예요! 관객도 거꾸로 앉을까요?"]]},{"goto": "z3"}]}]
+  },
+  {
+   "id": "z3",
+   "objective": "필름을 손으로 돌리기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 빨라지면 코미디가 됩니다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "zf", "label": "상영", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 92, "keys": ["A", "D"], "gauge": "zf", "hit": 6, "miss": 2}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [[null,"객석 어딘가에서 웃음이 터졌습니다. 웃기려던 장면이 아닙니다. 하지만 좋습니다."]]}]}],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "z4",
+   "objective": "관객의 첫 질문",
+   "ask": {
+    "who": "zq",
+    "text": "마지막에 그 사람은 왜 돌아봤어요?",
+    "seconds": 18,
+    "answers": [{"text": "누가 불러서요", "do": [{"say": [["맨 뒤의 관객", "…저도 누가 부른 것 같았어요. 그 장면에서."]]},{"goto": "end"}]},{"text": "저도 모르겠어요", "do": [{"say": [["맨 뒤의 관객", "만든 사람도 몰라요? 그럼 제가 정해도 되겠네요. 좋다."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "rules": []
+}

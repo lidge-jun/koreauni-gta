@@ -1,0 +1,86 @@
+// Frame times, GPU time per pass and shader compilation on this machine's own graphics card (Metal, Vulkan or D3D12).
+// node src/render/dev/bench.mjs [shot ...] [--quality medium] [--size 1920x1080] [--dpr 1] [--seconds 10] [--dist out/dist] [--shots out/bench] [--play walk|orbit|drive] [--passes] [--cold] [--fresh] [--walk]
+// --cold presses start at once and walks. --fresh changes a number in every shader, so that nothing comes from the shader cache of the system: the first visit of a player.
+// Serves a finished build (npx vite build --outDir out/dist), so nothing but the game competes for the processor.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { open, serve } from './page.mjs';
+import { SHOTS } from './shots.mjs';
+
+const { values: v, positionals } = parseArgs({ allowPositionals: true, options: { quality: { type: 'string', default: 'medium' }, size: { type: 'string', default: '1920x1080' }, dpr: { type: 'string', default: '1' }, seconds: { type: 'string', default: '10' }, dist: { type: 'string', default: 'out/dist' }, out: { type: 'string', default: 'out/bench' }, tag: { type: 'string', default: '' }, play: { type: 'string', default: 'orbit' }, query: { type: 'string', default: '' }, passes: { type: 'boolean', default: false }, uncapped: { type: 'boolean', default: false }, cold: { type: 'boolean', default: false }, fresh: { type: 'boolean', default: false }, before: { type: 'string', default: '' }, walk: { type: 'boolean', default: false }, channel: { type: 'string', default: 'chrome' } } });
+const names = positionals.length ? positionals : ['day_eye'], [width, height] = v.size.split('x').map(Number), seconds = Number(v.seconds); mkdirSync(v.out, { recursive: true });
+const { base, close } = await serve(v.dist), window_ = await open({ width, height, dpr: Number(v.dpr), channel: v.channel, args: ['--disable-dawn-features=timestamp_quantization', ...(v.uncapped ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] }), { context, page } = window_;
+const log = [], report = []; let failed = false;
+// Old baked light is reported once for each street. It comes last and is cut short, so that it cannot push another error out of the list.
+const baked = (m) => m.includes('baked light for street'), told = (a, most) => { const all = [...new Set(a)]; return [...all.filter((m) => !baked(m)), ...all.filter(baked).slice(0, most)]; };
+const quantile = (a, q) => { const b = [...a].sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(b.length * q))].toFixed(2) : null; };
+try {
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) log.push('[' + m.type() + '] ' + m.text()); }); page.on('pageerror', (e) => log.push('[pageerror] ' + e.stack));
+  await page.addInitScript((nonce) => {
+    const D = window.GPUDevice?.prototype; if (!D) return; const B = window.__bench = { made: [], frames: [], submits: [], on: true };
+    if (nonce) { const f = D.createShaderModule; D.createShaderModule = function (d) { return f.call(this, { ...d, code: d.code.replace(/(@(?:vertex|fragment|compute)[\s\S]*?fn\s+\w+\s*\([\s\S]*?\{\n)/, '$1 benchNonce = fract( benchNonce * 1.7 + ' + nonce + ' );\n') + '\nvar<private> benchNonce : f32 = ' + nonce + ';\n' }); }; }
+    // The answer to an error scope comes back once the graphics process has worked through everything before it, compilation included.
+    for (const kind of ['createRenderPipeline', 'createComputePipeline']) { const f = D[kind]; D[kind] = function (d) { const t = performance.now(), p = f.call(this, d), e = { t, label: d.label, kind: 'sync', done: null }; B.made.push(e); this.queue; this.pushErrorScope('internal'); this.popErrorScope().then(() => { e.done = performance.now(); }); return p; }; const g = D[kind + 'Async']; D[kind + 'Async'] = function (d) { const e = { t: performance.now(), label: d.label, kind: 'async', done: null }; B.made.push(e); return g.call(this, d).finally(() => { e.done = performance.now(); }); }; }
+    // Begin and end of every pass, three.js timers replaced. Busy time is the union of the passes, span includes the gaps between them.
+    const E = GPUCommandEncoder.prototype, N = 128, rings = []; let device = null, ring = null, inner = false;
+    // A pass is named after the first pipeline it uses.
+    const R = GPURenderPassEncoder.prototype, C = GPUComputePassEncoder.prototype, open = new WeakMap(); for (const K of [R, C]) { const f = K.setPipeline; K.setPipeline = function (p) { const o = open.get(this); if (o) { open.delete(this); o[0][o[1]] += ' ' + p.label.replace(/^renderPipeline_/, ''); } return f.call(this, p); }; }
+    const make = () => ({ set: device.createQuerySet({ type: 'timestamp', count: N * 2 }), resolve: device.createBuffer({ size: N * 16, usage: 0x200 | 0x4 }), read: device.createBuffer({ size: N * 16, usage: 0x1 | 0x8 }), labels: [], at: 0, free: true });
+    const request = GPUAdapter.prototype.requestDevice; GPUAdapter.prototype.requestDevice = async function (d) { const x = await request.call(this, d); if (x.features.has('timestamp-query')) device = x; const i = this.info; B.adapter = [i.vendor, i.architecture, i.device, i.description, i.isFallbackAdapter ? 'FALLBACK' : 'hardware'].join(' | '); return x; };
+    for (const k of ['beginRenderPass', 'beginComputePass']) { const f = E[k]; E[k] = function (d) { if (inner || !B.on || !device || !ring || ring.labels.length >= N) return f.call(this, d); const i = ring.labels.length, a = d?.colorAttachments?.[0]?.view ?? null; ring.labels.push((d?.label || (k === 'beginRenderPass' ? '' : 'compute')) + (k === 'beginRenderPass' && !a ? 'depth' : '')); const pass = f.call(this, { label: d?.label, colorAttachments: d?.colorAttachments, depthStencilAttachment: d?.depthStencilAttachment, occlusionQuerySet: d?.occlusionQuerySet, maxDrawCount: d?.maxDrawCount, timestampWrites: { querySet: ring.set, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 } }); open.set(pass, [ring.labels, i]); return pass; }; }
+    B.close = () => {
+      const r = ring; ring = null; if (r && r.labels.length) { inner = true; const e = device.createCommandEncoder(), n = r.labels.length; e.resolveQuerySet(r.set, 0, n * 2, r.resolve, 0); e.copyBufferToBuffer(r.resolve, 0, r.read, 0, n * 16); device.queue.submit([e.finish()]); inner = false; const labels = r.labels, at = r.at;
+        r.read.mapAsync(1).then(() => { const q = new BigInt64Array(r.read.getMappedRange().slice(0, n * 16)); r.read.unmap(); r.free = true; const p = []; for (let i = 0; i < n; i++) { const a = Number(q[i * 2] - q[0]) / 1e6, b = Number(q[i * 2 + 1] - q[0]) / 1e6; if (q[i * 2] > 0n && b >= a) p.push([a, b, labels[i]]); }
+          if (!p.length) return; const s = [...p].sort((x, y) => x[0] - y[0]); let busy = 0, end = -Infinity; for (const [a, b] of s) { if (b > end) { busy += b - Math.max(a, end); end = b; } } B.frames.push({ at, back: performance.now(), busy, span: end - s[0][0], passes: p }); }).catch(() => { r.free = true; }); } else if (r) r.free = true;
+      if (!device || !B.on) return; ring = rings.find((x) => x.free) ?? (rings.length < 12 ? rings[rings.push(make()) - 1] : null); if (ring) { ring.free = false; ring.labels = []; ring.at = performance.now(); }
+    };
+    B.gaps = []; let last = 0; const tick = (t) => { const now = performance.now(); if (last) B.gaps.push([now, now - last]); last = now; B.close(); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  }, v.fresh ? (Math.random() + 0.1).toFixed(9) : '');
+  const opened = Date.now(); await page.goto(base + '?test=1&seed=1234&quality=' + v.quality + v.query); await page.waitForFunction(() => window.__game || document.documentElement.dataset.bootError, null, { timeout: 300000 });
+  const boot = await page.evaluate(() => document.documentElement.dataset.bootError ?? null); if (boot) throw new Error('boot failed: ' + boot); const game = (m, ...a) => page.evaluate(([k, b]) => window.__game[k](...b), [m, a]); const bootMs = Date.now() - opened;
+  console.log('adapter', await page.evaluate(() => window.__bench.adapter), '| ready to play after', bootMs, 'ms');
+  await page.addStyleTag({ content: '#ui,#start{display:none!important}' });
+  if (v.cold) {
+    const cdp = await context.newCDPSession(page); if (v.passes) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start'); }
+    // What a player meets: press start and walk at once, without waiting for anything.
+    const cold = await page.evaluate(async (s) => { const b = window.__bench, t = performance.now(); document.getElementById('go')?.click(); window.__game.setClock('realtime'); while (performance.now() - t < s * 1000) await new Promise((r) => requestAnimationFrame(r)); return { t, gaps: b.gaps.filter((g) => g[0] > t), made: b.made, frames: b.frames.filter((f) => f.at > t).map((f) => ({ at: f.at, busy: f.busy, span: f.span })) }; }, seconds);
+    if (v.passes) {
+      // What the main thread did in the frames longer than a tenth of a second.
+      const { profile: p } = await cdp.send('Profiler.stop'), by = new Map(p.nodes.map((q) => [q.id, q])), up = new Map(), total = new Map(); for (const q of p.nodes) for (const c of q.children ?? []) up.set(c, q.id); const end = await page.evaluate(() => performance.now()), shift = p.endTime / 1000 - end, slow = cold.gaps.filter((g) => g[1] > 100); let t = p.startTime / 1000 - shift;
+      p.samples.forEach((id, i) => { const ms = p.timeDeltas[i] / 1000; t += ms; if (!slow.some((g) => t <= g[0] && t > g[0] - g[1])) return; const seen = new Set(); for (let x = id; x !== undefined; x = up.get(x)) { const f = by.get(x).callFrame, k = (f.functionName || '(anonymous)') + ':' + f.lineNumber + ':' + f.columnNumber; if (!seen.has(k)) { seen.add(k); total.set(k, (total.get(k) ?? 0) + ms); } } });
+      console.log('long frames: ' + slow.map((g) => Math.round(g[1]) + ' ms at ' + Math.round(g[0] - cold.t)).join(', ') + '\n' + [...total].sort((a, b) => b[1] - a[1]).slice(0, 34).map(([k, ms]) => Math.round(ms) + '  ' + k).join('\n'));
+    }
+    for (let i = 0; i < seconds; i++) { const from = cold.t + i * 1000, on = (x) => x >= from && x < from + 1000, g = cold.gaps.filter((q) => on(q[0])), f = cold.frames.filter((q) => on(q.at)), m = cold.made.filter((q) => on(q.t)); console.log('second', i, 'frames', g.length, 'longest', Math.round(Math.max(0, ...g.map((q) => q[1]))), 'ms | gpu busy p50', quantile(f.map((q) => q.busy), 0.5), 'span p50', quantile(f.map((q) => q.span), 0.5), 'max', Math.round(Math.max(0, ...f.map((q) => q.span))), '| pipelines', m.length, 'slowest answer', Math.round(Math.max(0, ...m.map((q) => (q.done ?? performance.now()) - q.t)))); }
+    const worst = cold.frames.sort((a, b) => b.span - a.span)[0]; if (worst) console.log('longest frame on the graphics card: first pass to last pass', worst.span.toFixed(1), 'ms, of which passes were running', worst.busy.toFixed(1), 'ms');
+    console.log('pipelines so far', cold.made.length, 'before start', cold.made.filter((q) => q.t < cold.t).length);
+  }
+  for (const n of names) {
+    const s = SHOTS[n]; await game('start', { quality: v.quality, clockMinutes: s.clock, weather: s.weather ?? 'clear' }); const g = await page.evaluate((q) => [window.__city.height(q.x, q.z), window.__city.height(q.tx, q.tz)], s), pose = { x: s.x, y: g[0] + s.y, z: s.z, tx: s.tx, ty: g[1] + s.ty, tz: s.tz, fov: s.fov ?? 60 };
+    await game('freeCamera', pose);
+    // The streets are built beside the game, so the wait is a time: a fast graphics card is through any number of frames before they are there.
+    for (let i = 0, end = Date.now() + 60000; ; i++) { await game('step', 1); if (i > 4 && (await game('state')).counts.pendingLoads === 0) break; if (Date.now() > end) throw new Error(n + ': the town was still loading after a minute'); }
+    await page.evaluate(([c, w, code]) => { const e = window.__render?.environment; if (e) { e.timeScale = 0; e.setClock(c); e.setWeather(w, 0); } if (code) (0, eval)(code); }, [s.clock, s.weather ?? 'clear', v.before]); await game('step', 160); for (let i = 0; i < 400; i++) { const q = await page.evaluate(() => window.__render?.shaders?.()); if (!q || (!q.pending && !q.curtain)) break; await game('step', 8); }
+    await window_.shoot(join(v.out, n + '_' + v.quality + v.tag + '.png'));
+    if (v.walk) {
+      // The picture in motion: sideways and forward at 6 m/s, 1/60 s a frame.
+      const l = Math.hypot(pose.tx - pose.x, pose.tz - pose.z), f = [(pose.tx - pose.x) / l, (pose.tz - pose.z) / l], m = { ...pose }; for (let i = 0; i < 24; i++) { for (const [k, d] of [['x', f[0] * 0.07 - f[1] * 0.07], ['z', f[1] * 0.07 + f[0] * 0.07]]) { m[k] += d; m['t' + k] += d; } await game('freeCamera', m); await game('step', 1); }
+      await window_.shoot(join(v.out, n + '_' + v.quality + v.tag + '_walk.png')); await game('freeCamera', pose); await game('step', 60);
+    }
+    const got = await page.evaluate(async ([p, sec, play]) => {
+      const game = window.__game, b = window.__bench, wait = () => new Promise((r) => requestAnimationFrame(r)), l = Math.hypot(p.tx - p.x, p.tz - p.z); game.setClock('realtime'); const t0 = performance.now(); let from = 0, now = t0, dropped = 0;
+      while (now - t0 < (sec + 2) * 1000) { now = await wait(); if (!from && now - t0 > 2000) { from = performance.now(); game.perf(); dropped = game.perf().droppedTicks; } const k = play === 'still' ? 0 : Math.sin(now / 2600) * (play === 'drive' ? 30 : 9), q = { ...p, x: p.x + (p.tx - p.x) / l * k, z: p.z + (p.tz - p.z) / l * k }; q.tx += (p.tx - p.x) / l * k; q.tz += (p.tz - p.z) / l * k; game.freeCamera(q); }
+      const end = performance.now(), perf = game.perf(); game.setClock('manual'); for (let i = 0; i < 20; i++) await wait(); return { gaps: b.gaps.filter((g) => g[0] > from && g[0] <= end).map((g) => g[1]), frames: b.frames.filter((f) => f.at > from && f.at <= end), made: b.made.filter((m) => m.t > from && m.t <= end), perf, dropped: perf.droppedTicks - dropped, buffer: [document.getElementById('view').width, document.getElementById('view').height] };
+    }, [pose, seconds, v.play]);
+    const busy = got.frames.map((f) => f.busy), span = got.frames.map((f) => f.span), row = { shot: n, quality: v.quality, size: v.size + '@' + v.dpr, buffer: got.buffer.join('x'), fps: +(got.gaps.length / (got.gaps.reduce((a, b) => a + b, 0) / 1000)).toFixed(1), gapP50: quantile(got.gaps, 0.5), gapP95: quantile(got.gaps, 0.95), gapP99: quantile(got.gaps, 0.99), gapMax: quantile(got.gaps, 1), busyP10: quantile(busy, 0.1), busyP50: quantile(busy, 0.5), busyP95: quantile(busy, 0.95), spanP50: quantile(span, 0.5), spanP95: quantile(span, 0.95), spanMax: quantile(span, 1), cpuP50: +got.perf.cpuP50.toFixed(2), cpuP95: +got.perf.cpuP95.toFixed(2), cpuP99: +got.perf.cpuP99.toFixed(2), draws: got.perf.drawCalls, triangles: got.perf.triangles, pipelines: got.made.length, dropped: got.dropped }; report.push(row); console.log(JSON.stringify(row));
+    if (v.passes) { const by = new Map(), count = got.frames.length || 1; for (const f of got.frames) { let last = -Infinity; const turn = new Map(); for (const p of f.passes) { const n = (turn.get(p[2]) ?? 0) + 1; turn.set(p[2], n); if (n > 1) p[2] += ' (' + n + ')'; } for (const [a, b, k] of [...f.passes].sort((x, y) => x[1] - y[1])) { let e = by.get(k); if (!e) by.set(k, e = { n: 0, ms: 0 }); e.n++; e.ms += Math.max(0, b - Math.max(a, last)); last = Math.max(last, b); } } console.log('GPU ms per frame, count, pass (time in which no pass before it was still running)\n' + [...by].sort((a, b) => b[1].ms - a[1].ms).slice(0, 45).map(([k, e]) => (e.ms / count).toFixed(3) + '  ' + (e.n / count).toFixed(2) + '  ' + k).join('\n')); }
+  }
+  const made = await page.evaluate(() => window.__bench.made); console.log('pipelines', made.length, 'sync', made.filter((m) => m.kind === 'sync').length); 
+  // Answers arrive in order, so the time since the answer before is what one pipeline took.
+  let before = 0; const own = made.filter((m) => m.done).sort((a, b) => a.done - b.done).map((m) => { const ms = m.done - Math.max(before, m.t); before = m.done; return [Math.round(ms), Math.round(m.t), m.kind, m.label]; }); console.log('compile time in total', own.reduce((a, m) => a + m[0], 0), 'ms'); if (v.passes) console.log('ms, asked at, kind, pipeline\n' + own.sort((a, b) => b[0] - a[0]).slice(0, 40).map((m) => m.join('  ')).join('\n'));
+  console.log('shaders', JSON.stringify(await page.evaluate(() => window.__render?.shaders?.())));
+  const errors = await game('errors'); if (errors.length) { failed = true; console.log('errors', errors.length, 'other than old baked light', errors.filter((e) => !baked(e.message)).length, told(errors.map((e) => e.message.slice(0, 600)), 2).join('\n--- ')); }
+} catch (e) { failed = true; console.error('stopped:', String(e.stack).slice(0, 2500)); } finally {
+  if (log.length) console.log('browser log (' + log.length + '):\n' + told(log, 2).map((l) => l.slice(0, 600)).join('\n')); writeFileSync(join(v.out, 'report' + v.tag + '.json'), JSON.stringify(report, null, 1)); await window_.close(); close();
+}
+process.exit(failed ? 1 : 0);

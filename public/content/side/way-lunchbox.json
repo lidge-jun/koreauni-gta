@@ -1,0 +1,51 @@
+{
+ "format": 1,
+ "id": "side.way-lunchbox",
+ "title": "도시락 릴레이",
+ "at": [-594,287],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s1-name" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["숨찬 학생", "잠깐! 이 도시락, 저 위 학생한테! 저는 다리가 끝났어요!"],["나", "누구한테요?"],["숨찬 학생", "받는 사람도 뛰고 있을 거예요. 릴레이라서요."]],
+ "success": ["도시락이 네 사람 손을 거쳐 도착했습니다. 아직 따뜻합니다."],
+ "gold": ["릴레이 신기록입니다. 반찬도 안 섞였습니다."],
+ "fail": { "time": "도시락이 식었습니다. 넷이서 나눠 먹었습니다.", "downed": "바통과 함께 누웠습니다.", "caught": "도시락 운반도 뛰면 상담입니다." },
+ "rules": [{"type": "timer", "seconds": 75, "label": "온기"}],
+ "cast": {
+  "a": { "type": "studentA", "name": "숨찬 학생", "at": [-592,284], "brave": true },
+  "b": { "type": "studentC", "name": "손 내민 학생", "at": [-581,349], "brave": true },
+  "c": { "type": "studentD", "name": "배고픈 수험생", "at": [-603,394], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "다음 주자에게 도시락 넘기기",
+   "enter": [{"give": {"item": "box", "label": "도시락"}}],
+   "rules": [{"type": "carry", "item": "box", "label": "도시락"}],
+   "talk": [{"who": "b", "text": "도시락 넘기기", "do": [{"say": [["손 내민 학생", "어, 저 화장실 가던 길인데… 일단 받을게요! 아니, 같이 가요!"]]},{"goto": "two"}]}]
+  },
+  {
+   "id": "two",
+   "objective": "둘이서 마지막 구간 달리기",
+   "checkpoint": true,
+   "to": "c",
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["b"], "count": "n", "gap": 1.4, "speed": 6, "stray": 30}],
+   "talk": [{"who": "c", "text": "도시락 전달하기", "do": [{"drop": true},{"say": [["배고픈 수험생", "저 도시락 시킨 적 없는데요. …근데 왜 눈물이 나죠?"]]},{"goto": "q"}]}]
+  },
+  {
+   "id": "q",
+   "objective": "도시락 뚜껑의 쪽지",
+   "ask": {
+    "who": "c",
+    "text": "\"누가 먹든 힘내.\" 이거, 원래 누구 거예요?",
+    "seconds": 14,
+    "answers": [{"text": "릴레이라서 몰라요", "do": [{"say": [["배고픈 수험생", "그럼 내일은 제가 첫 주자 할게요."]]},{"goto": "end"}]},{"text": "당신 거 맞아요", "do": [{"say": [["손 내민 학생", "저 이제 진짜 화장실 가도 되죠?"]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

@@ -1,0 +1,1093 @@
+{
+ "version": 1,
+ "events": [
+  {
+   "id": "cs-busking",
+   "no": 1,
+   "zone": "chamsari",
+   "title": "참살이길 야간 버스킹",
+   "notice": "앰프 소리가 골목을 채웁니다. 박수가 필요합니다",
+   "at": "stage",
+   "when": {"hours":[[1080,1440],[0,120]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4000,"credits":0,"fame":6},
+   "spots": {
+    "singer": {"x":-417.6,"z":447,"on":"walk"},
+    "stage": {"x":-416.1,"z":446.7,"on":"walk"},
+    "drum": {"x":-417.5,"z":447.8,"on":"walk"},
+    "amp": {"x":-417.4,"z":449.2,"on":"walk"},
+    "case": {"x":-416.4,"z":447.4,"on":"walk"},
+    "f1": {"x":-416,"z":449.3,"on":"walk"},
+    "f2": {"x":-415.7,"z":450.9,"on":"walk"},
+    "f3": {"x":-411.5,"z":444.2,"on":"walk"},
+    "f4": {"x":-411.6,"z":443.2,"on":"walk"},
+    "f5": {"x":-416,"z":451.7,"on":"walk"}
+   },
+   "cast": [
+    {"id":"singer","name":"버스커 지훈","as":"studentC","at":"singer","face":"stage"},
+    {"id":"drum","name":"카혼 치는 민서","as":"studentB","at":"drum","face":"stage"},
+    {"id":"f1","name":"관객","as":"studentA","at":"f1","face":"singer"},
+    {"id":"f2","name":"퇴근한 직장인","as":"resident","at":"f2","face":"singer"},
+    {"id":"f3","name":"커플 관객","as":"studentD","at":"f3","face":"singer"},
+    {"id":"f4","name":"구경하던 사장님","as":"shopkeeper","at":"f4","face":"singer"},
+    {"id":"f5","name":"새내기","as":"studentB","at":"f5","face":"singer"}
+   ],
+   "props": [
+    {"kind":"amp","at":"amp","face":"stage","solid":true},
+    {"kind":"tipcase","at":"case","face":"stage"},
+    {"kind":"guitar","on":"singer"},
+    {"kind":"mic","on":"singer"}
+   ],
+   "barks": [
+    ["singer","참살이길 여러분, 박수 소리가 안 들려요!"],
+    ["f1","이 노래 뭐지? 좋다."],
+    ["drum","하나, 둘, 셋, 넷!"]
+   ],
+   "steps": [
+    {"do":"rhythm","goal":"박자에 맞춰 박수로 분위기 띄우기","hint":"게이지가 가득 찰 때 E. 확성기 함성도 한 박으로 쳐 줍니다","at":"stage","radius":3.4,"beats":9,"need":5,"everyS":1.7,"windowS":0.4,"ask":"박수로 분위기 띄우기","shout":true,"say":[["버스커 지훈","좋아요, 거기 과잠! 박자 좀 잡아 주세요!"]]},
+    {"do":"talk","goal":"기타 케이스에 팁 넣기","with":"singer","ask":"팁 넣기","cost":500,"lines":[["버스커 지훈","오늘 첫 지폐예요! 관객분들이 모아 준 것도 나눠 가져요."]]}
+   ],
+   "success": [[null,"앵콜이 두 번 나왔습니다. 골목 전체가 같은 박자로 걷습니다."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["버스커 지훈","막차 시간이라 여기까지 할게요."],"left":["버스커 지훈","아, 가시는구나... 다음 곡은 이별 노래입니다."],"offbeat":["카혼 치는 민서","박수가 저희랑 다른 곡인 것 같아요."]}
+  },
+  {
+   "id": "cs-delivery-spill",
+   "no": 2,
+   "zone": "chamsari",
+   "title": "배달 오토바이 급정거",
+   "notice": "스쿠터가 급히 멈추면서 음식 상자가 쏟아졌습니다",
+   "at": "rider",
+   "when": {"hours":[[660,840],[1020,1380]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4500,"credits":0,"fame":5},
+   "spots": {
+    "rider": {"x":-412.8,"z":388,"on":"walk"},
+    "bike": {"x":-414.3,"z":385.7,"on":"lane"},
+    "b1": {"x":-412.6,"z":385,"on":"walk"},
+    "b2": {"x":-412.3,"z":391,"on":"walk"},
+    "b3": {"x":-412.4,"z":382,"on":"walk"},
+    "b4": {"x":-412.8,"z":394.2,"on":"walk"},
+    "door": {"x":-411,"z":346,"on":"walk"}
+   },
+   "cast": [
+    {"id":"rider","name":"배달 기사님","as":"resident","at":"rider","face":"bike"},
+    {"id":"bike","name":"배달 스쿠터","as":"scooter","at":"bike","face":"b2","tags":["hazard","empty"]},
+    {"id":"customer","name":"기다리던 손님","as":"studentB","at":"door","face":"rider"}
+   ],
+   "props": [],
+   "barks": [
+    ["rider","아이고, 고양이 피하려다가 다 쏟았네!"],
+    ["rider","저 별점 4.9인데... 큰일이네."]
+   ],
+   "steps": [
+    {"do":"gather","goal":"흩어진 음식 상자 줍기","items":["b1","b2","b3","b4"],"prop":"foodbox","ask":"음식 상자 줍기","limitS":45,"done":[["배달 기사님","살았다! 스쿠터를 세워야 해서 그런데, 저 앞 손님께만 갖다주실래요?"]]},
+    {"do":"carry","goal":"국물 안 흘리고 손님에게 전달","hint":"달리면 국물이 샙니다. 부딪쳐도 샙니다","item":"foodbox","to":["door"],"ask":"음식 전달하기","limitS":50,"care":{"label":"국물","run":0.09,"bump":0.25}}
+   ],
+   "success": [["기다리던 손님","국물이 그대로네요! 별점 다섯 개 드릴게요."],["배달 기사님","오늘 배달비는 반씩 나눕시다."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["배달 기사님","면이 다 불었겠네... 제가 갈게요."],"left":["배달 기사님","어디 가세요? 상자 들고 가시면 어떡해요!"],"broken":["기다리던 손님","이거... 국물 없는 짬뽕인가요?"]}
+  },
+  {
+   "id": "cs-flyer-battle",
+   "no": 3,
+   "zone": "chamsari",
+   "title": "전단지 호객 배틀",
+   "notice": "두 가게가 같은 골목에서 전단지로 맞붙었습니다",
+   "at": "boss",
+   "when": {"hours":[[660,1260]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4000,"credits":0,"fame":5},
+   "spots": {
+    "boss": {"x":-411.6,"z":337,"on":"walk"},
+    "boss2": {"x":-411.3,"z":334.4,"on":"walk"},
+    "rival": {"x":-422.1,"z":340.1,"on":"walk"},
+    "p1": {"x":-411.6,"z":344,"on":"walk"},
+    "q1": {"x":-413.5,"z":355.5,"on":"walk"},
+    "p2": {"x":-411.4,"z":347,"on":"walk"},
+    "q2": {"x":-411.7,"z":362,"on":"walk"},
+    "p3": {"x":-412.4,"z":322,"on":"walk"},
+    "q3": {"x":-412.3,"z":312,"on":"walk"},
+    "p4": {"x":-423.1,"z":343.9,"on":"walk"},
+    "q4": {"x":-421.1,"z":358.5,"on":"walk"},
+    "p5": {"x":-421.8,"z":346.1,"on":"walk"},
+    "q5": {"x":-421.1,"z":364.5,"on":"walk"},
+    "p6": {"x":-422.9,"z":319.6,"on":"walk"},
+    "q6": {"x":-423.1,"z":310.5,"on":"walk"},
+    "p7": {"x":-412.5,"z":318,"on":"walk"},
+    "q7": {"x":-412.6,"z":306,"on":"walk"}
+   },
+   "cast": [
+    {"id":"boss","name":"철판볶음 사장님","as":"shopkeeper","at":"boss"},
+    {"id":"rival","name":"상대편 호객꾼","as":"studentC","at":"rival","pace":"p4"},
+    {"id":"p1","name":"배고픈 학생","as":"studentA","at":"p1","pace":"q1"},
+    {"id":"p2","name":"공강 학생","as":"studentB","at":"p2","pace":"q2"},
+    {"id":"p3","name":"과제하던 학생","as":"studentD","at":"p3","pace":"q3"},
+    {"id":"p4","name":"졸업생","as":"studentC","at":"p4","pace":"q4"},
+    {"id":"p5","name":"교환학생","as":"studentB","at":"p5","pace":"q5"},
+    {"id":"p6","name":"동네 주민","as":"resident","at":"p6","pace":"q6"},
+    {"id":"p7","name":"복학생","as":"studentA","at":"p7","pace":"q7"}
+   ],
+   "props": [
+    {"kind":"flyers","on":"boss"},
+    {"kind":"flyers","on":"rival"},
+    {"kind":"sign","at":"boss2","face":"p1","solid":true}
+   ],
+   "barks": [
+    ["boss","저 집은 볶음밥 추가가 유료래! 우린 공짜야!"],
+    ["rival","여기요! 음료수 서비스!"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"철판볶음 사장님 돕기","with":"boss","ask":"전단지 받기","lines":[["철판볶음 사장님","다섯 장만 먼저 돌려 줘! 뛰어가면 도망가니까 걸어서!"]]},
+    {"do":"flyers","goal":"손님에게 전단지 돌리기","hint":"걸어서 다가가 E. 달려들면 도망갑니다","who":["p1","p2","p3","p4","p5","p6","p7"],"need":5,"rivalEveryS":15,"ask":"전단지 건네기"}
+   ],
+   "success": [["철판볶음 사장님","만석이다! 오늘 볶음밥은 내가 산다!"]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["철판볶음 사장님","점심시간 다 지났네..."],"left":["철판볶음 사장님","전단지 들고 어디 가니!"],"rival":["상대편 호객꾼","다섯 장 끝! 오늘 단체는 저희가 받습니다."]}
+  },
+  {
+   "id": "cs-drunk-quarrel",
+   "no": 4,
+   "zone": "chamsari",
+   "title": "술집 앞 취객 시비",
+   "notice": "두 사람이 술집 앞에서 목소리를 높이고 있습니다",
+   "at": "owner",
+   "when": {"hours":[[1200,1440],[0,240]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":6000,"credits":0,"fame":8},
+   "spots": {
+    "owner": {"x":-409.8,"z":492.7,"on":"walk"},
+    "a": {"x":-409.8,"z":489.2,"on":"walk"},
+    "b": {"x":-410,"z":487.2,"on":"walk"},
+    "w1": {"x":-409.6,"z":497.2,"on":"walk"},
+    "w2": {"x":-409.8,"z":482.2,"on":"walk"}
+   },
+   "cast": [
+    {"id":"owner","name":"술집 사장님","as":"shopkeeper","at":"owner","face":"a"},
+    {"id":"a","name":"목소리 큰 아저씨","as":"resident","at":"a","face":"b"},
+    {"id":"b","name":"넥타이 푼 아저씨","as":"shopkeeper","at":"b","face":"a"},
+    {"id":"w1","name":"구경꾼","as":"studentA","at":"w1","face":"a"},
+    {"id":"w2","name":"구경꾼 친구","as":"studentD","at":"w2","face":"b"}
+   ],
+   "props": [],
+   "barks": [
+    ["a","내가 먼저 계산한다고 했잖아!"],
+    ["b","어허, 형님이 내면 내가 뭐가 돼!"],
+    ["owner","학생, 저 두 분 좀 말려 줘. 삼십 분째야."]
+   ],
+   "steps": [
+    {"do":"settle","goal":"취객 두 사람 말리기","hint":"E로 번갈아 달래거나, 정 안 되면 F로 밀쳐 제압하세요","who":["a","b"],"talks":5,"ask":"달래기","limitS":75,"lines":[["목소리 큰 아저씨","저 친구가 자꾸 계산서를 숨겨!"],["넥타이 푼 아저씨","작년에도 형님이 냈단 말이야..."],["목소리 큰 아저씨","그건 그렇지. 내가 형이니까."],["넥타이 푼 아저씨","그럼 이번엔 제가 내게 해 주십시오, 형님."],["목소리 큰 아저씨","허허, 이 친구. 그럼 2차는 내가 낸다."]]}
+   ],
+   "success": [["술집 사장님","아이고 고마워라. 계산은 내가 받았으니 이건 학생 몫이야."]],
+   "fail": {"hurt":["술집 사장님","아니, 말리라니까 엉뚱한 사람을 쳐!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["술집 사장님","결국 경찰을 불렀어. 학생은 어서 들어가."],"left":["술집 사장님","그냥 가네... 요즘 다들 바쁘지."]}
+  },
+  {
+   "id": "cs-bungeoppang",
+   "no": 5,
+   "zone": "chamsari",
+   "title": "붕어빵 품절 대란",
+   "notice": "리어카 앞에 줄이 길고 반죽은 바닥났습니다",
+   "at": "seller",
+   "when": {"hours":[[840,1320]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":5000,"credits":0,"fame":6},
+   "spots": {
+    "seller": {"x":-415.2,"z":541.8,"on":"walk"},
+    "q1": {"x":-412.8,"z":539.7,"on":"walk"},
+    "q2": {"x":-412.6,"z":540.6,"on":"walk"},
+    "q3": {"x":-413.7,"z":540.3,"on":"walk"},
+    "q4": {"x":-408.4,"z":535.5,"on":"walk"},
+    "q5": {"x":-408.4,"z":534.1,"on":"walk"},
+    "store": {"x":-382.5,"z":501.8,"on":"walk"},
+    "store2": {"x":-381,"z":501.8,"on":"walk"}
+   },
+   "cast": [
+    {"id":"seller","name":"붕어빵 할머니","as":"shopkeeper","at":"seller","face":"q1"},
+    {"id":"q1","name":"맨 앞 손님","as":"studentA","at":"q1","face":"seller"},
+    {"id":"q2","name":"두 번째 손님","as":"studentD","at":"q2","face":"q1"},
+    {"id":"q3","name":"팥 좋아하는 손님","as":"resident","at":"q3","face":"q2"},
+    {"id":"q4","name":"슈크림 좋아하는 손님","as":"studentB","at":"q4","face":"q3"},
+    {"id":"q5","name":"맨 뒤 손님","as":"studentC","at":"q5","face":"q4"},
+    {"id":"store","name":"방앗간 사장님","as":"shopkeeper","at":"store"}
+   ],
+   "props": [
+    {"kind":"batter","at":"store2"}
+   ],
+   "barks": [
+    ["seller","아이고, 반죽이 똑 떨어졌네!"],
+    ["q5","제 앞에서 끊기면 저 울어요."],
+    ["q1","십 분 기다렸는데 품절이요?"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"붕어빵 할머니 사정 듣기","with":"seller","ask":"도와드리기","lines":[["붕어빵 할머니","방앗간에 반죽 맡겨 놨는데 자리를 못 비워. 줄이 흩어지기 전에 좀 다녀와!"]]},
+    {"do":"talk","goal":"방앗간에서 반죽 받기","with":"store","ask":"반죽통 받기","limitS":55,"lines":[["방앗간 사장님","할머니 반죽이지? 무거우니까 조심하고. 팥도 넣었어."]]},
+    {"do":"carry","goal":"줄이 흩어지기 전에 반죽 배달","item":"batter","to":["seller"],"ask":"반죽 건네기","limitS":55}
+   ],
+   "success": [["붕어빵 할머니","살았다! 첫 판은 자네 거야. 꼬리까지 팥이야."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["맨 앞 손님","다들 갔어요. 호떡집으로요."],"left":["붕어빵 할머니","반죽 가지러 간 학생이 안 오네..."]}
+  },
+  {
+   "id": "cs-cat-beojji",
+   "no": 6,
+   "zone": "chamsari",
+   "title": "길고양이 버찌 따라가기",
+   "notice": "버찌가 한 번 돌아보고 앞장서 걷습니다",
+   "at": "cat",
+   "when": {"hours":[[360,1380]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":3500,"credits":0,"fame":5},
+   "spots": {
+    "cat": {"x":-412.6,"z":297,"on":"walk"},
+    "w1": {"x":-412.3,"z":312,"on":"walk"},
+    "w2": {"x":-411.3,"z":324.9,"on":"walk"},
+    "w3": {"x":-393.9,"z":332.6,"on":"walk"},
+    "w4": {"x":-393.2,"z":349.2,"on":"walk"},
+    "mom": {"x":-399.4,"z":359.3,"on":"walk"}
+   },
+   "cast": [
+    {"id":"cat","name":"버찌","as":"cat","at":"cat","coat":"calico"},
+    {"id":"mom","name":"급식소 봉사자","as":"studentD","at":"mom","face":"w4"}
+   ],
+   "props": [],
+   "barks": [
+    ["cat","냐아."],
+    ["cat","(꼬리를 세우고 돌아본다)"]
+   ],
+   "steps": [
+    {"do":"follow","goal":"버찌를 놀라게 하지 않고 따라가기","hint":"걸어서 따라가세요. 가까이서 달리면 놀랍니다","who":"cat","path":["w1","w2","w3","w4"],"pace":2.1,"shyM":4.5,"loseM":26,"limitS":120},
+    {"do":"talk","goal":"버찌에게 간식 주기","with":"cat","ask":"간식 주기","cost":500,"lines":[["버찌","골골골골..."]]},
+    {"do":"talk","goal":"급식소 봉사자와 이야기하기","with":"mom","ask":"인사하기","lines":[["급식소 봉사자","버찌가 사람을 데려오다니! 며칠째 밥을 안 먹어서 걱정했는데 고마워요."]]}
+   ],
+   "success": [["급식소 봉사자","이건 간식값이에요. 버찌가 또 부르면 따라와 주세요."]],
+   "fail": {"hurt":["급식소 봉사자","고양이한테 무슨 짓이에요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":[null,"버찌는 낮잠을 자러 갔습니다."],"left":[null,"버찌가 고개를 갸웃하고 혼자 떠났습니다."],"lost":[null,"버찌가 담 너머로 사라졌습니다. 너무 서둘렀습니다."]}
+  },
+  {
+   "id": "cs-photo-couple",
+   "no": 7,
+   "zone": "chamsari",
+   "title": "안암네컷 커플 사진",
+   "notice": "부스가 고장 난 날, 하필 백일입니다",
+   "at": "girl",
+   "when": {"hours":[[720,1380]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4000,"credits":0,"fame":5},
+   "spots": {
+    "road": {"x":-421.8,"z":278.3,"on":"walk"},
+    "girl": {"x":-423.6,"z":278,"on":"walk"},
+    "boy": {"x":-423.6,"z":279.2,"on":"walk"},
+    "wait": {"x":-423.4,"z":284,"on":"walk"}
+   },
+   "cast": [
+    {"id":"girl","name":"백일 커플 수아","as":"studentB","at":"girl","face":"road"},
+    {"id":"boy","name":"백일 커플 도윤","as":"studentC","at":"boy","face":"road"},
+    {"id":"w","name":"다음 손님","as":"studentA","at":"wait","face":"girl"}
+   ],
+   "props": [],
+   "barks": [
+    ["girl","부스가 돈만 먹었어... 오늘 백일인데."],
+    ["boy","저기요, 혹시 사진 좀 찍어 주실 수 있어요?"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"커플의 부탁 듣기","with":"girl","ask":"사진 찍어 주기","lines":[["백일 커플 수아","네 컷이요! 두 발짝 떨어져서, 표정 좋을 때 눌러 주세요!"]]},
+    {"do":"shot","goal":"네 컷 찍기","at":["girl","boy"],"shots":4,"misses":4,"nearM":1.5,"farM":4.6,"ask":"셔터 누르기","limitS":60}
+   ],
+   "success": [["백일 커플 도윤","부스보다 낫다! 이백일에도 여기로 올게요."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["백일 커플 수아","해 다 졌다... 그냥 밥 먹으러 갈게요."],"left":["백일 커플 도윤","제 폰! 폰은 주고 가세요!"],"blurred":["백일 커플 수아","네 컷 다 심령사진이에요..."]}
+  },
+  {
+   "id": "og-crossing",
+   "no": 8,
+   "zone": "godae",
+   "title": "안암오거리 교통봉사",
+   "notice": "등굣길 아이들이 오거리 앞에 멈춰 섰습니다",
+   "at": "post",
+   "when": {"hours":[[420,570],[750,960]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":5000,"credits":1,"fame":8},
+   "spots": {
+    "post": {"x":-428.5,"z":570.8,"on":"walk"},
+    "k1": {"x":-430.3,"z":571.1,"on":"walk"},
+    "k2": {"x":-426.5,"z":568.9,"on":"walk"},
+    "k3": {"x":-431.5,"z":570.9,"on":"walk"},
+    "k4": {"x":-426.1,"z":568,"on":"walk"},
+    "k5": {"x":-432.5,"z":570.4,"on":"walk"},
+    "k6": {"x":-429.8,"z":562.6,"on":"walk"},
+    "e1": {"x":-419.5,"z":592.5,"on":"walk"},
+    "e2": {"x":-418.3,"z":592,"on":"walk"},
+    "e3": {"x":-420.5,"z":593.6,"on":"walk"},
+    "e4": {"x":-418.6,"z":594,"on":"walk"},
+    "e5": {"x":-418.8,"z":595.2,"on":"walk"},
+    "e6": {"x":-417.4,"z":593.4,"on":"walk"},
+    "car1": {"x":-436,"z":584.4,"on":"lane"},
+    "car2": {"x":-414,"z":578.5,"on":"lane"},
+    "mom": {"x":-435.8,"z":566.5,"on":"walk"}
+   },
+   "cast": [
+    {"id":"mom","name":"녹색어머니","as":"resident","at":"mom","face":"post"},
+    {"id":"k1","name":"초등학생 하나","as":"studentD","at":"k1","face":"e1"},
+    {"id":"k2","name":"초등학생 둘","as":"studentB","at":"k2","face":"e2"},
+    {"id":"k3","name":"초등학생 셋","as":"studentD","at":"k3","face":"e3"},
+    {"id":"k4","name":"초등학생 넷","as":"studentB","at":"k4","face":"e4"},
+    {"id":"k5","name":"초등학생 다섯","as":"studentD","at":"k5","face":"e5"},
+    {"id":"k6","name":"초등학생 여섯","as":"studentB","at":"k6","face":"e6"},
+    {"id":"car1","name":"출근길 택시","as":"taxi","at":"car1","face":"e1","tags":["driven"]},
+    {"id":"car2","name":"우회전 승용차","as":"sedan","at":"car2","face":"k1","tags":["driven"]}
+   ],
+   "props": [
+    {"kind":"schoolbag","on":"k1"},
+    {"kind":"schoolbag","on":"k3"},
+    {"kind":"schoolbag","on":"k5"}
+   ],
+   "barks": [
+    ["mom","신호등이 짧아서 애들이 못 건너요!"],
+    ["k1","지각하면 화분에 물 줘야 되는데..."]
+   ],
+   "steps": [
+    {"do":"signal","goal":"아이들 건네주기","hint":"차가 멈춘 순간에 E로 정지 신호를 보내세요","at":"post","groups":[["k1","k2"],["k3","k4"],["k5","k6"]],"exits":["e1","e2","e3","e4","e5","e6"],"cars":["car1","car2"],"everyS":4.2,"windowS":0.8,"misses":4,"ask":"경광봉 들기","limitS":100,"say":[["녹색어머니","경광봉 하나 더 있어요. 저쪽 좀 맡아 줘요!"]]}
+   ],
+   "success": [["녹색어머니","한 명도 안 다치고 다 건넜네. 봉사 시간 올려 줄게요."]],
+   "fail": {"hurt":["녹색어머니","애들 앞에서 뭐 하는 거예요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["녹색어머니","종 쳤네. 다들 뛰어야겠다."],"left":["녹색어머니","학생! 자리 비우면 안 돼요!"],"jam":["출근길 택시","차들이 엉켰잖아요! 그냥 신호대로 합시다!"]}
+  },
+  {
+   "id": "gd-cheer",
+   "no": 9,
+   "zone": "godae",
+   "title": "고대앞 응원단 게릴라 응원",
+   "notice": "붉은 깃발이 정문 앞에서 갑자기 펼쳐졌습니다",
+   "at": "front",
+   "when": {"hours":[[720,1260]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4500,"credits":0,"fame":7},
+   "spots": {
+    "lead": {"x":27,"z":-17,"on":"walk"},
+    "front": {"x":24.5,"z":-14.5,"on":"walk"},
+    "m1": {"x":29,"z":-19,"on":"walk"},
+    "m2": {"x":30.5,"z":-17,"on":"walk"},
+    "m3": {"x":27,"z":-20.5,"on":"walk"},
+    "m4": {"x":31.5,"z":-20,"on":"walk"},
+    "c1": {"x":22,"z":-17,"on":"walk"},
+    "c2": {"x":21.4,"z":-14.6,"on":"walk"},
+    "c3": {"x":23,"z":-12,"on":"walk"},
+    "c4": {"x":26,"z":-11.4,"on":"walk"}
+   },
+   "cast": [
+    {"id":"lead","name":"응원단장","as":"studentC","at":"lead","face":"front"},
+    {"id":"m1","name":"응원단원","as":"studentA","at":"m1","face":"front"},
+    {"id":"m2","name":"응원단원","as":"studentB","at":"m2","face":"front"},
+    {"id":"m3","name":"응원단원","as":"studentD","at":"m3","face":"front"},
+    {"id":"m4","name":"응원단원","as":"studentC","at":"m4","face":"front"},
+    {"id":"c1","name":"지나가던 새내기","as":"studentB","at":"c1","face":"lead"},
+    {"id":"c2","name":"동문 선배","as":"resident","at":"c2","face":"lead"},
+    {"id":"c3","name":"길 가던 학생","as":"studentA","at":"c3","face":"lead"},
+    {"id":"c4","name":"관광객","as":"studentD","at":"c4","face":"lead"}
+   ],
+   "props": [
+    {"kind":"flag","on":"m1"},
+    {"kind":"flag","on":"m2"},
+    {"kind":"flag","on":"m3"},
+    {"kind":"flag","on":"m4"}
+   ],
+   "barks": [
+    ["lead","자, 정문 앞이 왜 이렇게 조용합니까!"],
+    ["m1","하나! 둘! 셋! 넷!"],
+    ["c2","나 때는 이걸 밤새 했어."]
+   ],
+   "steps": [
+    {"do":"rhythm","goal":"응원 구호 맞춰 외치기","hint":"게이지가 가득 찰 때 E. Q 확성기는 더 넉넉하게 인정됩니다","at":"front","radius":4,"beats":12,"need":8,"everyS":1.35,"windowS":0.33,"ask":"응원 대열에 끼기","shout":true,"say":[["응원단장","거기 학생! 앞줄로! 깃발 올라갑니다!"]]}
+   ],
+   "success": [["응원단장","목 쉬면 성공한 겁니다! 오늘의 명예 단원!"]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["응원단장","수업 시작했네요. 해산!"],"left":["응원단장","앞줄이 도망갑니다!"],"offbeat":["응원단장","박자가 저쪽 학교 박자인데요?"]}
+  },
+  {
+   "id": "st-late-student",
+   "no": 10,
+   "zone": "godae",
+   "title": "안암역 3번 출구 9시 지각생",
+   "notice": "8시 57분, 출구에서 학생이 튀어나왔습니다",
+   "at": "runner",
+   "when": {"hours":[[450,600]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 130,
+   "reward": {"money":4500,"credits":0,"fame":5},
+   "spots": {
+    "runner": {"x":-388.5,"z":228.4,"on":"walk"},
+    "hall": {"x":-340.5,"z":165.4,"on":"walk"}
+   },
+   "cast": [
+    {"id":"runner","name":"1교시 지각생","as":"studentA","at":"runner","face":"hall"},
+    {"id":"prof","name":"출석 부르는 조교","as":"studentC","at":"hall","face":"runner"}
+   ],
+   "props": [
+    {"kind":"schoolbag","on":"runner"}
+   ],
+   "barks": [
+    ["runner","정경관 어디예요? 9시 출석인데 저 편입생이라 길을 몰라요!"],
+    ["runner","에스컬레이터가 왜 이렇게 길어!"]
+   ],
+   "steps": [
+    {"do":"escort","goal":"지각생을 정경관까지 안내","hint":"달려서 앞장서세요. 너무 떨어지면 길을 잃습니다","who":["runner"],"to":"hall","pace":6.6,"loseM":24,"limitS":75}
+   ],
+   "success": [["출석 부르는 조교","어... 방금 이름 불렀는데, 들어오세요."],["1교시 지각생","살았다! 커피는 제가 살게요!"]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["1교시 지각생","결석 처리됐대요... 그래도 고마워요."],"left":["1교시 지각생","저기요? 어디 가세요?"],"lost":["1교시 지각생","여기가 어디지... 저 그냥 자휴할게요."]}
+  },
+  {
+   "id": "og-taxi-race",
+   "no": 11,
+   "zone": "godae",
+   "title": "야간 택시 합승 레이스",
+   "notice": "같은 방향 손님 셋, 택시 두 대, 내기 하나",
+   "at": "boss",
+   "when": {"hours":[[1260,1440],[0,240]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 600,
+   "leashM": 260,
+   "reward": {"money":9000,"credits":0,"fame":7},
+   "spots": {
+    "boss": {"x":-352,"z":608.9,"on":"walk"},
+    "p1": {"x":-350.4,"z":608.4,"on":"walk"},
+    "p2": {"x":-348,"z":609.2,"on":"walk"},
+    "cab": {"x":-344,"z":610.9,"on":"lane"},
+    "nose": {"x":-352,"z":611.8,"on":"lane"},
+    "rival": {"x":-336,"z":610.5,"on":"lane"},
+    "c1": {"x":-266.1,"z":406.8,"on":"lane"},
+    "c2": {"x":-113.4,"z":209.9,"on":"lane"},
+    "end": {"x":17.9,"z":46.1,"on":"lane"}
+   },
+   "cast": [
+    {"id":"boss","name":"기사 식당 사장님","as":"shopkeeper","at":"boss"},
+    {"id":"p1","name":"막차 놓친 학생","as":"studentB","at":"p1","face":"boss"},
+    {"id":"p2","name":"야근한 연구원","as":"studentC","at":"p2","face":"boss"},
+    {"id":"rival","name":"라이벌 택시","as":"taxi","at":"rival","face":"cab","tags":["driven"]}
+   ],
+   "props": [],
+   "barks": [
+    ["boss","기사님 한 분이 배탈이 났어! 운전되는 사람?"],
+    ["p1","고대앞까지 먼저 가는 택시가 요금 다 갖기래요!"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"기사 식당 사장님과 이야기하기","with":"boss","ask":"대신 운전하기","lines":[["기사 식당 사장님","열쇠는 꽂혀 있어. 고대앞까지, 저 택시보다 먼저!"]]},
+    {"do":"drive","goal":"라이벌보다 먼저 고대앞 도착","vehicle":"taxi","at":"cab","face":"nose","to":["c1","c2","end"],"radius":14,"passengers":["p1","p2"],"rival":{"who":"rival","pace":9.2},"limitS":170}
+   ],
+   "success": [["막차 놓친 학생","와, 신호를 다 지키고도 이겼어!"],[null,"합승 요금과 내기 상금을 모두 받았습니다."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["야근한 연구원","저 여기서 내려서 걸어갈게요..."],"left":["기사 식당 사장님","택시는 두고 가야지!"],"rival":["라이벌 택시","먼저 갑니다! 요금 잘 받을게요!"]}
+  },
+  {
+   "id": "al-fender-bender",
+   "no": 12,
+   "zone": "godae",
+   "title": "안암로 접촉사고 현장",
+   "notice": "비상등을 켠 차 두 대와 화난 운전자 두 명",
+   "at": "d1",
+   "when": {"hours":[[480,1320]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":6000,"credits":1,"fame":7},
+   "spots": {
+    "d1": {"x":-282,"z":462,"on":"walk"},
+    "d2": {"x":-284.5,"z":464.5,"on":"walk"},
+    "car1": {"x":-285.2,"z":458.6,"on":"lane"},
+    "car2": {"x":-280.2,"z":451.6,"on":"lane"},
+    "t1": {"x":-291.6,"z":474.1,"on":"walk"},
+    "t2": {"x":-296.1,"z":480.1,"on":"walk"},
+    "front": {"x":-258.3,"z":421.1,"on":"lane"},
+    "away1": {"x":-245.4,"z":401.9,"on":"lane"}
+   },
+   "cast": [
+    {"id":"d1","name":"승용차 운전자","as":"resident","at":"d1","face":"car1"},
+    {"id":"d2","name":"해치백 운전자","as":"shopkeeper","at":"d2","face":"car1"},
+    {"id":"car1","name":"멈춘 승용차","as":"sedan","at":"car1","face":"car2","tags":["hazard","empty"]},
+    {"id":"car2","name":"멈춘 해치백","as":"hatchback","at":"car2","face":"front","tags":["hazard","empty"]}
+   ],
+   "props": [],
+   "barks": [
+    ["d1","깜빡이를 왼쪽으로 켜고 오른쪽으로 가면 어떡합니까!"],
+    ["d2","그쪽이 너무 붙어 왔잖아요!"],
+    ["d1","뒤에 차들 오는데 삼각대도 없네."]
+   ],
+   "steps": [
+    {"do":"place","goal":"뒤쪽 길가에 삼각대 세우기","spots":["t1","t2"],"prop":"triangle","ask":"삼각대 세우기","limitS":60,"done":[[null,"뒤차들이 속도를 줄입니다. 이제 운전자들을 말릴 차례입니다."]]},
+    {"do":"settle","goal":"두 운전자 진정시키기","hint":"번갈아 이야기를 들어 주세요","who":["d1","d2"],"talks":4,"ask":"이야기 듣기","limitS":60,"lines":[["승용차 운전자","저는 시속 20이었어요. 블랙박스 보시죠."],["해치백 운전자","사실... 라디오에 신청곡이 나와서 잠깐 놓쳤어요."],["승용차 운전자","어? 그거 제가 신청한 곡인데요?"],["해치백 운전자","보험 부르고, 노래나 끝까지 들읍시다."]]},
+    {"do":"move","goal":"앞차가 갓길로 빠지는 중","who":"car2","path":["front","away1"],"pace":5}
+   ],
+   "success": [["승용차 운전자","경찰보다 빨랐네요. 고맙습니다."]],
+   "fail": {"hurt":["승용차 운전자","사고 현장에서 폭행까지! 다 찍혔어요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":[null,"순찰차가 와서 현장을 정리했습니다."],"left":["해치백 운전자","증인이 가 버리면 어떡해요!"]}
+  },
+  {
+   "id": "gd-umbrella",
+   "no": 13,
+   "zone": "godae",
+   "title": "비 오는 날 신입생 우산",
+   "notice": "정류장에서 여행 가방을 든 신입생이 비를 맞고 있습니다",
+   "at": "fresh",
+   "when": {"hours":[[0,1440]],"weather":["rain"]},
+   "cooldownS": 420,
+   "leashM": 150,
+   "reward": {"money":4000,"credits":1,"fame":8},
+   "spots": {
+    "fresh": {"x":49.5,"z":13,"on":"walk"},
+    "door": {"x":-62,"z":42,"on":"walk"}
+   },
+   "cast": [
+    {"id":"fresh","name":"지방에서 올라온 신입생","as":"studentD","at":"fresh","face":"door"},
+    {"id":"guide","name":"기숙사 안내 선배","as":"studentA","at":"door","face":"fresh"}
+   ],
+   "props": [
+    {"kind":"suitcase","on":"fresh"}
+   ],
+   "barks": [
+    ["fresh","우산이 가방 제일 밑에 있어요..."],
+    ["fresh","미래관이 어디예요? 비가 이렇게 올 줄은..."]
+   ],
+   "steps": [
+    {"do":"escort","goal":"우산을 나눠 쓰고 미래관까지","hint":"걸음을 맞추세요. 앞서가면 신입생이 젖습니다","who":["fresh"],"to":"door","pace":4.5,"loseM":22,"limitS":120,"close":{"withinM":2.4,"label":"보송보송함","loseS":9}}
+   ],
+   "success": [["지방에서 올라온 신입생","제 어깨는 하나도 안 젖었는데... 선배님 반쪽이 다 젖었어요."],["기숙사 안내 선배","봉사 학점은 이런 사람한테 줘야지."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["지방에서 올라온 신입생","비가 그쳤네요. 혼자 가 볼게요."],"left":["지방에서 올라온 신입생","선배님! 우산이요!"],"lost":["지방에서 올라온 신입생","에취! 그냥 뛰어갈게요!"]}
+  },
+  {
+   "id": "bh-moving-day",
+   "no": 14,
+   "zone": "beophu",
+   "title": "법후 자취방 용달 이사",
+   "notice": "용달 기사님은 바쁘고 상자는 그대로입니다",
+   "at": "mover",
+   "when": {"hours":[[480,1140]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":6000,"credits":0,"fame":6},
+   "spots": {
+    "truck": {"x":-58,"z":-373.6,"on":"lane"},
+    "nose": {"x":-48,"z":-376.5,"on":"lane"},
+    "load": {"x":-62,"z":-377,"on":"walk"},
+    "mover": {"x":-63.5,"z":-376.8,"on":"walk"},
+    "door": {"x":-86,"z":-375.3,"on":"walk"},
+    "friend": {"x":-89.5,"z":-377.5,"on":"walk"}
+   },
+   "cast": [
+    {"id":"mover","name":"이사하는 자취생","as":"studentC","at":"mover","face":"door"},
+    {"id":"truck","name":"용달차","as":"van","at":"truck","face":"nose","tags":["hazard","empty"]},
+    {"id":"friend","name":"룸메이트","as":"studentB","at":"friend","face":"mover"}
+   ],
+   "props": [],
+   "barks": [
+    ["mover","용달이 20분만 있다 간대요. 저 허리도 안 좋은데..."],
+    ["friend","난 문 잡고 있을게!"]
+   ],
+   "steps": [
+    {"do":"haul","goal":"이삿짐 나르기","hint":"상자를 들면 빨리 못 걷습니다","item":"movingbox","from":"load","to":"door","count":4,"pace":3.6,"take":"상자 들기","ask":"문 앞에 내려놓기","limitS":120,"say":[["이사하는 자취생","네 상자만요! 전공책은 제가 버릴게요!"]]}
+   ],
+   "success": [["이사하는 자취생","짜장면 시켰어요! 이건 일당!"],["룸메이트","문은 내가 다 잡았다."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["용달차","저 다음 집 갑니다! 길에 내려놓을게요!"],"left":["이사하는 자취생","상자 들고 어디 가세요?"]}
+  },
+  {
+   "id": "wr-parcel-thief",
+   "no": 15,
+   "zone": "beophu",
+   "title": "원룸촌 택배 도둑",
+   "notice": "현관 앞 택배를 들고 누군가 뛰기 시작합니다",
+   "at": "thief",
+   "when": {"hours":[[600,1440]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 540,
+   "leashM": 200,
+   "reward": {"money":8000,"credits":0,"fame":10},
+   "spots": {
+    "thief": {"x":-381,"z":43.6,"on":"walk"},
+    "victim": {"x":-387.7,"z":55.2,"on":"walk"},
+    "w1": {"x":-386.3,"z":89.5,"on":"walk"},
+    "w2": {"x":-380.8,"z":152.8,"on":"walk"},
+    "w3": {"x":-369,"z":182.1,"on":"walk"}
+   },
+   "cast": [
+    {"id":"thief","name":"택배 도둑","as":"studentC","at":"thief","face":"w1"},
+    {"id":"victim","name":"택배 주인","as":"studentD","at":"victim","face":"thief"}
+   ],
+   "props": [
+    {"kind":"parcel","on":"thief"}
+   ],
+   "barks": [
+    ["victim","어? 저거 내 택배인데? 저기요!"],
+    ["thief","(상자를 끌어안고 주위를 살핀다)"]
+   ],
+   "steps": [
+    {"do":"chase","goal":"택배 도둑 잡기","hint":"Shift로 따라붙어 F로 태클. 달리면서 밀치면 한 번에 넘어집니다","who":"thief","path":["w1","w2","w3"],"pace":5.6,"startM":24,"loseM":48,"limitS":60,"say":[["택배 주인","도둑이야! 저 사람 좀 잡아 주세요!"]]},
+    {"do":"carry","goal":"택배를 주인에게 돌려주기","item":"parcel","to":["victim"],"ask":"택배 돌려주기","limitS":90}
+   ],
+   "success": [["택배 주인","한정판 수저 세트예요! 이웃 단톡방에 꼭 올릴게요!"]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["택배 주인","놓쳤네요... 신고는 제가 할게요."],"left":["택배 주인","쫓다가 마시는 거예요?"],"escaped":["택배 도둑","하하! 달리기 하나는 자신 있거든!"]}
+  },
+  {
+   "id": "bh-rice-run",
+   "no": 16,
+   "zone": "beophu",
+   "title": "법후 밥집 배달 대타",
+   "notice": "웨이팅은 스무 팀, 배달 기사는 잠적했습니다",
+   "at": "cook",
+   "when": {"hours":[[660,840],[1020,1260]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 540,
+   "leashM": 260,
+   "reward": {"money":8000,"credits":0,"fame":6},
+   "spots": {
+    "cook": {"x":-30.5,"z":-388.6,"on":"walk"},
+    "board": {"x":-31.5,"z":-389.5,"on":"walk"},
+    "w1": {"x":-32,"z":-388.1,"on":"walk"},
+    "w2": {"x":-34.1,"z":-387.1,"on":"walk"},
+    "ride": {"x":-24.5,"z":-384.6,"on":"lane"},
+    "nose": {"x":-34,"z":-382.5,"on":"lane"},
+    "d1": {"x":-87.5,"z":-344.1,"on":"walk"},
+    "d2": {"x":-185,"z":-308.2,"on":"walk"},
+    "d3": {"x":-46,"z":-286,"on":"walk"}
+   },
+   "cast": [
+    {"id":"cook","name":"밥집 이모","as":"shopkeeper","at":"cook"},
+    {"id":"w1","name":"웨이팅 손님","as":"studentA","at":"w1","face":"cook"},
+    {"id":"w2","name":"웨이팅 친구","as":"studentB","at":"w2","face":"cook"},
+    {"id":"d1","name":"북문 경비 아저씨","as":"resident","at":"d1"},
+    {"id":"d2","name":"산책로 어르신","as":"resident","at":"d2"},
+    {"id":"d3","name":"법대 도서관 학생","as":"studentD","at":"d3"}
+   ],
+   "props": [
+    {"kind":"sign","at":"board","face":"w1","solid":true}
+   ],
+   "barks": [
+    ["cook","배달이 세 건 밀렸는데 기사가 전화를 안 받네!"],
+    ["w1","저희 앞에 스무 팀이래요..."]
+   ],
+   "steps": [
+    {"do":"talk","goal":"밥집 이모와 이야기하기","with":"cook","ask":"배달 대신 하기","lines":[["밥집 이모","가게 스쿠터 써! 세 집이야. 식으면 맛없어!"]]},
+    {"do":"drive","goal":"가게 스쿠터에 타고 출발","vehicle":"scooter","at":"ride","face":"nose","to":["nose"],"radius":16},
+    {"do":"carry","goal":"덮밥 세 그릇 배달","hint":"가까이 가서 멈추면 바로 건넵니다. 걸어가서 E로 줘도 됩니다","item":"foodbox","to":["d1","d2","d3"],"ask":"덮밥 건네기","limitS":150}
+   ],
+   "success": [["밥집 이모","세 집 다 별 다섯 개래! 줄 안 서고 먹게 해 줄게."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["밥집 이모","다 식었다고 전화 왔어. 내가 다시 볶을게."],"left":["밥집 이모","스쿠터! 우리 스쿠터!"]}
+  },
+  {
+   "id": "gu-blocked-alley",
+   "no": 17,
+   "zone": "beophu",
+   "title": "개운사길 골목 불법주차",
+   "notice": "SUV 한 대가 골목을 막고 차주는 사라졌습니다",
+   "at": "stuck",
+   "when": {"hours":[[480,1380]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":5500,"credits":0,"fame":6},
+   "spots": {
+    "suv": {"x":-434.4,"z":14,"on":"lane"},
+    "back": {"x":-433.8,"z":24,"on":"lane"},
+    "stuck": {"x":-427.2,"z":22.2,"on":"walk"},
+    "a": {"x":-428,"z":0,"on":"walk"},
+    "b": {"x":-438.1,"z":44.7,"on":"walk"},
+    "c": {"x":-426.3,"z":53.7,"on":"walk"},
+    "go1": {"x":-435.7,"z":-39.8,"on":"lane"},
+    "go2": {"x":-441,"z":-100,"on":"lane"}
+   },
+   "cast": [
+    {"id":"stuck","name":"갇힌 운전자","as":"resident","at":"stuck","face":"suv"},
+    {"id":"suv","name":"주차된 SUV","as":"suv","at":"suv","face":"go1","tags":["parked"]},
+    {"id":"back","name":"갇힌 해치백","as":"hatchback","at":"back","face":"suv","tags":["hazard","driven"]},
+    {"id":"a","name":"떡볶이 먹던 아저씨","as":"shopkeeper","at":"a"},
+    {"id":"b","name":"통화하는 학생","as":"studentC","at":"b"},
+    {"id":"c","name":"세탁소 앞 아주머니","as":"resident","at":"c"}
+   ],
+   "props": [],
+   "barks": [
+    ["stuck","전화번호가 지워져 있어요! 누구 차인지 아세요?"],
+    ["stuck","저 7시 기차인데..."]
+   ],
+   "steps": [
+    {"do":"talk","goal":"갇힌 운전자와 이야기하기","with":"stuck","ask":"도와주기","lines":[["갇힌 운전자","근처 가게에 있을 거예요. 주변 사람들한테 좀 물어봐 주세요!"]]},
+    {"do":"find","goal":"SUV 차주 찾기","who":["a","b","c"],"car":"suv","ask":"SUV 차주인지 묻기","limitS":90,"wrong":[[null,"저 면허도 없는데요."],[null,"그 차요? 아까부터 다들 물어봐요."]],"right":[null,"헉, 제 차예요! 5분만 댄다는 게... 바로 뺄게요!"]},
+    {"do":"move","goal":"SUV가 빠지는 중","who":"suv","path":["go1","go2"],"pace":5.5}
+   ],
+   "success": [["갇힌 운전자","기차 시간 맞췄다! 이걸로 떡볶이 드세요."]],
+   "fail": {"hurt":["갇힌 운전자","물어보라고 했지 때리라고 했어요?"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["갇힌 운전자","견인차 불렀어요. 고생했어요."],"left":["갇힌 운전자","아, 그냥 가시네..."]}
+  },
+  {
+   "id": "gs-dawn-coffee",
+   "no": 18,
+   "zone": "beophu",
+   "title": "새벽 고시원 커피 배달",
+   "notice": "새벽 불이 켜진 방 세 곳에서 커피를 기다립니다",
+   "at": "cafe",
+   "when": {"hours":[[0,390]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 180,
+   "reward": {"money":6500,"credits":0,"fame":6},
+   "spots": {
+    "cafe": {"x":-422.4,"z":128.8,"on":"walk"},
+    "tray": {"x":-422.5,"z":127.5,"on":"walk"},
+    "d1": {"x":-472.4,"z":137,"on":"walk"},
+    "d2": {"x":-472,"z":60,"on":"walk"},
+    "d3": {"x":-425.5,"z":70.5,"on":"walk"}
+   },
+   "cast": [
+    {"id":"cafe","name":"새벽 카페 사장님","as":"shopkeeper","at":"cafe"},
+    {"id":"d1","name":"고시원 총무","as":"resident","at":"d1"},
+    {"id":"d2","name":"독서실 재수생","as":"studentD","at":"d2"},
+    {"id":"d3","name":"로스쿨 준비생","as":"studentC","at":"d3"}
+   ],
+   "props": [
+    {"kind":"coffee","at":"tray"}
+   ],
+   "barks": [
+    ["cafe","새벽 배달 앱이 먹통이네. 커피 석 잔 식는다!"],
+    ["cafe","시험이 내일이라던데..."]
+   ],
+   "steps": [
+    {"do":"talk","goal":"새벽 카페 사장님과 이야기하기","with":"cafe","ask":"커피 배달 맡기","lines":[["새벽 카페 사장님","고시원, 독서실, 원룸 순서야. 뛰면 넘치니까 급할 때만 뛰어!"]]},
+    {"do":"carry","goal":"식기 전에 커피 세 잔 배달","hint":"달리면 조금씩 넘칩니다","item":"coffee","to":["d1","d2","d3"],"ask":"커피 건네기","limitS":130,"care":{"label":"커피","run":0.022,"bump":0.2}}
+   ],
+   "success": [["로스쿨 준비생","이 커피가 합격하면 절반은 선배 덕이에요."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["고시원 총무","다들 엎드려 잠들었어요."],"left":["새벽 카페 사장님","커피 들고 퇴근한 거야?"],"broken":["독서실 재수생","빈 컵이네요... 마음만 마실게요."]}
+  },
+  {
+   "id": "bh-stair-cat",
+   "no": 19,
+   "zone": "beophu",
+   "title": "법후 계단 고양이 구출",
+   "notice": "계단 옆에서 새끼 고양이가 울고 있습니다",
+   "at": "girl",
+   "when": {"hours":[[420,1320]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4500,"credits":0,"fame":8},
+   "spots": {
+    "girl": {"x":-99,"z":-331.4,"on":"walk"},
+    "cat": {"x":-93.5,"z":-335.5,"on":"walk"},
+    "vet": {"x":-66,"z":-303,"on":"walk"}
+   },
+   "cast": [
+    {"id":"girl","name":"발 동동 학생","as":"studentB","at":"girl","face":"cat"},
+    {"id":"cat","name":"새끼 고양이","as":"cat","at":"cat","coat":"orange"},
+    {"id":"vet","name":"동물 동아리 회장","as":"studentC","at":"vet","face":"girl"}
+   ],
+   "props": [],
+   "barks": [
+    ["cat","삐약! 냐앙!"],
+    ["girl","아까부터 저러고 있는데, 다가가면 자꾸 숨어요."]
+   ],
+   "steps": [
+    {"do":"tame","goal":"새끼 고양이 안심시키기","hint":"달리지 말고 가까이 가서 가만히 기다리세요","who":"cat","nearM":2.6,"seconds":5,"ask":"조심히 안아 들기","limitS":90},
+    {"do":"carry","goal":"동물 동아리 회장에게 데려가기","to":["vet"],"ask":"고양이 맡기기","limitS":80,"care":{"label":"고양이 기분","run":0.05,"bump":0.25}}
+   ],
+   "success": [["동물 동아리 회장","다친 데는 없네요. 이름은 법후로 할게요!"]],
+   "fail": {"hurt":["발 동동 학생","뭐 하시는 거예요! 고양이가 놀라잖아요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":[null,"새끼 고양이가 수풀로 들어가 버렸습니다."],"left":["발 동동 학생","고양이 데리고 어디 가세요?"],"broken":[null,"고양이가 품에서 뛰쳐나갔습니다. 다음엔 천천히 걸어야겠습니다."]}
+  },
+  {
+   "id": "hp-ambulance-way",
+   "no": 20,
+   "zone": "hospital",
+   "title": "구급차 길 터주기",
+   "notice": "병원 입구가 막혀 구급차가 들어오지 못합니다",
+   "at": "medic",
+   "when": {"hours":[[0,1440]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":7000,"credits":1,"fame":10},
+   "spots": {
+    "medic": {"x":-656.1,"z":209.7,"on":"walk"},
+    "amb": {"x":-640,"z":214.1,"on":"lane"},
+    "car1": {"x":-651.5,"z":206.4,"on":"lane"},
+    "car2": {"x":-653.3,"z":197,"on":"lane"},
+    "v1": {"x":-657,"z":202.9,"on":"walk"},
+    "v2": {"x":-647.9,"z":201.7,"on":"walk"},
+    "a1": {"x":-672,"z":214.5,"on":"lane"},
+    "a2": {"x":-647.5,"z":188.9,"on":"lane"},
+    "a3": {"x":-662.5,"z":203.4,"on":"walk"},
+    "a4": {"x":-641,"z":203.6,"on":"walk"},
+    "bay1": {"x":-649.4,"z":204.7,"on":"lane"},
+    "bay": {"x":-650.7,"z":198,"on":"lane"}
+   },
+   "cast": [
+    {"id":"medic","name":"구급대원","as":"studentC","at":"medic","face":"car1"},
+    {"id":"amb","name":"구급차","as":"ambulance","at":"amb","face":"car1","tags":["hazard","driven"]},
+    {"id":"car1","name":"입구의 택시","as":"taxi","at":"car1","face":"medic","tags":["driven"]},
+    {"id":"car2","name":"보호자 승용차","as":"sedan","at":"car2","face":"a2","tags":["parked"]},
+    {"id":"v1","name":"사진 찍던 방문객","as":"studentA","at":"v1","face":"amb"},
+    {"id":"v2","name":"전화하던 방문객","as":"resident","at":"v2","face":"amb"}
+   ],
+   "props": [
+    {"kind":"beacon","on":"amb"}
+   ],
+   "barks": [
+    ["medic","길 좀 비켜 주세요! 응급 환자예요!"],
+    ["v2","어? 구급차가 왜 안 들어오지?"]
+   ],
+   "steps": [
+    {"do":"clear","goal":"병원 입구 비우기","hint":"차와 사람에게 E로 손짓하세요. 경적도 통하지만 병원 앞이라 벌점이 붙습니다","who":["car1","car2","v1","v2"],"aside":["a1","a2","a3","a4"],"ask":"비켜 달라고 손짓하기","limitS":50,"say":[["구급대원","저기요! 차 빼는 것 좀 도와주세요!"]]},
+    {"do":"move","goal":"구급차가 들어가는 중","who":"amb","path":["bay1","bay"],"pace":6}
+   ],
+   "success": [["구급대원","골든타임 안에 들어갔습니다. 정말 큰일 하셨어요!"]],
+   "fail": {"hurt":["구급대원","환자를 더 만들면 어떡합니까!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["구급대원","다른 입구로 돌아가겠습니다! 서둘러!"],"left":["구급대원","누가 좀 도와주세요!"]}
+  },
+  {
+   "id": "hp-wheelchair",
+   "no": 21,
+   "zone": "hospital",
+   "title": "휠체어 어르신 에스코트",
+   "notice": "정류장에서 어르신이 병원 쪽 경사를 바라봅니다",
+   "at": "elder",
+   "when": {"hours":[[480,1080]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":5000,"credits":1,"fame":9},
+   "spots": {
+    "elder": {"x":-728,"z":201.5,"on":"walk"},
+    "nurse": {"x":-668,"z":199.5,"on":"walk"},
+    "bench": {"x":-731,"z":202,"on":"walk"}
+   },
+   "cast": [
+    {"id":"elder","name":"휠체어 탄 어르신","as":"wheelchair","at":"elder","face":"nurse"},
+    {"id":"nurse","name":"마중 나온 간호사","as":"studentB","at":"nurse","face":"elder"}
+   ],
+   "props": [],
+   "barks": [
+    ["elder","젊은이, 저 경사가 나한테는 산이야."],
+    ["elder","진료가 곧인데 바퀴가 말을 안 들어."]
+   ],
+   "steps": [
+    {"do":"escort","goal":"휠체어를 밀고 병원 앞까지","hint":"달리지 마세요. 살살 밀어야 어르신이 편합니다","who":["elder"],"to":"nurse","pace":2.8,"loseM":20,"limitS":100,"push":{"label":"승차감","most":3.4}}
+   ],
+   "success": [["휠체어 탄 어르신","택시보다 편했네. 이건 손주 용돈이라 생각하고 받아."],["마중 나온 간호사","봉사 시간도 올려 드릴게요."]],
+   "fail": {"hurt":["마중 나온 간호사","환자분한테 이게 무슨 짓이에요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["마중 나온 간호사","시간이 지나서 제가 모시러 왔어요."],"left":["휠체어 탄 어르신","허허, 바쁜가 보네."],"lost":["휠체어 탄 어르신","여기서 내려 주게. 멀미가 나서 원."]}
+  },
+  {
+   "id": "ph-prescription",
+   "no": 22,
+   "zone": "hospital",
+   "title": "약국거리 처방전 급배송",
+   "notice": "환자는 병원 정류장에, 약은 약국에 있습니다",
+   "at": "pharm",
+   "when": {"hours":[[540,1200]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 170,
+   "reward": {"money":5500,"credits":0,"fame":6},
+   "spots": {
+    "pharm": {"x":-541,"z":229.6,"on":"walk"},
+    "patient": {"x":-664,"z":203.6,"on":"walk"},
+    "cust": {"x":-537,"z":229.4,"on":"walk"}
+   },
+   "cast": [
+    {"id":"pharm","name":"약사 선생님","as":"shopkeeper","at":"pharm"},
+    {"id":"cust","name":"약국 손님","as":"resident","at":"cust","face":"pharm"},
+    {"id":"patient","name":"약을 두고 간 환자","as":"resident","at":"patient"}
+   ],
+   "props": [],
+   "barks": [
+    ["pharm","환자분이 약을 두고 가셨어요! 곧 버스를 타신대요!"],
+    ["cust","내가 뛰면 내가 환자가 돼."]
+   ],
+   "steps": [
+    {"do":"talk","goal":"약사 선생님과 이야기하기","with":"pharm","ask":"약봉투 받기","lines":[["약사 선생님","병원 앞 정류장이에요. 식후 30분 약이니까 식전까지 부탁해요!"]]},
+    {"do":"carry","goal":"버스가 오기 전에 약 전달","hint":"고려대로를 건너야 합니다. 횡단보도를 이용하세요","item":"medicine","to":["patient"],"ask":"약봉투 전달하기","limitS":60}
+   ],
+   "success": [["약을 두고 간 환자","아이고, 버스가 저기 오는데! 고마워요, 학생."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["약사 선생님","버스가 떠났대요. 퀵으로 보낼게요."],"left":["약사 선생님","약은 두고 가셔야죠!"]}
+  },
+  {
+   "id": "md-anatomy-late",
+   "no": 23,
+   "zone": "hospital",
+   "title": "해부학 실습 지각생 이송",
+   "notice": "가운을 든 의대생이 길가에서 손을 흔듭니다",
+   "at": "med",
+   "when": {"hours":[[450,630],[780,900]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 420,
+   "leashM": 320,
+   "reward": {"money":7000,"credits":0,"fame":6},
+   "spots": {
+    "med": {"x":-590.8,"z":204.2,"on":"walk"},
+    "car": {"x":-593.5,"z":196,"on":"lane"},
+    "nose": {"x":-593.8,"z":186,"on":"lane"},
+    "mid": {"x":-551,"z":96,"on":"lane"},
+    "hall": {"x":-560,"z":64,"on":"lane"},
+    "ta": {"x":-564.8,"z":51.7,"on":"walk"}
+   },
+   "cast": [
+    {"id":"med","name":"의대생 하린","as":"studentB","at":"med","face":"car"},
+    {"id":"ta","name":"실습 조교","as":"studentC","at":"ta","face":"hall"}
+   ],
+   "props": [],
+   "barks": [
+    ["med","해부학 실습 3분 전인데 셔틀이 떠났어요!"],
+    ["med","늦으면 비장이랑 단둘이 보강이에요..."]
+   ],
+   "steps": [
+    {"do":"talk","goal":"의대생과 이야기하기","with":"med","ask":"태워 주기","lines":[["의대생 하린","선배 차 빌렸는데 저 장롱면허예요. 운전 좀 해 주세요!"]]},
+    {"do":"drive","goal":"의과대학까지 운전","vehicle":"hatchback","at":"car","face":"nose","to":["mid","hall"],"radius":11,"passengers":["med"],"limitS":75}
+   ],
+   "success": [["실습 조교","아직 출석 안 불렀습니다. 얼른 들어가요."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["의대생 하린","문 닫혔대요... 비장아, 단둘이 보자."],"left":["의대생 하린","저기요! 의대는 그쪽이 아니에요!"]}
+  },
+  {
+   "id": "er-blood-rush",
+   "no": 24,
+   "zone": "hospital",
+   "title": "응급실 혈액팩 타임어택",
+   "notice": "수술실에서 혈액을 기다립니다. 시간이 없습니다",
+   "at": "doctor",
+   "when": {"hours":[[0,1440]],"weather":["clear","cloudy","rain"]},
+   "cooldownS": 720,
+   "leashM": 380,
+   "reward": {"money":12000,"credits":1,"fame":12},
+   "spots": {
+    "doctor": {"x":-700,"z":205,"on":"walk"},
+    "nurse": {"x":-697.5,"z":205.5,"on":"walk"},
+    "amb": {"x":-690,"z":214.5,"on":"lane"},
+    "nose": {"x":-700,"z":214.8,"on":"lane"},
+    "pick": {"x":-478,"z":222.8,"on":"lane"},
+    "courier": {"x":-478,"z":226.8,"on":"walk"},
+    "er": {"x":-672,"z":214.5,"on":"lane"},
+    "box": {"x":-698.8,"z":206.4,"on":"walk"}
+   },
+   "cast": [
+    {"id":"doctor","name":"응급실 의사","as":"studentC","at":"doctor","face":"amb"},
+    {"id":"nurse","name":"응급실 간호사","as":"studentB","at":"nurse","face":"doctor"},
+    {"id":"courier","name":"혈액원 직원","as":"resident","at":"courier","face":"pick"}
+   ],
+   "props": [
+    {"kind":"bloodbox","at":"box"}
+   ],
+   "barks": [
+    ["doctor","혈액원 차가 안암역 앞에서 고장 났대요!"],
+    ["nurse","기사님도 수술실에 들어가셨는데 누가 운전하죠?"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"응급실 의사와 이야기하기","with":"doctor","ask":"구급차 맡기","lines":[["응급실 의사","안암역 앞에서 혈액팩 받아서 돌아오세요. 100초 안에!"]]},
+    {"do":"drive","goal":"혈액팩을 받아 응급실로 복귀","hint":"속도를 내되 사람은 피하세요","vehicle":"ambulance","at":"amb","face":"nose","to":["pick","er"],"radius":13,"limitS":100,"stops":[["혈액원 직원","실었습니다! O형 네 팩! 어서 가세요!"]]}
+   ],
+   "success": [["응급실 의사","수술 들어갑니다. 당신이 한 사람 살린 겁니다."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["응급실 간호사","헬기로 받기로 했어요. 그래도 고맙습니다."],"left":["응급실 의사","구급차가 반대로 가는데요?"]}
+  },
+  {
+   "id": "hp-garden-song",
+   "no": 25,
+   "zone": "hospital",
+   "title": "병원 정원 위로 버스킹",
+   "notice": "환자복 위로 담요를 두른 관객 네 명",
+   "at": "stage",
+   "when": {"hours":[[780,1200]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4500,"credits":1,"fame":9},
+   "spots": {
+    "singer": {"x":-617,"z":196,"on":"walk"},
+    "stage": {"x":-615,"z":198.5,"on":"walk"},
+    "bench1": {"x":-612.5,"z":197,"on":"walk"},
+    "p1": {"x":-613,"z":201,"on":"walk"},
+    "p2": {"x":-616,"z":202,"on":"walk"},
+    "chair": {"x":-618.5,"z":200.5,"on":"walk"},
+    "nurse": {"x":-620.5,"z":198,"on":"walk"}
+   },
+   "cast": [
+    {"id":"singer","name":"의대 기타 동아리","as":"studentA","at":"singer","face":"stage"},
+    {"id":"p1","name":"링거 맞는 아저씨","as":"resident","at":"p1","face":"singer"},
+    {"id":"p2","name":"퇴원 앞둔 학생","as":"studentD","at":"p2","face":"singer"},
+    {"id":"elder","name":"휠체어 할머니","as":"wheelchair","at":"chair","face":"singer"},
+    {"id":"nurse","name":"수간호사","as":"studentB","at":"nurse","face":"singer"}
+   ],
+   "props": [
+    {"kind":"guitar","on":"singer"},
+    {"kind":"bench","at":"bench1","face":"singer","solid":true}
+   ],
+   "barks": [
+    ["singer","조용한 노래만 할게요. 박수도 살살요."],
+    ["elder","옛날에 이 노래로 청혼을 받았지."]
+   ],
+   "steps": [
+    {"do":"rhythm","goal":"손끝으로 조용히 박자 맞추기","hint":"느린 노래입니다. 게이지가 찰 때 E. 큰 소리는 금물입니다","at":"stage","radius":3.6,"beats":7,"need":5,"everyS":2.4,"windowS":0.5,"ask":"조용히 박자 맞추기","quiet":true},
+    {"do":"talk","goal":"할머니의 신청곡 듣기","with":"elder","ask":"신청곡 여쭤보기","lines":[["휠체어 할머니","한 곡만 더... 그때 그 사람이 틀린 데까지 똑같이 불러 줘."]]}
+   ],
+   "success": [["수간호사","오늘은 진통제 찾는 분이 한 분도 없네요."]],
+   "fail": {"hurt":["수간호사","여긴 병원이에요! 당장 나가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["수간호사","저녁 회진 시간이에요. 다음에 또 와 주세요."],"left":["의대 기타 동아리","박자 잡아 주던 분 어디 가셨지?"],"offbeat":["링거 맞는 아저씨","박수가 내 맥박보다 불규칙하네."]}
+  },
+  {
+   "id": "cp-acorn-thief",
+   "no": 26,
+   "zone": "campus",
+   "title": "중앙광장 도토리 서리범",
+   "notice": "다람쥐 겨울 식량 자루를 든 사람이 뜁니다",
+   "at": "thief",
+   "when": {"hours":[[480,1200]],"weather":["clear","cloudy"]},
+   "cooldownS": 540,
+   "leashM": 210,
+   "reward": {"money":7000,"credits":0,"fame":9},
+   "spots": {
+    "thief": {"x":-83,"z":-102.3,"on":"walk"},
+    "guard": {"x":-92.5,"z":-99.1,"on":"walk"},
+    "w1": {"x":-112,"z":-78,"on":"walk"},
+    "w2": {"x":-140,"z":-52,"on":"walk"},
+    "w3": {"x":-172.5,"z":-21.1,"on":"walk"}
+   },
+   "cast": [
+    {"id":"thief","name":"도토리 서리범","as":"studentA","at":"thief","face":"guard"},
+    {"id":"guard","name":"다람쥐 지킴이","as":"studentD","at":"guard","face":"thief"}
+   ],
+   "props": [
+    {"kind":"acorns","on":"thief"}
+   ],
+   "barks": [
+    ["guard","그거 다람쥐 겨울 식량이에요! 내려놔요!"],
+    ["thief","도토리묵이 얼마나 비싼데!"]
+   ],
+   "steps": [
+    {"do":"chase","goal":"도토리 서리범 잡기","hint":"달려서 따라붙고 F로 밀치세요","who":"thief","path":["w1","w2","w3"],"pace":5.5,"startM":26,"loseM":48,"limitS":60,"say":[["다람쥐 지킴이","잡아 주세요! 저 자루 하나에 다람쥐 열두 마리예요!"]]},
+    {"do":"carry","goal":"도토리 자루를 지킴이에게","item":"acorns","to":["guard"],"ask":"도토리 자루 돌려주기","limitS":90}
+   ],
+   "success": [["다람쥐 지킴이","다람쥐들이 고맙대요. 말은 안 했지만 표정이 그래요."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["다람쥐 지킴이","올겨울은 모금을 해야겠어요..."],"left":["다람쥐 지킴이","어디 가세요, 서리범은 저쪽인데!"],"escaped":["도토리 서리범","묵 쑤면 한 접시 드릴게요!"]}
+  },
+  {
+   "id": "mh-grad-photo",
+   "no": 27,
+   "zone": "campus",
+   "title": "본관 앞 단체 졸업사진",
+   "notice": "사진사는 지각, 졸업생은 여섯 명",
+   "at": "rep",
+   "when": {"hours":[[540,1050]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":5000,"credits":0,"fame":7},
+   "spots": {
+    "front": {"x":-131,"z":-117.6,"on":"walk"},
+    "tripod": {"x":-131.8,"z":-119.2,"on":"walk"},
+    "rep": {"x":-134,"z":-120,"on":"walk"},
+    "g1": {"x":-136,"z":-122,"on":"walk"},
+    "g2": {"x":-134.8,"z":-123.2,"on":"walk"},
+    "g3": {"x":-135.7,"z":-120,"on":"walk"},
+    "g4": {"x":-133.6,"z":-124.4,"on":"walk"},
+    "g5": {"x":-136.1,"z":-118,"on":"walk"},
+    "late": {"x":-118,"z":-103,"on":"walk"},
+    "prof": {"x":-146,"z":-112,"on":"walk"}
+   },
+   "cast": [
+    {"id":"rep","name":"과대표","as":"studentC","at":"rep"},
+    {"id":"g1","name":"졸업생","as":"studentA","at":"g1","face":"front"},
+    {"id":"g2","name":"졸업생","as":"studentB","at":"g2","face":"front"},
+    {"id":"g3","name":"졸업생","as":"studentD","at":"g3","face":"front"},
+    {"id":"g4","name":"졸업생","as":"studentC","at":"g4","face":"front"},
+    {"id":"g5","name":"졸업생","as":"studentB","at":"g5","face":"front"},
+    {"id":"late","name":"딴 데 보는 졸업생","as":"studentA","at":"late"}
+   ],
+   "props": [
+    {"kind":"camera","at":"tripod","face":"g1"}
+   ],
+   "barks": [
+    ["rep","사진사님이 안 오세요! 해 지기 전에 찍어야 되는데!"],
+    ["g1","학사모 던지는 건 몇 번째 컷이야?"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"과대표와 이야기하기","with":"rep","ask":"사진 맡기","lines":[["과대표","한 명이 저기서 비둘기를 보고 있어요. 데려와 주시면 바로 찍을게요!"]]},
+    {"do":"escort","goal":"딴 데 보는 졸업생 데려오기","who":["late"],"to":"rep","pace":4.4,"loseM":25,"limitS":60},
+    {"do":"shot","goal":"단체 사진 찍기","at":["g1","g2","g3"],"shots":3,"misses":4,"nearM":3,"farM":9,"ask":"셔터 누르기","limitS":60}
+   ],
+   "success": [["과대표","여섯 명 다 눈 떴다! 기적이야!"],["졸업생","졸업보다 이게 더 어렵네."]],
+   "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["과대표","대여한 학사모 반납 시간이에요..."],"left":["과대표","사진사가 또 도망갔어!"],"lost":["딴 데 보는 졸업생","비둘기가 더 재밌는데..."],"blurred":["과대표","전부 비둘기만 나왔는데요?"]}
+  }
+ ]
+}

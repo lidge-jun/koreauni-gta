@@ -1,0 +1,67 @@
+{
+ "format": 1,
+ "id": "story.s5-sign",
+ "title": "간판 이사",
+ "chapter": "5학기 겨울 · 불 꺼진 골목",
+ "at": [-415,418],
+ "prompt": "복자 이모의 간판 들어 주기",
+ "when": { "done": "story.s4-empty" },
+ "intro": [["복자 이모", "이거 떼서 아래 창고에 갖다 놔라. 이제 안 쓸 거니까."],["나", "가게 이름이잖아요."],["복자 이모", "그러니까 살살 들어."]],
+ "success": ["간판은 무사합니다. 창고 문은 아무도 닫지 못했습니다."],
+ "gold": ["흠집 하나 없습니다. 이모가 두 번 닦았습니다."],
+ "fail": { "broken": "간판이 \"졸업김\"까지만 남았습니다.", "downed": "간판 밑에 깔렸습니다. 이름값이 무겁습니다.", "caught": "간판 무단 이동으로 잡혔습니다. 이모가 더 크게 화냈습니다." },
+ "reward": { "money": 5000, "credits": 1 },
+ "medal": { "by": "gauge:sign", "better": "high", "gold": 70, "unit": "%" },
+ "vars": { "why": 0 },
+ "places": { "store": [-421,270], "half": [-420,342] },
+ "cast": { "bok": {"type": "shopkeeper", "name": "복자 이모", "at": [-412,416], "brave": true}, "han": {"type": "studentC", "name": "한결 선배", "at": [-418,338], "brave": true} },
+ "rules": [{"type": "gauge", "id": "sign", "label": "간판 상태", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -9}], "empty": [{"fail": "broken"}]}],
+ "steps": [
+  {
+   "id": "down",
+   "checkpoint": true,
+   "objective": "간판을 들고 골목 내려가기",
+   "to": "@half",
+   "enter": [{"clock": "16:30"},{"give": {"item": "sign", "label": "졸업김밥 간판"}}],
+   "rules": [
+    { "type": "carry", "item": "sign", "label": "졸업김밥 간판", "top": 3.5 },
+    { "type": "balance", "id": "sign", "sway": 1.3, "spill": 14 },
+    { "type": "crowd", "style": "oncoming", "from": [-416,400], "to": "@half", "count": 2 }
+   ],
+   "on": [{"when": {"after": 9}, "do": [{"say": [["지나가던 졸업생", "어? 그 가게 없어져요? 저 거기서 첫 월급 자랑했는데."]]}]},{"when": {"after": 20}, "do": [{"say": [["나", "가볍네. 20년치고는."]]}]}],
+   "goal": { "near": {"to": "@half", "r": 4} }
+  },
+  {
+   "id": "why",
+   "objective": "한결 선배에게 이유 듣기",
+   "enter": [{"drop": true},{"say": [["한결 선배", "월세 때문이 아니야. 이모가 그러더라. 다들 졸업하고 안 온다고."]]}],
+   "ask": {
+    "who": "han",
+    "text": "근데 너는… 졸업하면 올 거야?",
+    "seconds": 14,
+    "answers": [{"text": "당연하죠", "do": [{"set": {"why": 1}},{"say": [["한결 선배", "나도 그렇게 말하려고 7년째 졸업을 안 했어."]]},{"goto": "rain"}]},{"text": "잘 모르겠어요", "do": [{"set": {"why": 2}},{"say": [["한결 선배", "솔직하네. 나는 그 대답이 무서워서 안 나갔는데."]]},{"goto": "rain"}]}]
+   }
+  },
+  {
+   "id": "rain",
+   "checkpoint": true,
+   "objective": "첫눈 속에서 창고까지 옮기기",
+   "to": "@store",
+   "enter": [{"give": {"item": "sign", "label": "졸업김밥 간판"}},{"weather": {"to": "cloudy", "seconds": 6}},{"say": [[null,"날이 흐려집니다. 골목 끝에서 바람이 올라옵니다."]]}],
+   "rules": [
+    { "type": "carry", "item": "sign", "label": "졸업김밥 간판", "top": 3.5 },
+    { "type": "balance", "id": "sign", "sway": 1.6, "spill": 15 },
+    { "type": "wind", "x": 0.4, "z": 1.6, "gust": 0.9 }
+   ],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["한결 선배", "왼쪽 내가 볼게! 아니 네 왼쪽! 아니 간판 왼쪽!"]]}]}],
+   "goal": { "near": {"to": "@store", "r": 4} }
+  },
+  {
+   "id": "back",
+   "objective": "간판 뒷면 살펴보기",
+   "talk": [
+    { "at": "@store", "text": "뒷면에 적힌 글씨 읽기", "do": [{"drop": true},{"say": [[null,"뒷면에 이름이 빼곡합니다. \"03학번 다녀감. 이모 최고.\" \"11학번도요.\""],[null,"맨 아래 빈칸에 연필로 적혀 있습니다. \"다음 사람.\""],["나", "…이걸 창고에 넣으라고요?"]]},{"finish": true}] }
+   ]
+  }
+ ]
+}

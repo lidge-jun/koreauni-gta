@@ -1,0 +1,141 @@
+{
+ "format": 1,
+ "id": "story.s2-dry",
+ "title": "책 57권의 일광욕",
+ "chapter": "2학기 장마 · 빈자리 있음",
+ "at": [-60,-45],
+ "prompt": "젖은 책 말리기 도와주기",
+ "when": { "done": "story.s2-flood" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["모수진", "지하 서고에 물이 들어갔어요. 책 57권이 젖었어요."],["나", "어떻게 말려요?"],["모수진", "햇볕, 바람, 그리고 사람이요. 세 번째가 제일 모자라요."]],
+ "success": ["책이 전부 말랐습니다. 모두 조금씩 두꺼워졌습니다. 이야기가 늘었답니다."],
+ "gold": ["한 장도 안 찢어졌습니다. 도서관이 당신에게 연체료를 면제했습니다. 한 번요."],
+ "fail": { "wet": "다시 젖었습니다. 책이 수영을 배웠습니다.", "downed": "책을 베고 누웠습니다. 책도 말리는 중이었습니다.", "caught": "책 말리다가 상담까지 받았습니다. 상담 기록도 말렸습니다." },
+ "medal": { "by": "gauge:sun", "better": "high", "gold": 65, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "sun", "label": "마른 정도", "start": 45, "good": "high", "perSecond": -0.35, "empty": [{"fail": "wet"}]}],
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-58,-43], "brave": true },
+  "a": { "type": "resident", "name": "30년 단골 독자", "at": [-104,-65], "brave": true },
+  "b": { "type": "studentD", "name": "책 읽다 멈춘 학생", "at": [-85,140], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-47,94], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "lay",
+   "objective": "볕 드는 자리에 책 펼치기",
+   "checkpoint": true,
+   "enter": [{"clock": "13:20"},{"weather": {"to": "clear", "seconds": 5}}],
+   "hint": "구름이 가리기 전에 여섯 군데",
+   "rules": [{"type": "collect", "items": [[-72,-37],[-94,-57],[-82,-46],[-41,-11],[-52,-20],[-62,-30]], "label": "볕 드는 자리", "count": "n", "take": [{"gauge": {"sun": 5}}]}],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "이 책은 대출 기록이 1987년 이후로 없네. 오랜만에 외출이다."]]}] },
+    { "when": {"var": {"name": "n", "is": 5}}, "do": [{"say": [["모수진", "그 책 펴지 마요! …제가 1학년 때 낙서한 책이에요."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 6} }
+  },
+  {
+   "id": "q1",
+   "objective": "수진의 낙서",
+   "checkpoint": true,
+   "ask": {
+    "who": "su",
+    "text": "봤어요? 봤죠. 뭐라고 쓰여 있었어요?",
+    "seconds": 16,
+    "answers": [
+     {"text": "안 봤어요", "do": [{"flag": "s2-dry-polite"},{"say": [["모수진", "눈동자가 0.8초 흔들렸어요. …\"아무도 안 물어봄\"이라고 썼었어요."]]},{"goto": "wind"}]},
+     {"text": "밑에 답이 있던데요", "do": [{"flag": "s2-dry-reply"},{"say": [["모수진", "답이요? \"나도. 03학번.\" …저 말고도 있었네요."]]},{"goto": "wind"}]}
+    ]
+   }
+  },
+  {
+   "id": "wind",
+   "objective": "바람에 넘어가는 책장 붙잡기",
+   "checkpoint": true,
+   "hint": "번갈아 눌러 책장을 눌러 주세요",
+   "enter": [{"freeze": true},{"weather": {"to": "cloudy", "seconds": 3}}],
+   "rules": [{"type": "mash", "keys": ["A", "D"], "gauge": "sun", "add": 0.9}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [[null,"바람이 책 57권을 동시에 읽습니다. 속독입니다."]]}]}],
+   "goal": { "after": 12 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "a",
+   "objective": "빌려 간 사람을 찾아온 책. 30년 단골에게",
+   "checkpoint": true,
+   "talk": [{"who": "a", "text": "마른 책 보여 주기", "do": [{"say": [["30년 단골 독자", "이 책! 결말 직전에 반납일이었어. 30년 동안 범인을 몰라."]]},{"goto": "aq"}]}]
+  },
+  {
+   "id": "aq",
+   "objective": "결말을 알려 줄까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "말하지 마. 아니, 말해. 아니…",
+    "seconds": 16,
+    "answers": [{"text": "직접 읽으세요", "do": [{"gauge": {"sun": 6}},{"say": [["30년 단골 독자", "오늘 반납 안 할 거야. 이번엔 연체료 내고라도 다 읽는다."]]},{"goto": "b"}]},{"text": "범인은 집사예요", "do": [{"say": [["30년 단골 독자", "…집사가 안 나오는 책인데? 자네도 안 읽었구먼!"]]},{"goto": "b"}]}]
+   }
+  },
+  {
+   "id": "b",
+   "objective": "언덕 아래로 굴러간 마지막 한 권",
+   "checkpoint": true,
+   "hint": "소나기 예보까지 90초",
+   "rules": [
+    { "type": "timer", "seconds": 100, "label": "소나기", "end": [{"weather": {"to": "rain", "seconds": 2}},{"gauge": {"sun": -14}},{"time": 60}] },
+    { "type": "crowd", "style": "oncoming", "from": [-28,71], "to": [-85,140], "count": 3 }
+   ],
+   "talk": [{"who": "b", "text": "책 돌려 달라고 하기", "do": [{"goto": "bq"}]}]
+  },
+  {
+   "id": "bq",
+   "objective": "책 읽다 멈춘 학생",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "이거 주웠는데… 세 장만 더 읽으면 안 돼요?",
+    "seconds": 16,
+    "answers": [{"text": "같이 읽자", "do": [{"say": [["책 읽다 멈춘 학생", "(소리 내어 읽는다) \"그리고 비가 그쳤다.\" 와, 지금이랑 똑같아."]]},{"goto": "back"}]},{"text": "빌려 가면 되잖아", "do": [{"say": [["책 읽다 멈춘 학생", "도서관 카드가 없어요. …만들면 되는구나. 진짜 그러면 되네."]]},{"goto": "back"}]}]
+   }
+  },
+  {
+   "id": "back",
+   "objective": "소나기 전에 책을 품고 올라가기",
+   "checkpoint": true,
+   "to": [-52,-20],
+   "hint": "기울면 반대쪽 키로 버티세요. 빨리 가면 책이 흔들립니다",
+   "enter": [{"give": {"item": "books", "label": "책 더미"}},{"weather": {"to": "rain", "seconds": 12}}],
+   "rules": [
+    { "type": "carry", "item": "books", "label": "책 더미", "top": 5 },
+    { "type": "balance", "id": "sun", "sway": 1.1, "spill": 3 },
+    { "type": "crowd", "style": "oncoming", "from": [-66,117], "to": [-9,47], "count": 3 }
+   ],
+   "on": [{"when": {"near": {"to": "gu", "r": 6}}, "do": [{"say": [["구 조교", "우산을 드리죠. 규정상 책에게만 드리는 겁니다."]]},{"gauge": {"sun": 12}}]}],
+   "bonus": [
+    { "id": "s2-dry-perfect", "label": "57권 마른 정도 70% 이상 보존", "on": "leave", "when": {"gauge": {"id": "sun", "atLeast": 70}}, "money": 2000, "gold": 10, "line": ["구 조교", "도서관 사서보다 솜씨가 좋습니다. 연체료 1회 면제입니다."] }
+   ],
+   "goal": { "inside": {"at": [-52,-20], "r": 5} }
+  },
+  {
+   "id": "end1",
+   "objective": "57번째 책의 대출 카드",
+   "enter": [{"drop": true},{"say": [["모수진", "57권 다 왔어요. 마지막 책, 대출 카드가 비었네요. 첫 줄에 쓸래요?"]]}],
+   "ask": {
+    "who": "su",
+    "text": "이름 쓰면 반납해야 돼요. 기한은 2주.",
+    "seconds": 18,
+    "answers": [
+     {"text": "쓴다", "do": [{"flag": "s2-dry-solo-card"},{"say": [["모수진", "그럼 2주 뒤에 여기서 만나는 거네요. 책 때문에요. 책이요."]]},{"goto": "end"}]},
+     {"text": "같이 쓴다", "do": [{"flag": "s2-dry-shared-card"},{"say": [["모수진", "두 명은 규정에… 규정에 \"안 된다\"는 말은 없네요. 확인했어요."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ],
+ "reward": {
+  "money": 7000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s2-dry-solo-card"}, "money": 1000, "note": "2주 뒤 재회 약속 (+1,000원)" },
+   { "when": {"flag": "s2-dry-shared-card"}, "money": 1000, "note": "공동 대출 카드 1호 (+1,000원)" }
+  ]
+ }
+}

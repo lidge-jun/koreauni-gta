@@ -1,0 +1,74 @@
+{
+ "format": 1,
+ "id": "side.resurfacer-run",
+ "title": "세상에서 가장 느린 추격전",
+ "at": [-575,-535],
+ "prompt": "정빙기 몰고 정비소로 가기",
+ "when": { "credits": 15 },
+ "intro": [["링크장 소장", "정비소가 기숙사 앞이야. 최고 시속 18킬로. 서두르지 마. 서둘러도 똑같아."],["구 조교", "정지! …안 서셔도 됩니다. 걸어서 따라가겠습니다."]],
+ "success": ["정비소 도착. 구 조교는 옆에서 걷는 내내 상담을 마쳤습니다."],
+ "gold": ["상담 만족도 5.0. 구 조교가 엄지를 들었다가 급히 내렸습니다."],
+ "fail": { "bored": "구 조교가 하품을 했습니다. 추격 역사상 처음입니다.", "downed": "시속 18킬로에서도 사고는 납니다.", "caught": "잡혔습니다. 정확히는, 옆에 탔습니다.", "time": "정비소가 문을 닫았습니다. 거북이가 추월했습니다." },
+ "reward": { "money": 13000, "credits": 0, "flags": ["cap-resurfacer"], "note": "정빙기 호출: 링크 밖에서도 부를 수 있습니다" },
+ "medal": { "by": "gauge:mood", "better": "high", "gold": 80, "unit": "%" },
+ "vars": {  },
+ "places": { "a": [-624,-416], "b": [-524,-383], "end": [-482,-374] },
+ "cast": { "ice": {"type": "resurfacer", "at": [-568,-527]}, "gu": {"type": "assistant", "name": "구 조교", "at": [-572,-531], "brave": true} },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "mood",
+   "label": "구 조교의 흥미",
+   "start": 70,
+   "good": "high",
+   "perSecond": -0.55,
+   "changes": [{"on": "horn", "add": 3},{"on": "crash", "add": -12}],
+   "empty": [{"fail": "bored"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "a",
+   "checkpoint": true,
+   "objective": "언덕 아래까지 전력 질주(시속 18km)",
+   "to": "@a",
+   "enter": [{"seat": "ice"},{"follow": {"who": ["gu"], "gap": 3.5, "speed": 5.2}}],
+   "on": [{"when": {"after": 7}, "do": [{"say": [["구 조교", "요즘 고민은 없습니까? 저는 많습니다."]]}]}],
+   "goal": { "near": {"to": "@a", "r": 10} }
+  },
+  {
+   "id": "q1",
+   "objective": "걸으면서 하는 상담",
+   "ask": {
+    "who": "gu",
+    "text": "전공은 적성에 맞습니까?",
+    "seconds": 8,
+    "answers": [{"text": "호랑이가 전공이에요", "do": [{"gauge": {"mood": 14}},{"say": [["구 조교", "부전공은 도주겠군요."]]},{"goto": "b"}]},{"text": "모르겠어요", "do": [{"gauge": {"mood": 10}},{"say": [["구 조교", "정상입니다. 9년 차도 모릅니다."]]},{"goto": "b"}]},{"text": "노코멘트", "do": [{"gauge": {"mood": -14}},{"say": [["구 조교", "정빙기 소리만 들립니다. 웅웅."]]},{"goto": "b"}]}],
+    "silence": [{"gauge": {"mood": -10}},{"goto": "b"}]
+   }
+  },
+  {
+   "id": "b",
+   "checkpoint": true,
+   "objective": "내리막에서 과감하게(시속 19km)",
+   "to": "@b",
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["자전거 탄 꼬마", "아저씨들 느려요! 안녕히 계세요!"]]},{"gauge": {"mood": -8}}] },
+    { "when": {"after": 14}, "do": [{"say": [["구 조교", "방금 킥보드가 우리를 두 번 추월했습니다. 같은 킥보드가요."]]},{"gauge": {"mood": 6}}] }
+   ],
+   "goal": { "near": {"to": "@b", "r": 10} }
+  },
+  {
+   "id": "q2",
+   "objective": "걸으면서 하는 상담, 두 번째",
+   "ask": {
+    "who": "gu",
+    "text": "왜 도망칩니까?",
+    "seconds": 8,
+    "answers": [{"text": "쫓아오시니까요", "do": [{"gauge": {"mood": 8}},{"say": [["구 조교", "저는 도망치셔서 쫓는데요. …순환 논증이군요."]]},{"goto": "end1"}]},{"text": "재미있어서요", "do": [{"gauge": {"mood": 16}},{"say": [["구 조교", "…기록하지 않겠습니다. 저도 조금은."]]},{"goto": "end1"}]}],
+    "silence": [{"gauge": {"mood": -10}},{"goto": "end1"}]
+   }
+  },
+  { "id": "end1", "objective": "정비소 앞에 세우기", "to": "@end", "goal": {"near": {"to": "@end", "r": 10}} }
+ ]
+}

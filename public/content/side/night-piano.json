@@ -1,0 +1,110 @@
+{
+ "format": 1,
+ "id": "side.night-piano",
+ "title": "피아노가 타는 트럭",
+ "at": [-293,221],
+ "prompt": "한밤의 피아노 이사 돕기",
+ "when": { "all": [{"night": true},{"done": "story.s4-eve"}] },
+ "vars": { "n": 0 },
+ "intro": [["피아노 조율사", "이 피아노, 갈 곳이 없어. 네 집에 물어보고 제일 좋아하는 집에 줄 거야."],["나", "한밤중에요?"],["피아노 조율사", "밤에 좋은 소리가 낮에도 좋은 소리거든."]],
+ "success": ["피아노는 만두 가게로 갔습니다. 만두 찌는 소리와 같은 조라고 합니다."],
+ "gold": ["한 번도 부딪히지 않았습니다. 조율이 그대로입니다. 당신도 조율됐습니다."],
+ "fail": { "tune": "피아노가 삐쳤습니다. \"도\"가 \"미\"라고 우깁니다.", "downed": "피아노 밑에 누웠습니다. 울림이 좋은 자리입니다.", "caught": "야상곡 중에 상담이 시작됐습니다. 배경 음악이 좋았습니다." },
+ "medal": { "by": "gauge:tune", "better": "high", "gold": 80, "unit": "%" },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "tune",
+   "label": "조율",
+   "start": 90,
+   "good": "high",
+   "changes": [{"on": "crash", "add": -16},{"while": {"speed": {"atLeast": 12.5}}, "add": -2}],
+   "empty": [{"fail": "tune"}]
+  }
+ ],
+ "cast": { "t": {"type": "van", "at": [-296,211]} },
+ "steps": [
+  {
+   "id": "in",
+   "objective": "피아노를 싣고 출발",
+   "checkpoint": true,
+   "enter": [{"clock": "21:30"},{"weather": {"to": "clear", "seconds": 5}},{"seat": "t"},{"say": [["피아노 조율사", "62년 된 아가씨야. 방지턱에서 한숨을 쉬지. 들어 봐."]]}],
+   "goal": { "after": 4 }
+  },
+  {
+   "id": "one",
+   "objective": "첫 번째 집. 네거리 음악 학원",
+   "checkpoint": true,
+   "to": [-90,205],
+   "goal": { "all": [{"near": {"to": [-90,205], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "enter": [{"seat": "t"}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["피아노 조율사", "이 피아노로 세 명이 음대에 갔고, 한 명은 만두집을 열었어."]]}]}]
+  },
+  {
+   "id": "play1",
+   "objective": "학원 앞에서 한 소절 치기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 80, "keys": ["A", "W", "D"], "gauge": "tune", "hit": 1, "miss": 1}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["학원 원장 (창문에서)", "소리는 좋은데… 저희는 이제 헤드폰 끼는 피아노만 써요. 미안해요."]]}]}],
+   "goal": { "after": 12 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "two",
+   "objective": "두 번째 집. 시장 끝 만두 가게",
+   "checkpoint": true,
+   "to": [70,191],
+   "goal": { "all": [{"near": {"to": [70,191], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "enter": [{"seat": "t"}],
+   "on": [
+    { "when": {"after": 8}, "do": [{"say": [["피아노 조율사", "거절당한 피아노는 낮은 \"라\"가 조금 내려가. 사람도 그렇지."]]}] },
+    { "when": {"after": 17}, "do": [{"say": [[null,"멀리서 찜통 김이 오르는 소리가 납니다. 쉬이이. 피아노 줄이 떨립니다."]]}] }
+   ]
+  },
+  {
+   "id": "q",
+   "objective": "만두 가게 사장님이 멈췄다",
+   "checkpoint": true,
+   "ask": {
+    "text": "\"…그 피아노. 옆면에 만두 모양으로 긁힌 자국 있죠?\"",
+    "seconds": 18,
+    "answers": [{"text": "있어요", "do": [{"say": [["만두 가게 사장님", "제가 열한 살 때 긁었어요. 배고파서요. 그날 피아노를 그만뒀고요."]]},{"goto": "play2"}]},{"text": "사장님 피아노예요?", "do": [{"say": [["피아노 조율사", "만두집을 연 아이가… 자네였구먼. 이 아가씨가 길을 아네."]]},{"goto": "play2"}]}]
+   }
+  },
+  {
+   "id": "play2",
+   "objective": "사장님과 네 손으로 연주하기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 한 손에는 밀가루가 묻어 있습니다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 92, "keys": ["A", "D", "W", "D"], "gauge": "tune", "hit": 2, "miss": 1}],
+   "on": [
+    { "when": {"after": 7}, "do": [{"say": [["만두 가게 사장님", "손가락이 기억해요. 30년 동안 만두만 빚었는데… 이 손가락이."]]}] },
+    { "when": {"after": 14}, "do": [{"say": [[null,"시장의 늦은 불빛이 하나둘 창문을 엽니다."]]}] }
+   ],
+   "goal": { "after": 20 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "three",
+   "objective": "빈 트럭으로 돌아가기",
+   "checkpoint": true,
+   "to": [-150,206],
+   "goal": { "all": [{"near": {"to": [-150,206], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "enter": [{"seat": "t"}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["피아노 조율사", "트럭이 가벼워졌는데 왜 천천히 가나?"],["나", "조금 더 들리는 것 같아서요."]]}]}]
+  },
+  {
+   "id": "end1",
+   "objective": "조율사의 품삯",
+   "ask": {
+    "text": "\"돈 대신 조율 하나 해 주지. 자네는 어디 음이 안 맞나?\"",
+    "seconds": 20,
+    "answers": [{"text": "아침이요", "do": [{"say": [["피아노 조율사", "아침 음은 누구나 낮아. 따뜻한 물 한 잔이면 반음 올라가네."]]},{"goto": "end"}]},{"text": "마지막이요. 끝이 어려워요", "do": [{"say": [["피아노 조율사", "끝 음은 세게 치는 게 아니야. 떼지 않고 기다리는 거지. 사라질 때까지."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 0 }
+}

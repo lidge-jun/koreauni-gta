@@ -1,0 +1,49 @@
+{
+ "format": 1,
+ "id": "side.way-namecards",
+ "title": "명함 없는 명함 교환식",
+ "at": [20,-398],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s7-shuttle" },
+ "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["창업 동아리장", "네트워킹 행사입니다! 명함을 세 장 받아 오세요!"],["나", "저는 명함이 없는데요?"],["창업 동아리장", "여기 다 없어요. 그래서 손바닥에 씁니다."]],
+ "success": ["명함 세 장을 받았습니다. 손을 씻으면 인맥이 끊깁니다."],
+ "gold": ["세 사람이 서로도 연결됐습니다. 매출은 0원, 친구는 셋."],
+ "fail": { "downed": "\"누워서도 일하는 사람\"으로 소개됐습니다.", "caught": "구 조교는 진짜 명함을 줬습니다. 상담 예약용입니다." },
+ "cast": {
+  "o": { "type": "studentC", "name": "창업 동아리장", "at": [22,-396], "brave": true },
+  "a": { "type": "studentA", "name": "물 배달 대표", "at": [8,-389], "brave": true },
+  "b": { "type": "studentD", "name": "낮잠 앱 개발자", "at": [-4,-380], "brave": true },
+  "c": { "type": "resident", "name": "은퇴한 사장", "at": [-22,-370], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "첫 번째 대표와 인사",
+   "checkpoint": true,
+   "talk": [{"who": "a", "text": "손바닥 내밀기", "do": [{"say": [["물 배달 대표", "언덕 위로 물을 배달해요. 직원은 저, 대표도 저, 물도 제가 마셔요."]]},{"goto": "b"}]}]
+  },
+  {
+   "id": "b",
+   "objective": "두 번째 대표와 인사",
+   "checkpoint": true,
+   "talk": [{"who": "b", "text": "손바닥 내밀기", "do": [{"say": [["낮잠 앱 개발자", "쿨… 아, 네! 낮잠 앱입니다. 켜면 자요. 저도 못 켜 봤어요."]]},{"goto": "c"}]}]
+  },
+  { "id": "c", "objective": "세 번째 사람과 인사", "checkpoint": true, "talk": [{"who": "c", "text": "손바닥 내밀기", "do": [{"goto": "q"}]}] },
+  {
+   "id": "q",
+   "objective": "은퇴한 사장의 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "난 40년 장사하고 명함을 다 버렸어. 자네는 뭐 하는 사람인가?",
+    "seconds": 17,
+    "answers": [{"text": "아직 모르겠어요", "do": [{"say": [["은퇴한 사장", "제일 넓은 명함이네. 뒷면까지 비었어."]]},{"goto": "end"}]},{"text": "호랑이 타는 사람", "do": [{"say": [["은퇴한 사장", "그건 직업이 아니라… 아니, 부럽군. 직업이 아니라서."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

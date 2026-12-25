@@ -1,0 +1,121 @@
+{
+ "format": 1,
+ "id": "story.s1-shout",
+ "title": "자기소개는 크게",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "at": [-240,40],
+ "prompt": "자기소개 줄에 서기",
+ "when": { "done": "story.s1-lunch" },
+ "intro": [["한결 선배", "여기선 자기소개를 외쳐서 해. 옆 동네까지 들리게."],["나", "이름이 뭔지 까먹으면요?"],["한결 선배", "더 크게 외쳐. 다들 그렇게 해."]],
+ "success": ["이름과 학번과 민망함이 모두 전달됐습니다."],
+ "gold": ["안암역에서 답장이 왔습니다. \"네, 반갑습니다.\""],
+ "fail": { "quiet": "바람 소리가 더 컸습니다. 바람은 3학년이라고 합니다.", "downed": "자기소개서에 \"쓰러짐\"이 추가됐습니다.", "caught": "소음 민원이 자기소개보다 먼저 도착했습니다." },
+ "reward": {
+  "money": 5000,
+  "credits": 1,
+  "flags": ["voice"],
+  "note": "광장 사람들이 이름을 외웠습니다",
+  "branches": [
+   { "when": {"flag": "s1-nick-gorani"}, "money": 1000, "note": "공인 별명: 안암의 고라니 (+1,000원)" },
+   { "when": {"flag": "s1-nick-goguma"}, "money": 1000, "note": "공인 별명: 따뜻한 고구마 (+1,000원)" },
+   { "when": {"flag": "s1-nick-realname"}, "money": 1000, "note": "본명 사수 성공 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "gauge:voice", "better": "high", "gold": 92, "unit": "%" },
+ "vars": { "nick": 0, "zn": 0 },
+ "cast": {
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-241,38], "brave": true },
+  "a": { "type": "studentA", "name": "동기 1", "at": [-236,45], "brave": true },
+  "b": { "type": "studentB", "name": "동기 2", "at": [-245,36], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-234,34], "later": true, "brave": true },
+  "za": { "type": "studentA", "name": "지나가는 학생", "at": [-242,22], "brave": true },
+  "zb": { "type": "resident", "name": "귀 밝은 교수님", "at": [-245,73], "brave": true },
+  "zc": { "type": "studentD", "name": "이어폰 낀 학생", "at": [-249,6], "brave": true },
+  "zd": { "type": "studentC", "name": "한결 선배", "at": [-236,42], "brave": true }
+ },
+ "rules": [{"type": "gauge", "id": "voice", "label": "목소리", "start": 35, "good": "high", "perSecond": -0.6, "empty": [{"fail": "quiet"}]}],
+ "steps": [
+  {
+   "id": "first",
+   "objective": "박자에 맞춰 외치기",
+   "enter": [{"clock": "19:20"},{"weather": {"to": "clear", "seconds": 6}},{"freeze": true},{"say": [["나", "안녕! 하십니까!"]]}],
+   "rules": [{"type": "rhythm", "bpm": 80, "keys": ["A", "D"], "gauge": "voice", "hit": 6, "miss": 4}],
+   "on": [{"when": {"streak": 4}, "do": [{"say": [["한결 선배", "좋아! 배에서! 아니 옆 사람 배에서도!"]]}]}],
+   "goal": { "gauge": {"id": "voice", "atLeast": 70} }
+  },
+  {
+   "id": "nick",
+   "objective": "별명 정하기",
+   "enter": [{"freeze": false}],
+   "ask": {
+    "who": "a",
+    "text": "별명은 뭐예요? 평생 갑니다.",
+    "seconds": 10,
+    "answers": [
+     {"text": "호랑이 기사", "do": [{"set": {"nick": 1}},{"flag": "s1-nick-rider"},{"say": [["동기 1", "기사면 월급은 누가 줘요? 호랑이가?"]]},{"goto": "mic"}]},
+     {"text": "지하 2층", "do": [{"set": {"nick": 2}},{"flag": "s1-nick-pool"},{"say": [["동기 2", "아, 그 수영장 다니는 분!"]]},{"goto": "mic"}]},
+     {"text": "없는데요", "do": [{"set": {"nick": 3}},{"flag": "s1-nick-none"},{"say": [["동기 1", "\"없는데요\" 님, 반가워요! 적었습니다!"]]},{"goto": "mic"}]}
+    ]
+   }
+  },
+  {
+   "id": "mic",
+   "checkpoint": true,
+   "objective": "마이크를 잡고 한 번 더",
+   "enter": [{"freeze": true},{"say": [["한결 선배", "이번엔 마이크다. 조심해, 스피커가 학교 전체랑 연결돼 있거든."],["나", "네? 왜요?"]]}],
+   "rules": [{"type": "rhythm", "bpm": 104, "keys": ["W", "A", "D"], "gauge": "voice", "hit": 5, "miss": 4}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"say": [[null,"삐이이이. 도서관 창문이 하나씩 열립니다."]]},{"startle": {"r": 25}}] },
+    { "when": {"streak": 6}, "do": [{"say": [["창문 속 학생", "시끄러워요! 근데 발음은 좋아요!"]]}] }
+   ],
+   "bonus": [
+    { "id": "s1-shout-mic-pro", "label": "성량 폭발 90% 이상 돌파", "on": "leave", "when": {"gauge": {"id": "voice", "atLeast": 88}}, "money": 1500, "gold": 5, "line": ["구 조교", "음량은 과하지만 발음은 교과서급입니다."] }
+   ],
+   "goal": { "gauge": {"id": "voice", "atLeast": 85} }
+  },
+  {
+   "id": "end1",
+   "objective": "박수 받기",
+   "enter": [{"freeze": false},{"spawn": ["gu"]},{"say": [["구 조교", "민원 41건, 응원 42건입니다. 한 건 차이로 봐드립니다."],["복자 이모", "(창문 너머로) 목소리 좋네! 학생, 우리 가게에서 일해!"]]}],
+   "goal": { "after": 6 }
+  },
+  {
+   "id": "z1",
+   "objective": "광장 사람들이 별명을 다르게 들었다",
+   "checkpoint": true,
+   "enter": [{"say": [["지나가는 학생", "안녕, 고라니!"],["나", "…고라니? 나 그렇게 안 말했는데?"]]}],
+   "hint": "잘못 퍼진 별명을 바로잡으세요",
+   "talk": [
+    { "who": "za", "text": "뭐라고 들었는지 묻기", "do": [{"add": {"zn": 1}},{"say": [["지나가는 학생", "고라니 아니에요? 뛰는 게 딱 고라니던데. …그럼 말고요, 고라니."]]}] },
+    { "who": "zb", "text": "뭐라고 들었는지 묻기", "do": [{"add": {"zn": 1}},{"say": [["귀 밝은 교수님", "나는 \"고구마\"로 들었네. 출석부에 벌써 적었어. 연필로."]]}] },
+    { "who": "zc", "text": "뭐라고 들었는지 묻기", "do": [{"add": {"zn": 1}},{"say": [["이어폰 낀 학생", "저는 못 들었는데 옆 사람이 울었대요. 감동적이었나 봐요."]]}] }
+   ],
+   "goal": { "var": {"name": "zn", "is": 3} }
+  },
+  {
+   "id": "z2",
+   "objective": "다시 한번 제대로 외치기",
+   "checkpoint": true,
+   "hint": "Q로 크게 외치세요. 이번엔 또박또박",
+   "bonus": [
+    { "id": "s1-shout-echo", "label": "직접 Q로 우렁차게 외치기", "on": "live", "when": {"event": "shout"}, "money": 1000, "gold": 4, "line": ["귀 밝은 교수님", "자네 발성이라면 대강당 맨 뒷줄도 깨우겠네!"] }
+   ],
+   "goal": { "any": [{"event": "shout"},{"after": 9}] },
+   "leave": [{"say": [[null,"메아리가 돌아왔습니다. \"고구마~\" 메아리도 마음을 정했습니다."]]}]
+  },
+  {
+   "id": "z3",
+   "objective": "별명을 받아들일까?",
+   "ask": {
+    "who": "zd",
+    "text": "하하! 고라니든 고구마든, 하루 만에 이름 생긴 신입생은 처음 본다.",
+    "seconds": 18,
+    "answers": [
+     {"text": "고라니로 할게요", "do": [{"flag": "s1-nick-gorani"},{"say": [["한결 선배", "좋네. 고라니는 언덕에 강하거든. 잘 어울려."]]},{"goto": "end"}]},
+     {"text": "고구마로 할게요", "do": [{"flag": "s1-nick-goguma"},{"say": [["한결 선배", "따뜻하고 든든하지. 겨울에 인기 많겠다."]]},{"goto": "end"}]},
+     {"text": "제 이름은요?", "do": [{"flag": "s1-nick-realname"},{"say": [["한결 선배", "알지. 네 이름. 근데 별명은 남이 불러 주는 이름이야. 그것도 네 거야."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ]
+}

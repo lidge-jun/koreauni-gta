@@ -1,0 +1,44 @@
+{
+ "format": 1,
+ "id": "side.way-scarf",
+ "title": "두 색 목도리",
+ "at": [-432,226],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s3-lost" },
+ "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["뜨개질하는 학생", "큰일이에요. 반은 빨강, 반은 파랑. 정기전 날 이걸 어떻게 둘러요?"],["나", "왜 두 색으로 떴어요?"],["뜨개질하는 학생", "저는 여기고, 걔는 저쪽 학교니까요. 가운데서 실이 떨어졌어요."]],
+ "success": ["목도리가 완성됐습니다. 두 사람이 한 번에 둘러야 하는 길이입니다."],
+ "gold": ["가운데 줄은 보라색입니다. 빨강과 파랑을 같이 뜨면 그렇습니다."],
+ "fail": { "downed": "목도리를 덮고 누웠습니다. 따뜻합니다. 편파적이지 않습니다.", "caught": "구 조교가 자기 목도리도 떠 달라고 했습니다." },
+ "cast": { "o": {"type": "studentB", "name": "뜨개질하는 학생", "at": [-430,228], "brave": true}, "m": {"type": "resident", "name": "실 파는 아주머니", "at": [-411,227], "brave": true} },
+ "steps": [
+  { "id": "t", "objective": "실 파는 아주머니에게 물어보기", "checkpoint": true, "talk": [{"who": "m", "text": "가운데 색 고르기", "do": [{"goto": "q"}]}] },
+  {
+   "id": "q",
+   "objective": "빨강과 파랑 사이의 색",
+   "checkpoint": true,
+   "ask": {
+    "who": "m",
+    "text": "사이라… 싸울 색이야, 섞일 색이야?",
+    "seconds": 16,
+    "answers": [{"text": "섞일 색", "do": [{"say": [["실 파는 아주머니", "그럼 두 실을 같이 잡고 떠. 새 실 살 필요도 없어."]]},{"goto": "b"}]},{"text": "하얀색", "do": [{"say": [["실 파는 아주머니", "휴전선이네. …에이, 그냥 두 실을 같이 잡고 떠 봐."]]},{"goto": "b"}]}]
+   }
+  },
+  { "id": "b", "objective": "돌아가서 같이 뜨기", "checkpoint": true, "talk": [{"who": "o", "text": "실 끝을 같이 잡기", "do": [{"goto": "k"}]}] },
+  {
+   "id": "k",
+   "objective": "겉뜨기, 안뜨기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 A와 D를 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "knit", "label": "목도리", "start": 50, "good": "high"},{"type": "rhythm", "bpm": 84, "keys": ["A", "D"], "gauge": "knit", "hit": 6, "miss": 3}],
+   "on": [{"when": {"after": 5}, "do": [{"say": [["뜨개질하는 학생", "경기는 져도 되는데 코는 빠지면 안 돼요."]]}]}],
+   "goal": { "after": 12 },
+   "leave": [{"freeze": false},{"say": [["뜨개질하는 학생", "(전화) 야, 너 목 길이 몇이야? 아니, 그냥 와. 같이 두르게."]]}]
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

@@ -1,0 +1,77 @@
+{
+ "format": 1,
+ "auto": true,
+ "radius": 14,
+ "delay": 1,
+ "id": "side.event-papers",
+ "title": "날아간 리포트",
+ "at": [-196,-26],
+ "when": { "done": "story.s1-pool" },
+ "intro": [["허둥대는 학생", "어어어! 내 리포트! 마감 4분 전인데!"]],
+ "success": ["리포트 제출 완료. 7쪽에 신발 자국이 있지만 내용은 더 좋아졌습니다."],
+ "gold": ["한 장도 안 놓쳤습니다. 학생이 참고 문헌에 당신을 적었습니다."],
+ "fail": { "time": "마감이 지났습니다. 교수님도 아직 안 냈다고 합니다.", "downed": "종이에 졌습니다.", "caught": "종이만 남기고 잡혀갔습니다." },
+ "reward": { "money": 3000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
+ "vars": { "n": 0 },
+ "cast": {
+  "s": { "type": "studentD", "name": "허둥대는 학생", "at": [-198,-20], "brave": true },
+  "zp": { "type": "drone", "name": "4쪽 붙은 비둘기", "at": [-225,43], "brave": true, "solid": false, "later": true },
+  "zo": { "type": "studentB", "name": "리포트 주인", "at": [-318,146], "brave": true }
+ },
+ "rules": [],
+ "steps": [
+  {
+   "id": "grab",
+   "objective": "날아가는 종이 여섯 장 잡기",
+   "rules": [
+    { "type": "wind", "x": 2, "z": 2.4, "gust": 1 },
+    { "type": "collect", "items": [[-200,-34],[-199,-36],[-208,-26],[-213,-21],[-204,-16],[-192,-34]], "label": "리포트", "count": "n", "r": 2 },
+    { "type": "timer", "seconds": 50, "label": "마감" }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [["허둥대는 학생", "5쪽은 안 주워도 돼요! 거긴 저도 뭔지 몰라요!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 6} }
+  },
+  {
+   "id": "z1",
+   "objective": "종이에 적힌 이름 확인하기",
+   "checkpoint": true,
+   "ask": {
+    "text": "여섯 장의 쪽 번호가 1, 2, 3, 5, 6, 7입니다.",
+    "seconds": 16,
+    "answers": [{"text": "4쪽을 찾자", "do": [{"say": [["나", "하필 결론이 있는 쪽이네. 4쪽에 결론이라니, 급했구나."]]},{"goto": "z2"}]},{"text": "4쪽은 원래 없다", "do": [{"say": [[null,"바람이 불어 4쪽이 머리 위를 지나갔습니다. 있었습니다."]]},{"goto": "z2"}]}]
+   }
+  },
+  {
+   "id": "z2",
+   "objective": "비둘기 발에 붙은 4쪽 쫓기",
+   "checkpoint": true,
+   "to": "zp",
+   "hint": "비둘기도 떼고 싶어 합니다",
+   "enter": [{"spawn": ["zp"]},{"walk": {"who": "zp", "to": [-242,22], "speed": 3.8, "then": [{"walk": {"who": "zp", "to": [-242,58], "speed": 4, "then": [{"stop": ["zp"]}]}}]}}],
+   "goal": { "near": {"to": "zp", "r": 2.4} },
+   "leave": [{"say": [[null,"비둘기가 한 발로 서서 기다려 줬습니다. 4쪽에는 발자국 각주가 달렸습니다."]]}]
+  },
+  {
+   "id": "z3",
+   "objective": "마감 전에 주인에게 달리기",
+   "checkpoint": true,
+   "enter": [{"remove": ["zp"]},{"boost": {"seconds": 3, "speed": 8.4}},{"say": [["휴대폰", "[안내] 리포트 제출함이 5분 뒤 잠깁니다."]]}],
+   "rules": [
+    { "type": "timer", "seconds": 70, "label": "제출 마감", "end": [{"say": [["리포트 주인", "조교님이 화장실에 가셨대요! 아직 열려 있어요!"]]},{"time": 40}] },
+    { "type": "crowd", "style": "oncoming", "from": [-245,73], "to": [-302,125], "count": 3 }
+   ],
+   "talk": [{"who": "zo", "text": "리포트 돌려주기", "do": [{"say": [["리포트 주인", "순서까지 맞춰서?! …4쪽에 이 발자국은 뭐예요?"]]},{"goto": "z4"}]}]
+  },
+  {
+   "id": "z4",
+   "objective": "발자국 각주를 어떻게 할까?",
+   "ask": {
+    "who": "zo",
+    "text": "지울 시간이 없어요! 뭐라고 설명하죠?",
+    "seconds": 16,
+    "answers": [{"text": "\"현장 검증 흔적\"", "do": [{"say": [["리포트 주인", "제목이 \"도시 비둘기의 이동\"이니까… 완벽한데요?!"]]},{"goto": "end"}]},{"text": "그냥 내자", "do": [{"say": [["리포트 주인", "(제출함에 넣는다) …점수 나왔어요. \"각주가 인상적\". A래요!"]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

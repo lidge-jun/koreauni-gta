@@ -1,0 +1,16 @@
+[package]
+name = "anam-sim"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic traffic, crowd and pursuit simulation"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Synthetic town and nav.bin writer. Needed by the tests and examples, never by the game.
+town = []
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

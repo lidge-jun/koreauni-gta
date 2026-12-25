@@ -1,0 +1,79 @@
+{
+ "format": 1,
+ "id": "side.rain-frogs",
+ "title": "개구리 횡단보도",
+ "at": [-225,195],
+ "prompt": "빗길의 개구리들 건네주기",
+ "when": { "all": [{"weather": "rain"},{"done": "story.s2-enroll"}] },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["개구리 연구원", "비만 오면 서른 마리가 길을 건너요! 하필 자전거 도로로요!"],["나", "왜 건너는데요?"],["개구리 연구원", "저쪽 웅덩이가 더 좋대요. 제가 물어봤어요. 개굴이라고 했어요."]],
+ "success": ["개구리들이 전부 건너갔습니다. 다음 비에는 돌아올 예정입니다."],
+ "gold": ["한 마리도 안 울렸습니다. 원래 우는 애들인데 말입니다."],
+ "fail": { "flat": "자전거가 급정거했습니다. 개구리는 무사하고 자전거가 삐쳤습니다.", "downed": "개구리 하나가 이마에 앉아 있었습니다.", "caught": "개구리 서른 마리 앞에서 상담을 받았습니다." },
+ "medal": { "by": "gauge:frog", "better": "high", "gold": 70, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "frog", "label": "개구리 안전", "start": 85, "good": "high", "perSecond": -0.4, "empty": [{"fail": "flat"}]}],
+ "cast": {
+  "o": { "type": "studentB", "name": "개구리 연구원", "at": [-223,193], "brave": true },
+  "f": { "type": "drone", "name": "대장 개구리", "at": [-249,195], "brave": true, "solid": false },
+  "b": { "type": "studentA", "name": "자전거 탄 배달원", "at": [-309,198], "brave": true, "patrol": [[-309,198],[-279,197]], "speed": 2 }
+ },
+ "steps": [
+  {
+   "id": "sign",
+   "objective": "임시 표지판 네 개 세우기",
+   "checkpoint": true,
+   "hint": "자전거가 오기 전에",
+   "rules": [{"type": "collect", "items": [[-235,194],[-249,195],[-264,196],[-279,197]], "label": "\"개구리 우선\"", "count": "n", "take": [{"gauge": {"frog": 4}}]}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "글씨가 번져서 \"개구 우선\"이 됐네. 입 벌린 사람 우선…?"]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  { "id": "b", "objective": "자전거 세우기", "checkpoint": true, "talk": [{"who": "b", "text": "멈춰 달라고 하기", "do": [{"goto": "bq"}]}] },
+  {
+   "id": "bq",
+   "objective": "배달원에게 뭐라고 할까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "배달 늦으면 제가 물어내야 해요. 개구리가 대신 내 주나요?",
+    "seconds": 14,
+    "answers": [{"text": "3분만 같이 막아 줘요", "do": [{"gauge": {"frog": 10}},{"say": [["자전거 탄 배달원", "3분… 좋아요. 자전거를 가로로 세울게요. 이게 바리케이드죠."]]},{"goto": "lead"}]},{"text": "손님께 사진 보내요", "do": [{"gauge": {"frog": 14}},{"say": [["자전거 탄 배달원", "(찰칵) 손님 답장. \"천천히 오세요. 개구리 이름은요?\" …착한 손님이다!"]]},{"goto": "lead"}]}]
+   }
+  },
+  {
+   "id": "lead",
+   "objective": "대장 개구리 뒤를 천천히 따라가기",
+   "checkpoint": true,
+   "to": "f",
+   "hint": "곁 6m. 뛰면 전부 흩어집니다",
+   "enter": [
+    { "walk": {"who": "f", "to": [-264,196], "speed": 1.4, "then": [{"walk": {"who": "f", "to": [-279,197], "speed": 1.4, "then": [{"walk": {"who": "f", "to": [-309,198], "speed": 1.4}}]}}]} }
+   ],
+   "rules": [{"type": "limit", "speed": 3},{"type": "near", "who": "f", "r": 6, "seconds": 20, "done": [{"goto": "jump"}]}],
+   "on": [
+    { "when": {"after": 8}, "do": [{"say": [[null,"서른 마리가 한 줄로 뜁니다. 점프 순서도 정해져 있습니다."]]}] },
+    { "when": {"after": 15}, "do": [{"say": [["개구리 연구원", "저 뒤에서 세 번째, 매번 새치기해요. 이름이 \"4호\"인데 늘 3번째예요."]]}] }
+   ]
+  },
+  {
+   "id": "jump",
+   "objective": "개구리 박자로 같이 뛰기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 폴짝, 폴짝",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "rhythm", "bpm": 86, "keys": ["Space", "A", "Space", "D"], "gauge": "frog", "hit": 2, "miss": 1}],
+   "goal": { "after": 14 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "end1",
+   "objective": "웅덩이 앞에서",
+   "ask": {
+    "who": "o",
+    "text": "4호가 당신을 보고 있어요. 한마디 해 주세요.",
+    "seconds": 16,
+    "answers": [{"text": "개굴", "do": [{"say": [[null,"서른 마리가 일제히 대답했습니다. 무슨 뜻인지는 몰라도 좋은 뜻 같습니다."]]},{"goto": "end"}]},{"text": "다음 비에 또 보자", "do": [{"say": [["개구리 연구원", "4호가 고개를 끄덕… 아, 파리 먹은 거네요. 그래도 끄덕인 걸로 해요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

@@ -1,0 +1,106 @@
+{
+ "format": 1,
+ "id": "story.s5-menu",
+ "title": "이름 없는 메뉴",
+ "chapter": "5학기 겨울 · 불 꺼진 골목",
+ "at": [-420,350],
+ "prompt": "복자 이모의 새 메뉴 개발 돕기",
+ "when": { "done": "story.s5-dark" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["복자 이모", "다시 여는 김에 새 거 하나 만든다. 맛은 네가 봐."],["나", "어떤 맛이요?"],["복자 이모", "몰라. 떠난 애들이 뭐가 그리웠나, 그거 넣을 거야."]],
+ "success": ["메뉴 이름은 \"또 와\"입니다. 재료는 매일 바뀝니다."],
+ "gold": ["네 가지 기억이 전부 들어갔습니다. 첫 손님이 두 줄을 포장했습니다."],
+ "fail": { "cold": "밥이 식었습니다. 이모가 \"다시\"라고 했습니다. 혼내는 \"다시\"가 아니었습니다.", "downed": "시식하다 누웠습니다. 맛있어서였습니다.", "caught": "구 조교가 시식단에 합류했습니다. 별점이 짭니다." },
+ "medal": { "by": "gauge:rice", "better": "high", "gold": 50, "unit": "%" },
+ "reward": { "money": 7000, "credits": 1, "flags": ["menu"] },
+ "rules": [{"type": "gauge", "id": "rice", "label": "밥 온도", "start": 95, "good": "high", "perSecond": -0.4, "empty": [{"fail": "cold"}]}],
+ "cast": {
+  "b": { "type": "shopkeeper", "name": "복자 이모", "at": [-420,352], "brave": true },
+  "a": { "type": "resident", "name": "단골 할아버지", "at": [-424,264], "brave": true },
+  "c": { "type": "shopkeeper", "name": "단골 이삿짐 사장님", "at": [-396,207], "brave": true },
+  "d": { "type": "studentD", "name": "휴가 나온 단골", "at": [-512,206], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-418,408], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "첫 번째 기억. 단골 할아버지",
+   "checkpoint": true,
+   "enter": [{"clock": "17:00"},{"weather": {"to": "cloudy", "seconds": 5}}],
+   "talk": [{"who": "a", "text": "그리운 맛 묻기", "do": [{"say": [["단골 할아버지", "맛은 몰라. 겨울에 김이 올라와서 안경이 하얘지던 거. 그게 좋았어."]]},{"goto": "steam"}]}]
+  },
+  {
+   "id": "steam",
+   "objective": "김이 나는 국물 재료 네 개 모으기",
+   "checkpoint": true,
+   "rules": [{"type": "collect", "items": [[-424,250],[-426,234],[-422,221],[-418,209]], "label": "국물 재료", "count": "n", "take": [{"gauge": {"rice": 2}}]}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "무, 멸치, 그리고… 이건 할아버지 안경닦이네."]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  { "id": "c", "objective": "두 번째 기억. 이삿짐 사장님", "checkpoint": true, "talk": [{"who": "c", "text": "그리운 맛 묻기", "do": [{"goto": "cq"}]}] },
+  {
+   "id": "cq",
+   "objective": "사장님의 기억",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "짐 나르다 한 손으로 먹었어. 꼬투리가 삐져나온 거. 왜 맛있었을까?",
+    "seconds": 16,
+    "answers": [{"text": "배고파서요", "do": [{"say": [["단골 이삿짐 사장님", "그것도 맞는데, 이모가 꼬투리만 모아서 줬거든. 제일 두꺼운 데로."]]},{"goto": "d"}]},{"text": "한 손이라서요", "do": [{"gauge": {"rice": 4}},{"say": [["단골 이삿짐 사장님", "…그래. 다른 손으로는 늘 짐을 들고 있었지. 한 손에 쥐어지게 해 줘."]]},{"goto": "d"}]}]
+   }
+  },
+  {
+   "id": "d",
+   "objective": "세 번째 기억. 멀리 있는 단골에게 달려가기",
+   "checkpoint": true,
+   "hint": "버스 시간까지 70초. 휴가가 끝나갑니다",
+   "enter": [{"boost": {"seconds": 3, "speed": 8.4}}],
+   "rules": [
+    { "type": "timer", "seconds": 80, "label": "복귀 버스", "end": [{"say": [["휴가 나온 단골", "기사님이 한 번만 봐주신대요! 빨리요!"]]},{"time": 40}] },
+    { "type": "crowd", "style": "oncoming", "from": [-424,199], "to": [-512,205], "count": 3 }
+   ],
+   "talk": [{"who": "d", "text": "그리운 맛 묻기", "do": [{"say": [["휴가 나온 단골", "소리요. 이모가 \"또 와\" 하는 소리. 부대에서는 그 말을 아무도 안 해요."]]},{"goto": "gu"}]}]
+  },
+  {
+   "id": "gu",
+   "objective": "네 번째 기억. 뜻밖의 손님",
+   "checkpoint": true,
+   "to": "gu",
+   "enter": [{"gauge": {"rice": 18}}],
+   "talk": [{"who": "gu", "text": "그리운 맛 묻기", "do": [{"goto": "gq"}]}]
+  },
+  {
+   "id": "gq",
+   "objective": "구 조교의 기억",
+   "checkpoint": true,
+   "ask": {
+    "who": "gu",
+    "text": "저는… 공연 끝나고 먹던 김밥이 있었습니다. 단무지가 두 개였죠.",
+    "seconds": 16,
+    "answers": [{"text": "단무지 두 개요?", "do": [{"say": [["구 조교", "하나는 박자였습니다. 오독, 오독. …농담입니다. 처음 해 봤습니다."]]},{"goto": "roll"}]},{"text": "지금은 안 오셨어요?", "do": [{"say": [["구 조교", "드럼을 그만두니 갈 이유가 없는 줄 알았습니다. 배는 계속 고팠는데."]]},{"goto": "roll"}]}]
+   }
+  },
+  { "id": "roll", "objective": "이모와 함께 말기", "checkpoint": true, "to": "b", "talk": [{"who": "b", "text": "김발 앞에 서기", "do": [{"goto": "roll2"}]}] },
+  {
+   "id": "roll2",
+   "objective": "꾹, 꾹, 돌리고, 꾹",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 급하면 터집니다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "ro", "label": "김밥", "start": 20, "good": "high"},{"type": "rhythm", "bpm": 76, "keys": ["A", "D", "W", "A"], "gauge": "ro", "hit": 7, "miss": 2}],
+   "on": [{"when": {"after": 8}, "do": [{"say": [["복자 이모", "힘 빼. 안에 든 게 네 사람이야. 살살 안아야지."]]}]}],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "name",
+   "objective": "메뉴판의 빈칸",
+   "ask": {
+    "who": "b",
+    "text": "이름은 뭐로 하냐. 난 이름 짓는 건 소질 없다. 외우기만 하지.",
+    "seconds": 18,
+    "answers": [{"text": "\"또 와\"", "do": [{"say": [["복자 이모", "…그건 내가 하는 말이잖아. 메뉴판에 쓰면 닳지도 않겠네. 그래."]]},{"goto": "end"}]},{"text": "손님 이름으로", "do": [{"say": [["복자 이모", "날마다 바꾸자고? 1,204일 치 메뉴가 생겼네. 3년은 장사해야겠다."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "format": 1,
+ "id": "side.way-candle",
+ "title": "촛불이 꺼지기 전에",
+ "at": [-565,405],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s5-quiet" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["케이크 든 학생", "불 켠 채로 가야 돼요! 룸메이트가 생일인데 정전이래요!"],["나", "켠 채로요? 이 바람에?"],["케이크 든 학생", "라이터가 하나 남은 성냥이에요. 성냥 하나요."]],
+ "success": ["촛불 하나로 방이 환해졌습니다. 소원은 \"불 들어오게 해 주세요\"였습니다."],
+ "gold": ["촛불이 한 번도 안 흔들렸습니다. 룸메이트가 소원을 두 개 빌었습니다."],
+ "fail": { "out": "촛불이 꺼졌습니다. 달빛으로 대신했습니다. 나쁘지 않았습니다.", "downed": "케이크는 살았습니다. 당신만 꺼졌습니다.", "caught": "케이크 한 조각으로 상담이 짧아졌습니다." },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "fire",
+   "label": "촛불",
+   "start": 90,
+   "good": "high",
+   "changes": [{"while": {"speed": {"atLeast": 4.4}}, "add": -10},{"while": {"speed": {"atMost": 1}}, "add": 6},{"on": "bump", "add": -8}],
+   "empty": [{"fail": "out"}]
+  }
+ ],
+ "cast": { "a": {"type": "studentB", "name": "케이크 든 학생", "at": [-567,407], "brave": true}, "r": {"type": "studentC", "name": "룸메이트", "at": [-536,456], "brave": true} },
+ "steps": [
+  {
+   "id": "go",
+   "objective": "촛불을 지키며 걷기",
+   "to": "r",
+   "hint": "빨리 걸으면 꺼집니다. 멈추면 불꽃이 살아납니다",
+   "enter": [{"give": {"item": "cake", "label": "촛불 케이크"}}],
+   "rules": [
+    { "type": "carry", "item": "cake", "label": "촛불 케이크", "top": 4 },
+    { "type": "limit", "speed": 3.6 },
+    { "type": "wind", "x": 0.8, "z": 0.8, "gust": 1 },
+    { "type": "random", "every": [6,9], "most": 3, "pick": [{"do": [{"gauge": {"fire": -10}},{"say": [[null,"골목 바람! 불꽃이 납작해졌다가 간신히 일어납니다."]]}]},{"do": [{"gauge": {"fire": 8}},{"say": [["케이크 든 학생", "제가 등으로 막을게요! 저 등은 넓어요!"]]}]}] }
+   ],
+   "talk": [{"who": "r", "text": "케이크 건네기", "do": [{"drop": true},{"say": [["룸메이트", "…정전이라 생일도 취소된 줄 알았는데. 이 불, 어디서부터 온 거야?"]]},{"goto": "q"}]}]
+  },
+  {
+   "id": "q",
+   "objective": "소원 빌기 전에",
+   "ask": {
+    "who": "r",
+    "text": "같이 불어요. 하나, 둘… 잠깐, 끄면 깜깜한데?",
+    "seconds": 18,
+    "answers": [{"text": "끄지 말자", "do": [{"say": [["케이크 든 학생", "그럼 소원이 안 이뤄지는데… 아, 벌써 이뤄졌구나. 불이 있네."]]},{"goto": "end"}]},{"text": "셋에 불자", "do": [{"say": [[null,"후. 깜깜해진 순간, 골목 전체에 불이 들어왔습니다. 우연입니다. 아마도."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

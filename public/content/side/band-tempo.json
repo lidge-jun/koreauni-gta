@@ -1,0 +1,70 @@
+{
+ "format": 1,
+ "id": "side.band-tempo",
+ "title": "합주는 발걸음부터",
+ "at": [-232,52],
+ "prompt": "밴드 \"소음대책위원회\" 모으기",
+ "when": { "done": "story.s1-shout" },
+ "intro": [["베이스", "드러머가 말로만 박자를 줘요. 스틱을 잃어버려서."],["드러머", "빠르게! …라고 하면 빠르게 걸어 주세요. 몸으로 익히는 거예요."]],
+ "success": ["넷의 발소리가 노래가 됐습니다. 제목은 \"3층입니다 조용히 해 주세요\"."],
+ "gold": ["지나가던 사람 다섯 명이 발을 맞추다 약속에 늦었습니다."],
+ "fail": { "off": "박자가 네 갈래로 갈라졌습니다. 재즈라고 우겨 보세요.", "downed": "쓰러지는 소리가 정확히 4박이었습니다.", "caught": "밴드 이름 때문에 오해받았습니다." },
+ "reward": { "money": 7000, "credits": 0 },
+ "medal": { "by": "gauge:beat", "better": "high", "gold": 82, "unit": "%" },
+ "vars": { "n": 0 },
+ "cast": {
+  "b": { "type": "studentA", "name": "베이스", "at": [-230,55], "brave": true },
+  "d": { "type": "studentC", "name": "드러머", "at": [-234,56], "brave": true },
+  "k": { "type": "studentD", "name": "건반", "at": [-229,50], "brave": true }
+ },
+ "rules": [
+  { "type": "gauge", "id": "beat", "label": "박자", "start": 60, "good": "high", "empty": [{"fail": "off"}] },
+  { "type": "followers", "who": ["b", "d", "k"], "count": "n", "gap": 1.6, "speed": 7, "stray": 60 }
+ ],
+ "steps": [
+  {
+   "id": "mid",
+   "checkpoint": true,
+   "objective": "\"보통 빠르기로!\" 그냥 걷기",
+   "to": [-248,76],
+   "enter": [{"say": [["드러머", "보통 빠르기! 안단테! 산책!"]]}],
+   "rules": [
+    { "type": "gauge", "id": "a1", "label": "걷기", "start": 0, "good": "high", "show": false, "changes": [{"while": {"speed": {"atLeast": 3.4, "atMost": 5.2}}, "add": 17}], "full": [{"gauge": {"beat": 14}},{"goto": "fast"}] }
+   ],
+   "on": [{"when": {"speed": {"atLeast": 6}}, "do": [{"gauge": {"beat": -6}},{"say": [["드러머", "빨라요! 심장이 먼저 가요!"]]}], "again": 2.5}]
+  },
+  {
+   "id": "fast",
+   "checkpoint": true,
+   "objective": "\"빠르게!\" 달리기",
+   "to": [-215, -18],
+   "enter": [{"say": [["드러머", "프레스토! 버스 놓친 사람처럼!"]]}],
+   "rules": [
+    { "type": "gauge", "id": "a2", "label": "달리기", "start": 0, "good": "high", "show": false, "changes": [{"while": {"speed": {"atLeast": 6}}, "add": 19}], "full": [{"gauge": {"beat": 14}},{"goto": "slow"}] }
+   ],
+   "on": [{"when": {"all": [{"after": 2.5},{"speed": {"atMost": 5.4}}]}, "do": [{"gauge": {"beat": -6}},{"say": [["베이스", "늦어요! 버스 갔어요!"]]}], "again": 2.5}]
+  },
+  {
+   "id": "slow",
+   "checkpoint": true,
+   "objective": "\"아주 느리게!\" 웅크려 걷기",
+   "hint": "C를 누르고 걷기",
+   "to": [-218,-112],
+   "enter": [{"say": [["드러머", "라르고! 새벽에 물 마시러 가는 사람처럼!"]]}],
+   "rules": [
+    { "type": "gauge", "id": "a3", "label": "느리게", "start": 0, "good": "high", "show": false, "changes": [{"while": {"speed": {"atLeast": 0.6, "atMost": 2.8}}, "add": 17}], "full": [{"gauge": {"beat": 14}},{"goto": "stop"}] }
+   ],
+   "on": [{"when": {"all": [{"after": 2.5},{"speed": {"atLeast": 3.4}}]}, "do": [{"gauge": {"beat": -6}},{"say": [["건반", "엄마 깨요! 엄마 깨!"]]}], "again": 2.5}]
+  },
+  {
+   "id": "stop",
+   "objective": "\"쉼표!\" 그대로 멈추기",
+   "hint": "손을 떼세요",
+   "enter": [{"say": [["드러머", "쉼표! 음악에서 제일 어려운 거!"]]}],
+   "on": [
+    { "when": {"still": 2.5}, "do": [{"gauge": {"beat": 12}},{"say": [["베이스", "…방금 우리 좀 멋있었다."]]},{"finish": true}] },
+    { "when": {"all": [{"after": 2},{"speed": {"atLeast": 2}}]}, "do": [{"gauge": {"beat": -8}},{"say": [["드러머", "쉬라고요! 쉬는 것도 연주예요!"]]}], "again": 3 }
+   ]
+  }
+ ]
+}

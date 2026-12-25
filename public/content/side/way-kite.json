@@ -1,0 +1,51 @@
+{
+ "format": 1,
+ "id": "side.way-kite",
+ "title": "연이 학교를 구경한다",
+ "at": [-263,95],
+ "auto": true,
+ "radius": 20,
+ "delay": 1,
+ "when": { "done": "story.s1-shout" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["연 날리는 할아버지", "줄이 끊어졌어! 저 연이 40년 된 건데!"],[null,"가오리연이 건물 사이로 유유히 지나갑니다. 신난 것 같습니다."]],
+ "success": ["연이 돌아왔습니다. 꼬리에 새 친구 둘을 달고요."],
+ "gold": ["연이 땅에 닿기 전에 잡았습니다. 할아버지가 한 번 날리게 해 줬습니다."],
+ "fail": { "time": "연이 북쪽으로 유학을 갔습니다.", "downed": "연 대신 당신이 땅에 내려왔습니다.", "caught": "연의 비행 경로에 상담실이 있었습니다." },
+ "rules": [{"type": "timer", "seconds": 80, "label": "바람"}],
+ "cast": {
+  "o": { "type": "resident", "name": "연 날리는 할아버지", "at": [-266,97], "brave": true },
+  "k": { "type": "drone", "name": "가오리연", "at": [-285,105], "brave": true, "solid": false }
+ },
+ "steps": [
+  {
+   "id": "run",
+   "objective": "연을 따라 달리기",
+   "to": "k",
+   "hint": "바람이 멈추면 연도 멈춥니다. 그때 다가가세요",
+   "enter": [{"walk": {"who": "k", "to": [-309,132], "speed": 4.4, "then": [{"stop": ["k"]}]}}],
+   "on": [{"when": {"after": 9}, "do": [{"walk": {"who": "k", "to": [-337,170], "speed": 4.8, "then": [{"stop": ["k"]}]}}]}],
+   "goal": { "all": [{"near": {"to": "k", "r": 2.6}},{"after": 4}] }
+  },
+  {
+   "id": "q",
+   "objective": "나뭇가지에 걸린 연줄",
+   "checkpoint": true,
+   "ask": {
+    "text": "줄이 셋으로 엉켰습니다. 빨강, 하양, 파랑.",
+    "seconds": 16,
+    "answers": [{"text": "빨강을 당긴다", "do": [{"say": [[null,"누군가의 빨래 양말이 딸려 왔습니다. 연과는 무관합니다."]]},{"goto": "back"}]},{"text": "하양을 당긴다", "do": [{"say": [[null,"연이 고개를 끄덕이며 내려왔습니다. 정답이었나 봅니다."]]},{"goto": "back"}]},{"text": "기다린다", "do": [{"say": [[null,"바람이 대신 풀어 줬습니다. 바람이 미안했던 모양입니다."]]},{"goto": "back"}]}]
+   }
+  },
+  {
+   "id": "back",
+   "objective": "할아버지에게 연 돌려주기",
+   "checkpoint": true,
+   "enter": [{"remove": ["k"]},{"give": {"item": "kite", "label": "가오리연"}}],
+   "rules": [{"type": "carry", "item": "kite", "label": "가오리연"},{"type": "wind", "x": 1.4, "z": -1, "gust": 1.4}],
+   "talk": [{"who": "o", "text": "연 돌려주기", "do": [{"say": [["연 날리는 할아버지", "40년 동안 처음으로 줄 없이 날았구먼. 얼마나 좋았을까."]]},{"finish": true}]}]
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

@@ -1,0 +1,86 @@
+{
+ "format": 1,
+ "id": "story.s1-name",
+ "title": "과제에게 이름을",
+ "chapter": "1학기 봄 · 아무도 길을 모른다",
+ "auto": true,
+ "delay": 3,
+ "when": { "done": "opening" },
+ "intro": [["나", "타고 나니까 정이 드네. 이름부터 짓자."]],
+ "success": ["등록 서류에 \"과제\"라고 적혔습니다. 이제 매일 과제를 타고 다닙니다."],
+ "gold": ["과제가 처음으로 제때 끝났습니다."],
+ "fail": { "time": "소시지가 식었습니다. 호랑이는 식은 것을 먹지 않습니다.", "downed": "과제에 깔렸습니다. 흔한 일입니다.", "caught": "과제를 압수당했습니다. 방과 후에 찾아가세요." },
+ "reward": {
+  "money": 3000,
+  "credits": 0,
+  "flags": ["tiger-named"],
+  "note": "호랑이의 이름: 과제",
+  "branches": [
+   { "when": {"flag": "s1-name-task"}, "money": 500, "note": "작명 센스: 평생 미룰 이름 (+500원)" },
+   { "when": {"flag": "s1-name-final"}, "money": 500, "note": "작명 센스: 기말 호랑이 (+500원)" },
+   { "when": {"flag": "s1-name-cat"}, "money": 500, "note": "작명 센스: 진짜 고양이의 항의 (+500원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 62, "unit": "초" },
+ "vars": { "n": 0, "choice": 0 },
+ "places": { "gate": [-607,357] },
+ "cast": {
+  "task": { "type": "tiger", "name": "과제", "at": [-642,457], "brave": true },
+  "han": { "type": "studentC", "name": "한결 선배", "at": "@gate", "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-617,366], "later": true, "brave": true }
+ },
+ "steps": [
+  {
+   "id": "name",
+   "objective": "호랑이 이름 정하기",
+   "ask": {
+    "text": "이 커다란 고양이를 뭐라고 부를까?",
+    "seconds": 12,
+    "answers": [
+     {"text": "과제", "do": [{"set": {"choice": 1}},{"flag": "s1-name-task"},{"say": [["나", "과제. 볼 때마다 도망가고 싶으니까."],["과제", "크릉."]]},{"goto": "ride"}]},
+     {"text": "기말", "do": [{"set": {"choice": 2}},{"flag": "s1-name-final"},{"say": [[null,"호랑이가 등을 돌렸습니다. 이름을 이해한 것 같습니다."]]},{"goto": "ride"}]},
+     {"text": "그냥 고양이", "do": [{"set": {"choice": 3}},{"flag": "s1-name-cat"},{"say": [[null,"지나가던 진짜 고양이가 항의했습니다."]]},{"goto": "ride"}]}
+    ]
+   },
+   "enter": [{"clock": "10:00"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "ride",
+   "checkpoint": true,
+   "objective": "떨어진 소시지 다섯 개 먹이기",
+   "hint": "Shift 질주, Space 도약. 급하게 꺾으면 미끄러집니다",
+   "rules": [
+    { "type": "ride", "profile": "tiger", "who": "task" },
+    { "type": "timer", "seconds": 80, "label": "식기 전에" },
+    { "type": "collect", "items": [[-628,474],[-636,533],[-602,548],[-573,507],[-541,570]], "label": "소시지", "count": "n", "r": 3.2, "take": [{"startle": {"r": 9}}] }
+   ],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"spawn": ["gu"]},{"say": [["구 조교", "학생! 학칙에 호랑이가 없어서 더 문제입니다!"]]}] },
+    { "when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [[null,"소시지를 흘린 사람이 나무 위에서 손을 흔듭니다. 내려올 생각은 없어 보입니다."]]}] },
+    { "when": {"airborne": 0.7}, "do": [{"say": [[null,"과제가 날았습니다. 마감도 이렇게 넘기면 좋겠습니다."]]}] }
+   ],
+   "bonus": [
+    { "id": "s1-name-fast", "label": "소시지 식기 전 신속 배달", "on": "leave", "when": {"not": {"after": 55}}, "money": 1500, "gold": 8, "line": ["한결 선배", "오, 과제 속도 장난 아닌데? 마감도 그렇게 넘기겠어!"] },
+    { "id": "s1-name-air", "label": "과제와 공중 도약", "on": "live", "when": {"airborne": 0.65}, "money": 1000, "gold": 4, "line": ["구 조교", "호랑이가 공중에 떴습니다! 학칙에 공역 규정도 없는데!"] }
+   ],
+   "goal": { "var": {"name": "n", "is": 5} }
+  },
+  {
+   "id": "meet",
+   "objective": "정체불명의 선배 만나기",
+   "to": "han",
+   "enter": [{"say": [["한결 선배", "어이! 큰 고양이 탄 신입생! 이리 와 봐!"]]}],
+   "rules": [{"type": "ride", "profile": "tiger", "who": "task"}],
+   "goal": { "near": {"to": "han", "r": 5} }
+  },
+  {
+   "id": "paper",
+   "objective": "반려동물 등록서 내기",
+   "enter": [
+    { "say": [["한결 선배", "나 한결. 7학년. 학번 뒷자리가 같으니까 네 뻔선이야."],["한결 선배", "등록서는 내가 썼어. 이름 칸에 \"과제\". 네가 평생 미룰 거니까."]] },
+    { "if": {"when": {"flag": "s1-name-final"}, "then": [{"say": [["한결 선배", "기말이라고 불렀다며? 1학기부터 기말 생각하면 벌써 졸업반이야."]]}], "else": [{"if": {"when": {"flag": "s1-name-cat"}, "then": [{"say": [["한결 선배", "그냥 고양이라니, 덩치가 벤치만 한데 배짱 좋다."]]}], "else": [{"say": [["한결 선배", "모르는 거 있으면 물어봐. 틀려도 자신 있게 알려 줄게."]]}]}}]} }
+   ],
+   "goal": { "after": 9 }
+  }
+ ]
+}

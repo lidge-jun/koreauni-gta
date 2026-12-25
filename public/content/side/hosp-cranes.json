@@ -1,0 +1,114 @@
+{
+ "format": 1,
+ "id": "side.hosp-cranes",
+ "title": "종이학 구백구십구 마리",
+ "at": [-632,205],
+ "prompt": "바람에 날린 종이학 잡아 주기",
+ "when": { "done": "story.s4-wave" },
+ "intro": [["파란 잠옷 아이", "천 마리 접으면 소원 들어준대서 창문에 걸었는데, 다 날아갔어."],["나", "몇 마리였는데?"],["파란 잠옷 아이", "구백구십구. 하나 남았었어."]],
+ "success": ["천 번째 학은 당신이 접었습니다. 닭처럼 생겼지만 인정받았습니다."],
+ "gold": ["한 마리도 안 놓쳤습니다. 아이가 소원을 바꿨습니다. \"내일도 와.\""],
+ "fail": { "gone": "학들이 정말로 날아갔습니다. 따뜻한 나라로 간 걸로 했습니다.", "downed": "옆 병실에 배정됐습니다. 아이가 문병을 왔습니다.", "caught": "병원에서는 조용히. 종이학도 조용히." },
+ "reward": { "money": 8000, "credits": 0, "flags": ["cranes"] },
+ "medal": { "by": "time", "better": "low", "gold": 130, "unit": "초" },
+ "vars": { "n": 0, "m": 0, "k": 0 },
+ "cast": {
+  "c": { "type": "studentD", "name": "파란 잠옷 아이", "at": [-635,206], "brave": true },
+  "nu": { "type": "studentB", "name": "간호사 선생님", "at": [-660,209], "brave": true },
+  "jo": { "type": "resident", "name": "종이 줍는 어르신", "at": [-590,325], "brave": true },
+  "dr": { "type": "studentC", "name": "졸린 의사 선생님", "at": [-602,240], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "병원 앞 바람 속의 종이학 여섯 마리",
+   "checkpoint": true,
+   "hint": "바람이 불면 학이 모이는 쪽이 있습니다. 담장 아래",
+   "enter": [{"clock": "15:20"},{"weather": {"to": "cloudy", "seconds": 5}}],
+   "rules": [
+    { "type": "collect", "items": [[-620,207],[-607,211],[-604,224],[-602,238],[-599,252],[-596,265]], "label": "종이학", "count": "n" },
+    { "type": "wind", "x": 1.4, "z": 1, "gust": 1.4 }
+   ],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "날개에 글씨가 있네. \"주사 안 울고 맞음.\""]]}] },
+    { "when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [["나", "\"옆 침대 형 퇴원함. 좋은데 싫음.\""]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 6} }
+  },
+  { "id": "doc", "objective": "의사 선생님 머리 위의 학", "checkpoint": true, "talk": [{"who": "dr", "text": "머리 위의 학 가리키기", "do": [{"goto": "dq"}]}] },
+  {
+   "id": "dq",
+   "objective": "조는 사람에게서 학 꺼내기",
+   "checkpoint": true,
+   "ask": {
+    "who": "dr",
+    "text": "…음, 네, 체온은 정상입니다… 저 안 잤어요.",
+    "seconds": 16,
+    "answers": [{"text": "머리에 학이 앉았어요", "do": [{"say": [["졸린 의사 선생님", "어쩐지 꿈이 가볍더라. 가져가요. 이거 접은 애, 내가 알아요."]]},{"goto": "two"}]},{"text": "조용히 집는다", "do": [{"say": [[null,"학을 집자 그가 잠꼬대를 했습니다. \"퇴원하세요… 다들…\""]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "언덕길로 굴러간 학 쫓기",
+   "checkpoint": true,
+   "hint": "35초 뒤에는 언덕 아래로 날아갑니다",
+   "rules": [
+    { "type": "timer", "seconds": 70, "label": "바람", "end": [{"fail": "gone"}] },
+    { "type": "collect", "items": [[-593,295],[-590,325],[-585,337],[-581,349],[-578,379]], "label": "종이학", "count": "m", "take": [{"time": 4}] },
+    { "type": "crowd", "style": "oncoming", "from": [-593,295], "to": [-578,379], "count": 2 }
+   ],
+   "on": [{"when": {"var": {"name": "m", "is": 3}}, "do": [{"say": [["나", "\"소원 후보 3번. 눈 만지기. 창문 말고 손으로.\""]]}]}],
+   "goal": { "var": {"name": "m", "is": 5} }
+  },
+  { "id": "jo", "objective": "종이 줍는 어르신의 손수레", "checkpoint": true, "talk": [{"who": "jo", "text": "학이 있는지 묻기", "do": [{"goto": "jq"}]}] },
+  {
+   "id": "jq",
+   "objective": "수레 가득한 종이 속에서",
+   "checkpoint": true,
+   "ask": {
+    "who": "jo",
+    "text": "학? 있지. 근데 종이는 1kg에 80원이야.",
+    "seconds": 16,
+    "answers": [{"text": "무게로 살게요", "do": [{"money": -500},{"say": [["종이 줍는 어르신", "학 한 마리가 0.8g. 거스름돈 499원… 됐어, 그냥 가져가."]]},{"goto": "back"}]},{"text": "아이가 접은 거예요", "do": [{"say": [["종이 줍는 어르신", "…그럼 저울에 못 올리지. 자, 접힌 데 안 펴지게 들고 가."]]},{"goto": "back"}]}]
+   }
+  },
+  {
+   "id": "back",
+   "objective": "학 봉투를 안고 병원으로",
+   "checkpoint": true,
+   "to": [-632,205],
+   "hint": "바람이 봉투를 노립니다. 기울면 반대쪽 키로 버티세요",
+   "enter": [{"give": {"item": "bag", "label": "학 봉투"}}],
+   "rules": [
+    { "type": "gauge", "id": "bag", "label": "봉투", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -12}], "empty": [{"fail": "gone"}] },
+    { "type": "carry", "item": "bag", "label": "학 봉투", "top": 5 },
+    { "type": "balance", "id": "bag", "sway": 1.1, "spill": 4 },
+    { "type": "wind", "x": -1.2, "z": -0.8, "gust": 1.2 }
+   ],
+   "goal": { "near": {"to": [-632,205], "r": 4} }
+  },
+  {
+   "id": "fold",
+   "objective": "천 번째 학 접기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 접고, 펴고, 접고",
+   "enter": [{"drop": true},{"freeze": true},{"say": [["파란 잠옷 아이", "마지막 하나는 내가 못 접겠어. 다 접으면 소원 빌어야 되잖아."],["나", "그럼 내가 접을게. 소원은 천천히 빌어."]]}],
+   "rules": [
+    { "type": "gauge", "id": "fold", "label": "학 모양", "start": 10, "good": "high" },
+    { "type": "rhythm", "bpm": 72, "keys": ["A", "D", "W"], "gauge": "fold", "hit": 9, "miss": 2 }
+   ],
+   "goal": { "after": 16 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "wish",
+   "objective": "아이가 묻는다",
+   "ask": {
+    "who": "c",
+    "text": "이거 학이야, 닭이야?",
+    "seconds": 20,
+    "answers": [{"text": "학이 되는 중이야", "do": [{"say": [["파란 잠옷 아이", "그럼 나랑 똑같네. 나도 낫는 중이야."]]},{"goto": "end"}]},{"text": "닭도 소원은 들어줘", "do": [{"say": [["파란 잠옷 아이", "꼬끼오 소원? …그럼 아침에 이뤄지겠다. 매일 오니까."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

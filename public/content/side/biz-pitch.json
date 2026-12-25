@@ -1,0 +1,86 @@
+{
+ "format": 1,
+ "id": "side.biz-pitch",
+ "title": "엘리베이터보다 빠른 발표",
+ "at": [35,-229],
+ "prompt": "창업 동아리 발표 대타 뛰기",
+ "when": { "done": "story.s3-alibi" },
+ "vars": { "n": 0 },
+ "intro": [["창업 동아리 대표", "발표자가 토했어요! 10분 뒤 투자자 세 명이 와요!"],["나", "뭘 만드는 회산데요?"],["창업 동아리 대표", "우산 공유요! 근데 비가 안 와요!"]],
+ "success": ["투자를 받았습니다. 우산 200개와 비를 기다리는 마음을요."],
+ "gold": ["투자자 셋이 서로 투자하겠다고 싸웠습니다. 우산으로요."],
+ "fail": { "bored": "투자자들이 하품을 했습니다. 하품은 전염됐습니다.", "downed": "발표 중에 누웠습니다. 열정으로 봐 줬습니다.", "caught": "투자 설명회가 상담 설명회가 됐습니다." },
+ "medal": { "by": "gauge:care", "better": "high", "gold": 80, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "care", "label": "관심", "start": 50, "good": "high", "perSecond": -0.5, "empty": [{"fail": "bored"}]}],
+ "cast": {
+  "o": { "type": "studentC", "name": "창업 동아리 대표", "at": [33,-227], "brave": true },
+  "a": { "type": "shopkeeper", "name": "바쁜 투자자", "at": [12,-219], "brave": true },
+  "b": { "type": "resident", "name": "의심 많은 투자자", "at": [56,-185], "brave": true },
+  "c": { "type": "resident", "name": "잠든 투자자", "at": [93,-140], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "prop",
+   "objective": "시제품 우산 네 개 챙기기",
+   "checkpoint": true,
+   "enter": [{"clock": "10:10"},{"weather": {"to": "cloudy", "seconds": 5}}],
+   "rules": [{"type": "collect", "items": [[34,-218],[34,-206],[24,-213],[12,-219]], "label": "시제품 우산", "count": "n"}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["창업 동아리 대표", "그건 안 펴져요! 그건 안 접혀요! 둘을 합치면 하나예요!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} }
+  },
+  {
+   "id": "walk",
+   "objective": "바쁜 투자자와 걸으면서 발표하기",
+   "checkpoint": true,
+   "to": "a",
+   "hint": "투자자 곁 5m. 놓치면 관심이 식습니다",
+   "enter": [{"walk": {"who": "a", "to": [34,-206], "speed": 2.6, "then": [{"walk": {"who": "a", "to": [54,-187], "speed": 2.8}}]}}],
+   "rules": [{"type": "near", "who": "a", "r": 5, "seconds": 16, "done": [{"goto": "q1"}]}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["바쁜 투자자", "30초 줄게요. 28초. 제가 말하는 것도 포함이에요."]]}]}]
+  },
+  {
+   "id": "q1",
+   "objective": "바쁜 투자자의 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "그래서 한마디로 뭐예요?",
+    "seconds": 9,
+    "answers": [{"text": "비 맞는 사람이 없는 동네", "do": [{"gauge": {"care": 18}},{"say": [["바쁜 투자자", "…3초 남았네요. 그 3초 동안 생각했어요. 좋네요."]]},{"goto": "q2"}]},{"text": "우산계의 혁명", "do": [{"gauge": {"care": -6}},{"say": [["바쁜 투자자", "오늘 혁명만 네 번째예요. 아까는 양말의 혁명이었고."]]},{"goto": "q2"}]},{"text": "우산이요", "do": [{"gauge": {"care": 10}},{"say": [["바쁜 투자자", "한마디로 물었더니 한마디로 답한 사람은 처음이네."]]},{"goto": "q2"}]}]
+   }
+  },
+  { "id": "q2", "objective": "의심 많은 투자자 앞에서", "checkpoint": true, "to": "b", "talk": [{"who": "b", "text": "발표 시작하기", "do": [{"goto": "q2a"}]}] },
+  {
+   "id": "q2a",
+   "objective": "의심 많은 투자자의 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "우산을 안 돌려주면요? 저라면 안 돌려줘요.",
+    "seconds": 12,
+    "answers": [{"text": "못생기게 만들었어요", "do": [{"gauge": {"care": 16}},{"say": [["의심 많은 투자자", "(우산을 본다) …이건 확실히 돌려주고 싶네."]]},{"goto": "rain"}]},{"text": "돌려줄 때까지 비가 와요", "do": [{"gauge": {"care": 8}},{"say": [["의심 많은 투자자", "협박형 사업 모델이군요. 신선해요."]]},{"goto": "rain"}]},{"text": "사람을 믿어요", "do": [{"gauge": {"care": 12}},{"say": [["의심 많은 투자자", "제일 위험한 말인데… 제일 오래 못 들은 말이네."]]},{"goto": "rain"}]}]
+   }
+  },
+  {
+   "id": "rain",
+   "objective": "갑자기 비가 쏟아진다!",
+   "checkpoint": true,
+   "to": "c",
+   "hint": "잠든 투자자가 젖기 전에! 비는 기회입니다",
+   "enter": [{"weather": {"to": "rain", "seconds": 2}},{"gauge": {"care": 10}},{"boost": {"seconds": 3, "speed": 8.6}},{"say": [["창업 동아리 대표 (멀리서)", "비다! 비다아! 시장이 열렸다!"]]}],
+   "rules": [{"type": "crowd", "style": "oncoming", "from": [56,-185], "to": [93,-140], "count": 3}],
+   "talk": [{"who": "c", "text": "우산 씌워 주기", "do": [{"say": [["잠든 투자자", "…음? 안 젖었네. 이 못생긴 우산은 뭐지? 어디서 사나?"]]},{"goto": "q3"}]}]
+  },
+  {
+   "id": "q3",
+   "objective": "잠든 투자자의 제안",
+   "ask": {
+    "who": "c",
+    "text": "사지. 전부. 대신 조건이 하나 있네.",
+    "seconds": 16,
+    "answers": [{"text": "조건부터 듣죠", "do": [{"say": [["잠든 투자자", "비 오는 날 나를 깨우지 말고, 이렇게 씌워만 주게."]]},{"goto": "end"}]},{"text": "안 팔아요, 빌려줘요", "do": [{"say": [["잠든 투자자", "…하하! 회사를 제일 잘 아는 건 자네구먼. 대표는 누군가?"],["창업 동아리 대표", "저, 저요! 아마도요!"]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

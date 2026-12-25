@@ -1,0 +1,111 @@
+{
+ "format": 1,
+ "id": "side.dorm-curfew",
+ "title": "통금 10분 전",
+ "at": [-59,-367],
+ "prompt": "기숙사까지 룸메이트 데려가기",
+ "when": { "all": [{"night": true},{"done": "story.s2-seat"}] },
+ "vars": { "n": 0 },
+ "intro": [["기숙사 룸장", "통금까지 10분인데 룸메이트 셋이 아직 밖이야!"],["나", "어디 있는데요?"],["기숙사 룸장", "길에. 전부 길에. 다들 \"거의 다 왔다\"고 해."]],
+ "success": ["네 명이 문 닫히기 2초 전에 들어왔습니다. 사감 선생님이 초시계를 껐습니다."],
+ "gold": ["시간이 남아 컵라면까지 끓였습니다. 통금 뒤의 라면이 제일 맛있습니다."],
+ "fail": {
+  "time": "문이 닫혔습니다. 넷이 계단에서 별을 봤습니다. 사감 선생님도 나왔습니다.",
+  "lost": "한 명이 다시 편의점에 갔습니다. 언제나 한 명은 그렇습니다.",
+  "downed": "룸메이트들이 당신을 들고 뛰었습니다.",
+  "caught": "통금보다 상담이 길었습니다."
+ },
+ "rules": [{"type": "timer", "seconds": 260, "label": "통금"}],
+ "cast": {
+  "o": { "type": "studentC", "name": "기숙사 룸장", "at": [-61,-365], "brave": true },
+  "a": { "type": "studentA", "name": "통화 중인 룸메이트", "at": [-115,-344], "brave": true },
+  "b": { "type": "studentB", "name": "고양이 본 룸메이트", "at": [-200,-314], "brave": true },
+  "c": { "type": "studentD", "name": "노래하는 룸메이트", "at": [-283,-342], "brave": true },
+  "s": { "type": "assistant", "name": "사감 선생님", "at": [-342,-334], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "첫 번째 룸메이트 찾기",
+   "checkpoint": true,
+   "enter": [{"clock": "23:45"},{"weather": {"to": "clear", "seconds": 5}}],
+   "talk": [{"who": "a", "text": "전화 끊게 하기", "do": [{"goto": "aq"}]}]
+  },
+  {
+   "id": "aq",
+   "objective": "통화를 어떻게 끝낼까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "(전화) 아니, 네가 먼저 끊어. …아니, 너 먼저.",
+    "seconds": 12,
+    "answers": [{"text": "제가 끊을게요", "do": [{"say": [["통화 중인 룸메이트", "앗. …고마워요. 40분째였어요. 귀가 뜨거워요."]]},{"goto": "b"}]},{"text": "같이 셋 세고 끊어요", "do": [{"say": [["통화 중인 룸메이트", "하나, 둘, …반. 둘 반이래요. 아, 그냥 뛸게요!"]]},{"goto": "b"}]}]
+   }
+  },
+  {
+   "id": "b",
+   "objective": "둘이서 다음 룸메이트에게",
+   "checkpoint": true,
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [
+    { "type": "followers", "who": ["a"], "count": "n", "gap": 1.4, "speed": 6.2, "stray": 32, "lost": [{"fail": "lost"}] },
+    { "type": "crowd", "style": "oncoming", "from": [-143,-334], "to": [-200,-314], "count": 2 }
+   ],
+   "talk": [{"who": "b", "text": "고양이에게서 떼어 내기", "do": [{"goto": "cat"}]}]
+  },
+  {
+   "id": "cat",
+   "objective": "무릎 위의 고양이. 5초 동안 가만히 있기",
+   "checkpoint": true,
+   "hint": "움직이면 고양이가 안 비켜 줍니다",
+   "enter": [{"say": [["고양이 본 룸메이트", "못 일어나요. 무릎에 고양이가 있어요. 이건 법이에요."]]}],
+   "goal": { "all": [{"near": {"to": "b", "r": 5}},{"still": 5}] },
+   "leave": [{"say": [[null,"고양이가 기지개를 켜고 떠났습니다. 통금은 고양이가 정합니다."]]}]
+  },
+  {
+   "id": "c",
+   "objective": "노랫소리가 나는 쪽으로",
+   "checkpoint": true,
+   "hint": "너무 앞서가면 놓칩니다. 갈림길이면 노래 쪽으로",
+   "rules": [{"type": "followers", "who": ["a", "b"], "count": "n", "gap": 1.4, "speed": 6.2, "stray": 32, "lost": [{"fail": "lost"}]}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["노래하는 룸메이트 (멀리서)", "언덕을 넘고~ 언덕을 넘고~ 또 언덕!"]]}] },
+    { "when": {"after": 13}, "do": [{"say": [["고양이 본 룸메이트", "저 노래 끝이 없어요. 가사가 언덕뿐이라서요."]]}] }
+   ],
+   "talk": [{"who": "c", "text": "노래에 끼어들기", "do": [{"goto": "sing"}]}]
+  },
+  {
+   "id": "sing",
+   "objective": "마지막 소절을 같이 불러 끝내기",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요. 끝나야 움직입니다",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "so", "label": "노래", "start": 30, "good": "high"},{"type": "rhythm", "bpm": 104, "keys": ["A", "D"], "gauge": "so", "hit": 7, "miss": 1}],
+   "goal": { "after": 10 },
+   "leave": [{"freeze": false}]
+  },
+  {
+   "id": "run",
+   "objective": "기숙사 정문까지 다 같이 질주",
+   "checkpoint": true,
+   "to": [-342,-336],
+   "hint": "너무 앞서가면 놓칩니다. 셋 다 들어와야 합니다",
+   "enter": [{"boost": {"seconds": 3, "speed": 7.6}}],
+   "rules": [{"type": "followers", "who": ["a", "b", "c"], "count": "n", "gap": 1.4, "speed": 6.6, "stray": 36, "lost": [{"fail": "lost"}]}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [["사감 선생님", "30초 남았습니다. 저는 응원하지 않습니다. …뛰어요!"]]}]}],
+   "goal": { "near": {"to": [-342,-336], "r": 5} }
+  },
+  {
+   "id": "q",
+   "objective": "문 앞에서",
+   "ask": {
+    "who": "s",
+    "text": "네 명 다 왔네요. 룸장은 어디 있죠?",
+    "seconds": 16,
+    "answers": [{"text": "…어?", "do": [{"say": [["기숙사 룸장 (전화)", "나 아직 북문이야. 다 데려가는 것만 생각했네. 거의 다 왔어!"]]},{"goto": "end"}]},{"text": "저도 룸메이트가 아닌데요", "do": [{"say": [["사감 선생님", "압니다. 누구세요? …수고했으니 라면은 먹고 가세요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 140, "unit": "초" }
+}

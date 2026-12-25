@@ -1,0 +1,8 @@
+// Which code makes the triangles of one chunk: node tests/city/profile.mjs [cx] [cz] [lod] [base|detail]
+import { Builder } from '../../src/city/core/geo.ts';
+import { buildChunk } from '../../src/city/chunk.ts';
+import { loadFonts, loadIndex } from './helpers.ts';
+const [cx, cz, lod, want] = [Number(process.argv[2] ?? -4), Number(process.argv[3] ?? 2), Number(process.argv[4] ?? 0), process.argv[5] ?? 'base'], by = new Map(), shaded = new Map(); let depth = 0; Error.stackTraceLimit = 14;
+for (const k of ['tube', 'box', 'lathe', 'quad', 'disc', 'polygon', 'vertex']) { const f = Builder.prototype[k]; if (k === 'vertex') continue; Builder.prototype[k] = function (m, ...a) { const p = this.part(m), n = p.index.length; depth++; const r = f.call(this, m, ...a); depth--; if (!depth && this.detail === (want === 'detail')) { const s = new Error().stack.split('\n').slice(2).map((l) => l.match(/at (?:Module\.)?([\w.]+) .*\/([\w]+)\.ts:(\d+)/)).filter((q) => q && !/fine|plain|Builder|face|quad/.test(q[1])).slice(0, 2).map((q) => q[2] + '.' + q[1] + ':' + q[3]).join(' < '), key = m + ' ' + k + ' ' + s, d = (p.index.length - n) / 3; by.set(key, (by.get(key) ?? 0) + d); if (this.shade) shaded.set(key, (shaded.get(key) ?? 0) + d); } return r; }; }
+const c = buildChunk(loadIndex(), cx, cz, lod, loadFonts(), want); let sum = 0; for (const v of by.values()) sum += v;
+console.log(c.key, 'lod', lod, want, 'all', c.geo.triangles, 'counted', sum, 'shaded', [...shaded.values()].reduce((a, b) => a + b, 0)); console.log([...by].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => String(v).padStart(7) + (shaded.has(k) ? ' S ' : '   ') + k).join('\n'));

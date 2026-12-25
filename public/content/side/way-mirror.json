@@ -1,0 +1,58 @@
+{
+ "format": 1,
+ "id": "side.way-mirror",
+ "title": "거울을 옮기는 사람들",
+ "at": [-378,202],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s3-read" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["거울 운반 1", "조심! 이 거울에 비친 사람은 다 피해 가더라고요!"],["거울 운반 2", "뒤가 안 보여요! 앞에 저만 보여요!"]],
+ "success": ["거울이 도착했습니다. 지나온 길이 전부 두 배로 예뻤습니다."],
+ "gold": ["손자국 하나 없습니다. 거울이 당신을 기억합니다."],
+ "fail": { "broke": "거울이 하늘 조각이 됐습니다. 그것도 예쁩니다.", "downed": "거울 속에서도 누워 있었습니다.", "caught": "거울에 비친 조교가 진짜였습니다." },
+ "rules": [{"type": "gauge", "id": "mir", "label": "거울", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -7}], "empty": [{"fail": "broke"}]}],
+ "cast": {
+  "a": { "type": "studentA", "name": "거울 운반 1", "at": [-380,204], "brave": true, "solid": false },
+  "b": { "type": "studentC", "name": "거울 운반 2", "at": [-376,204], "brave": true, "solid": false }
+ },
+ "steps": [
+  {
+   "id": "go",
+   "objective": "사람 사이로 길을 터 주기",
+   "to": [-326,198],
+   "hint": "너무 앞서가면 놓칩니다. 당신이 부딪히면 거울도 흔들립니다",
+   "rules": [
+    { "type": "followers", "who": ["a", "b"], "count": "n", "gap": 1.4, "speed": 4.2, "stray": 26 },
+    { "type": "limit", "speed": 4 },
+    { "type": "crowd", "style": "oncoming", "from": [-378,202], "to": [-326,198], "count": 4 }
+   ],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["거울 운반 2", "방금 거울 속에서 제가 저한테 인사했어요. 저는 안 했는데."]]}]}],
+   "goal": { "near": {"to": [-326,198], "r": 4} }
+  },
+  {
+   "id": "cat",
+   "objective": "거울 앞에서 싸우는 고양이",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "고양이가 거울 속 고양이랑 눈싸움 중이에요. 못 지나가요!",
+    "seconds": 18,
+    "answers": [{"text": "고양이 편을 든다", "do": [{"say": [["나", "네가 이겼어. 쟤는 네 흉내만 내잖아."],[null,"고양이가 만족한 얼굴로 떠났습니다."]]},{"goto": "last"}]},{"text": "거울을 돌린다", "do": [{"say": [[null,"이번엔 비둘기 떼가 자기들을 발견했습니다. 회의가 시작됐습니다."]]},{"goto": "last"}]},{"text": "간식으로 휴전", "do": [{"say": [[null,"고양이가 간식을 물고 거울 앞에 하나 내려놨습니다. 예의입니다."]]},{"goto": "last"}]}]
+   }
+  },
+  {
+   "id": "last",
+   "objective": "거울 가게 앞까지",
+   "checkpoint": true,
+   "to": [-290,110],
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["a", "b"], "count": "n", "gap": 1.4, "speed": 4.4, "stray": 28},{"type": "wind", "x": 1, "z": 0.8, "gust": 0.8}],
+   "goal": { "near": {"to": [-290,110], "r": 5} },
+   "leave": [{"say": [["거울 운반 1", "다 왔다! 이거 어디 걸 거냐면요, 화장실이요. 6층 화장실."]]}]
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

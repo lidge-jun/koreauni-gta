@@ -1,0 +1,46 @@
+{
+ "format": 1,
+ "id": "side.town-budget",
+ "title": "만 원의 장보기",
+ "at": [86,182],
+ "prompt": "할머니 장보기 심부름",
+ "intro": [["할머니", "만 원 줄 테니 전 부칠 거 네 가지만 사 와. 거스름돈은 너 가져."],["나", "만 원으로요?"],["할머니", "그러니까 네가 가야지."]],
+ "success": ["전이 부쳐졌습니다. 심부름값은 전 두 장입니다."],
+ "gold": ["만 원으로 다 사고 남겼습니다. 할머니가 \"우리 집 사위 할래?\"라고 물었습니다."],
+ "fail": { "broke": "돈이 떨어졌습니다. 할머니가 \"그럴 줄 알았다\"며 만 원을 더 주셨습니다.", "time": "반죽이 부풀다 못해 화를 냅니다.", "downed": "장바구니는 무사합니다.", "caught": "외상 장부에 이름이 올랐습니다." },
+ "reward": { "money": 3000, "credits": 0, "flags": ["cap-jeon"], "note": "할머니의 전: 체력을 회복합니다" },
+ "medal": { "by": "var:won", "better": "high", "gold": 18, "unit": "점" },
+ "vars": { "won": 100, "n": 0, "p": 0, "o": 0, "f": 0, "k": 0 },
+ "cast": {
+  "g1": { "type": "shopkeeper", "name": "가까운 채소 가게", "at": [71,185], "brave": true },
+  "g2": { "type": "shopkeeper", "name": "끝집 채소 가게", "at": [20,186], "brave": true },
+  "g3": { "type": "shopkeeper", "name": "가까운 생선 가게", "at": [100,186], "brave": true },
+  "g4": { "type": "shopkeeper", "name": "골목 생선 가게", "at": [137.5,146.1], "brave": true },
+  "gm": { "type": "resident", "name": "할머니", "at": [83,184], "brave": true }
+ },
+ "rules": [{"type": "timer", "seconds": 150, "label": "반죽 숙성"}],
+ "on": [{"when": {"var": {"name": "won", "atMost": -1}}, "do": [{"fail": "broke"}]}],
+ "steps": [
+  {
+   "id": "shop",
+   "checkpoint": true,
+   "objective": "파, 달걀, 동태, 고추 사기 (남은 돈은 할머니만 압니다)",
+   "hint": "만 원에서 시작. 가까우면 비싸고, 멀면 쌉니다",
+   "talk": [
+    { "who": "g1", "text": "파와 고추 4,500원", "do": [{"add": {"won": -45, "p": 1, "k": 1}},{"say": [["가까운 채소 가게", "가까운 값이 포함돼 있어요."]]}], "when": {"var": {"name": "p", "is": 0}} },
+    { "who": "g2", "text": "파와 고추 2,500원", "do": [{"add": {"won": -25, "p": 1, "k": 1}},{"say": [["끝집 채소 가게", "여기까지 걸어온 값 빼 줬어. 고추는 하나 더."]]}], "when": {"var": {"name": "p", "is": 0}} },
+    { "who": "g3", "text": "동태 6,000원", "do": [{"add": {"won": -60, "f": 1}},{"say": [["가까운 생선 가게", "오늘 아침까지 바다에 있었어. 마음은."]]}], "when": {"var": {"name": "f", "is": 0}} },
+    { "who": "g4", "text": "동태 3,800원", "do": [{"add": {"won": -38, "f": 1}},{"say": [["골목 생선 가게", "꼬리가 좀 짧아. 부치면 몰라."]]}], "when": {"var": {"name": "f", "is": 0}} },
+    { "who": "gm", "text": "달걀은요?", "do": [{"add": {"won": -15, "o": 1}},{"say": [["할머니", "그건 옆집에서 꿔 놨다. 천오백 원만 갚아."]]}], "when": {"var": {"name": "o", "is": 0}} }
+   ],
+   "goal": { "all": [{"var": {"name": "p", "is": 1}},{"var": {"name": "f", "is": 1}},{"var": {"name": "o", "is": 1}}] }
+  },
+  {
+   "id": "back",
+   "objective": "할머니께 돌아가기",
+   "to": "gm",
+   "enter": [{"if": {"when": {"var": {"name": "won", "atMost": 0}}, "then": [{"say": [["나", "…거의 딱 맞게 썼다. 거의."]]}], "else": [{"say": [["나", "남았다! 이건 재능이다."]]}]}}],
+   "goal": { "near": {"to": "gm", "r": 3} }
+  }
+ ]
+}

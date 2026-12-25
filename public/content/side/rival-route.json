@@ -1,0 +1,96 @@
+{
+ "format": 1,
+ "id": "side.rival-route",
+ "title": "최단 거리의 함정",
+ "at": [-61,207],
+ "prompt": "모수진의 길 찾기 대결",
+ "when": { "done": "story.s3-team" },
+ "intro": [["모수진", "여기서 시장 끝까지. 저는 최단 경로로 갈게요."],["나", "저는요?"],["모수진", "아무 길로나요. 그래도 제가 12초 빨라요. 계산했어요."]],
+ "success": ["당신이 이겼습니다. 수진이 계산식에 \"인사하는 할머니\"를 추가했습니다."],
+ "gold": ["세 구간 전부 이겼습니다. 수진이 다음 대결 날짜를 이미 정했습니다."],
+ "fail": { "lose": "모수진이 12초 빨랐습니다. 정확히 12초였습니다. 그게 더 분합니다.", "downed": "최단 경로로 병원에 갔습니다.", "caught": "최단 경로에 조교가 서 있었습니다." },
+ "reward": { "money": 9000, "credits": 0, "flags": ["rival-3"] },
+ "medal": { "by": "var:win", "better": "high", "gold": 3, "unit": "점" },
+ "vars": { "win": 0, "lose": 0, "n": 0 },
+ "places": { "a": [29,181], "b": [119,178], "c": [156,200], "bow": [-5,184], "bowed": [0.5,183.5] },
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-63,209], "brave": true },
+  "su2": { "type": "studentB", "name": "모수진", "at": [102,180], "brave": true, "later": true },
+  "h": { "type": "resident", "name": "인사하는 할머니", "at": [-1,183], "brave": true },
+  "mk": { "type": "shopkeeper", "name": "시장 과일 가게", "at": [104,178], "brave": true }
+ },
+ "on": [{"when": {"var": {"name": "lose", "is": 2}}, "do": [{"fail": "lose"}]}],
+ "steps": [
+  {
+   "id": "one",
+   "objective": "첫 구간. 네거리에서 시장 입구까지",
+   "checkpoint": true,
+   "to": "@a",
+   "hint": "인파는 가운데로 몰립니다. 가장자리로 달리세요",
+   "enter": [{"clock": "17:00"},{"weather": {"to": "clear", "seconds": 5}},{"place": {"to": [-61,207]}},{"boost": {"seconds": 2, "speed": 8.6}}],
+   "rules": [
+    { "type": "rival", "who": "su", "to": "@bow", "speed": 5, "delay": 1.2, "arrive": [{"say": [["인사하는 할머니", "아이고, 학생 또 보네."],["모수진", "안녕하세요. 네, 안녕하세요. …안녕하세요."]]},{"walk": {"who": "su", "to": "@bowed", "speed": 1, "then": [{"walk": {"who": "su", "to": "@a", "speed": 5, "then": [{"add": {"lose": 1}},{"say": [["모수진", "도착. 오차 0.4초. 바람이 불었네요."]]},{"goto": "q"}]}}]}}] },
+    { "type": "crowd", "style": "oncoming", "from": [-61,188], "to": "@a", "count": 4 }
+   ],
+   "goal": { "near": {"to": "@a", "r": 4} },
+   "leave": [{"walk": {"who": "su", "to": "@a", "speed": 5}},{"add": {"win": 1}},{"say": [["모수진", "…제 앞에 할머니가 계셨어요. 인사를 세 번 하셨고요. 변수예요."]]}]
+  },
+  {
+   "id": "q",
+   "objective": "다음 구간의 규칙 정하기",
+   "checkpoint": true,
+   "ask": {
+    "who": "su",
+    "text": "이번 규칙은 당신이 정하세요. 공평하게요.",
+    "seconds": 16,
+    "answers": [{"text": "심부름하며 가기", "do": [{"say": [["모수진", "심부름은 최단 경로에 없는데요. …그래서 정한 거죠?"]]},{"goto": "two"}]},{"text": "인사하며 가기", "do": [{"say": [["모수진", "인사 한 번에 1.8초. 다섯 번이면 9초. …안녕하세요, 연습이에요."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "둘째 구간. 시장 심부름 네 개 하며 가기",
+   "checkpoint": true,
+   "hint": "같은 물건을 둘이서 먼저 집습니다",
+   "rules": [
+    { "type": "collect", "items": [[44,181],[59,180],[74,179],[89,179]], "label": "심부름 쪽지", "count": "n" },
+    { "type": "rival", "who": "su", "to": "@b", "speed": 3.6, "delay": 2.5, "arrive": [{"add": {"lose": 1}},{"say": [["모수진", "심부름 완료. 목록을 가나다순으로 정리하느라 조금 늦었어요."]]},{"goto": "fruit"}] }
+   ],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["시장 과일 가게", "둘이 뭐 해? 싸워? 연애해? 어느 쪽이든 귤 사 가!"]]}]}],
+   "goal": { "var": {"name": "n", "is": 4} },
+   "leave": [{"walk": {"who": "su", "to": "@b", "speed": 5}},{"add": {"win": 1}},{"say": [["모수진", "쪽지를 순서 없이 집었어요?! 그런 방법이…"]]}]
+  },
+  {
+   "id": "fruit",
+   "objective": "귤 다섯 개를 똑같이 나누기",
+   "checkpoint": true,
+   "ask": {
+    "who": "mk",
+    "text": "둘이 나눠 먹어. 다섯 개다. 자, 어떻게 나눌래?",
+    "seconds": 16,
+    "answers": [{"text": "두 개 반씩", "do": [{"say": [["모수진", "반 개는 어느 쪽이 큰지 재야 해요. …장난이에요. 저 장난쳤어요."]]},{"goto": "three"}]},{"text": "하나는 할머니께", "do": [{"say": [["모수진", "정답이에요. 나눗셈 문제인 줄 알았는데 아니었네요."]]},{"goto": "three"}]}]
+   }
+  },
+  {
+   "id": "three",
+   "objective": "마지막 구간. 시장 끝까지 전력 질주",
+   "checkpoint": true,
+   "to": "@c",
+   "hint": "마지막 모퉁이 안쪽이 빠릅니다",
+   "enter": [{"boost": {"seconds": 3, "speed": 8.8}},{"place": {"to": "@b"}},{"remove": ["su"]},{"spawn": ["su2"]}],
+   "rules": [{"type": "rival", "who": "su2", "to": "@c", "speed": 5.2, "delay": 0.8, "arrive": [{"add": {"lose": 1}},{"goto": "end1"}]}],
+   "goal": { "near": {"to": "@c", "r": 4} },
+   "leave": [{"add": {"win": 1}}]
+  },
+  {
+   "id": "end1",
+   "objective": "결승선에서",
+   "enter": [{"walk": {"who": "su2", "to": "player", "speed": 4}}],
+   "ask": {
+    "who": "su2",
+    "text": "헉… 하나만 물을게요. 왜 돌아가는 길이 더 빨랐죠?",
+    "seconds": 18,
+    "answers": [{"text": "사람들이 비켜 줘서요", "do": [{"say": [["모수진", "인사했으니까… 비켜 준 거네요. 최단 거리에는 사람이 없었고요."]]},{"goto": "end"}]},{"text": "수진 씨가 기다려서요", "do": [{"say": [["모수진", "안 기다렸어요. 신발 끈을 묶었어요. …두 번이요."]]},{"goto": "end"}]}]
+   }
+  }
+ ]
+}

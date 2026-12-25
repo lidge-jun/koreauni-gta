@@ -1,0 +1,61 @@
+{
+ "format": 1,
+ "id": "side.way-stairs",
+ "title": "짐이 많은 이사",
+ "at": [-190,152],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s2-flood" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["이사하는 학생", "엘리베이터 없는 5층에서 엘리베이터 없는 6층으로 가요."],["나", "왜 그런 선택을…"],["이사하는 학생", "6층은 하늘이 보이거든요. 다리는 안 보고요."]],
+ "success": ["이사가 끝났습니다. 창문 밖으로 정말 하늘이 보입니다."],
+ "gold": ["접시가 하나도 안 깨졌습니다. 두 장은 원래 깨져 있었습니다."],
+ "fail": { "broke": "접시가 퍼즐이 됐습니다. 1,000조각입니다.", "downed": "이삿짐으로 분류됐습니다.", "caught": "이삿짐 사이에 상담 통지서가 있었습니다." },
+ "rules": [{"type": "gauge", "id": "dish", "label": "접시", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -14}], "empty": [{"fail": "broke"}]}],
+ "cast": {
+  "a": { "type": "studentB", "name": "이사하는 학생", "at": [-192,155], "brave": true },
+  "c": { "type": "drone", "name": "굴러가는 냄비", "at": [-205,171], "brave": true, "solid": false, "later": true },
+  "n": { "type": "resident", "name": "새집 주인", "at": [-224,195], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "접시 상자 옮기기",
+   "to": "n",
+   "hint": "기울면 반대쪽 키로 버티세요",
+   "enter": [{"give": {"item": "dish", "label": "접시 상자"}}],
+   "rules": [
+    { "type": "carry", "item": "dish", "label": "접시 상자", "top": 4.6 },
+    { "type": "balance", "id": "dish", "sway": 1.2, "spill": 5 },
+    { "type": "crowd", "style": "oncoming", "from": [-190,152], "to": [-224,195], "count": 2 }
+   ],
+   "talk": [{"who": "n", "text": "접시 상자 내려놓기", "do": [{"drop": true},{"say": [["새집 주인", "6층 학생이구먼. 거긴 하늘도 보이고 옥상 물탱크도 보여."]]},{"goto": "pot"}]}]
+  },
+  {
+   "id": "pot",
+   "objective": "냄비가 굴러간다!",
+   "checkpoint": true,
+   "to": "c",
+   "enter": [
+    { "spawn": ["c"] },
+    { "walk": {"who": "c", "to": [-190,152], "speed": 4.2, "then": [{"walk": {"who": "c", "to": [-171,131], "speed": 5, "then": [{"stop": ["c"]}]}}]} },
+    { "say": [["이사하는 학생", "안 돼, 라면 냄비! 저 냄비 없으면 이사한 의미가 없어요!"]] }
+   ],
+   "goal": { "near": {"to": "c", "r": 2.4} }
+  },
+  {
+   "id": "q",
+   "objective": "첫 끼는 무엇으로?",
+   "enter": [{"remove": ["c"]}],
+   "ask": {
+    "who": "a",
+    "text": "새집 첫 끼인데 가스가 내일 와요.",
+    "seconds": 16,
+    "answers": [{"text": "생라면 파티", "do": [{"say": [["이사하는 학생", "냄비를 구한 보람이 없네요. 그래도 냄비에 담아 먹어요."]]},{"goto": "end"}]},{"text": "아랫집에 부탁하자", "do": [{"say": [["새집 주인", "우리 집에서 끓여. 대신 하늘 좀 보여 줘. 나는 1층이라."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

@@ -1,0 +1,132 @@
+{
+ "format": 1,
+ "id": "story.s2-exam",
+ "title": "시험지는 하늘에서 온다",
+ "chapter": "2학기 장마 · 빈자리 있음",
+ "at": [-35,-282],
+ "prompt": "폭우 속 시험장 안내 돕기",
+ "when": { "done": "story.s2-seat" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["모수진", "시험장이 침수로 바뀌었는데 아무도 몰라요. 9시까지 40분."],["나", "방송하면 되잖아요?"],["모수진", "스피커도 침수됐어요. 당신 목소리만 방수예요."]],
+ "success": ["한 명도 안 빠지고 시험을 봤습니다. 당신만 시험 범위를 몰랐습니다."],
+ "gold": ["9시 정각에 모두 앉았습니다. 수진이 당신 자리에 연필을 놓아 뒀습니다."],
+ "fail": { "time": "종이 울렸습니다. 우산 밑에서 시험을 봤습니다. 답이 다 번졌습니다.", "lost": "수험생들이 비를 따라갔습니다.", "downed": "시험장 대신 병원에 자리가 있었습니다.", "caught": "시험 날에도 상담은 1번 문제였습니다." },
+ "rules": [{"type": "timer", "seconds": 330, "label": "시험 시작"}],
+ "cast": {
+  "su": { "type": "studentB", "name": "모수진", "at": [-33,-280], "brave": true },
+  "a": { "type": "studentA", "name": "옛 시험장에 온 학생", "at": [14,-209], "brave": true },
+  "b": { "type": "studentD", "name": "우산 접다 갇힌 학생", "at": [-53,-97], "brave": true },
+  "c": { "type": "studentC", "name": "과목을 모르는 학생", "at": [-60,-120], "brave": true },
+  "pr": { "type": "resident", "name": "시험지 든 교수님", "at": [-79,-318], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "shout",
+   "objective": "도서관 앞에서 크게 알리기",
+   "checkpoint": true,
+   "hint": "Q로 크게 외치세요",
+   "enter": [{"clock": "08:20"},{"weather": {"to": "rain", "seconds": 5}}],
+   "goal": { "any": [{"event": "shout"},{"after": 10}] },
+   "leave": [{"say": [["나", "시험장 바뀌었습니다! 북쪽 건물입니다! 연필은 제가 빌려드립니다!"]]}]
+  },
+  {
+   "id": "a",
+   "objective": "옛 시험장 앞의 학생 데려오기",
+   "checkpoint": true,
+   "talk": [{"who": "a", "text": "시험장 바뀐 것 알리기", "do": [{"say": [["옛 시험장에 온 학생", "어쩐지 저 혼자 1등으로 왔더라니! 좋다 말았네!"]]},{"goto": "b"}]}]
+  },
+  {
+   "id": "b",
+   "objective": "둘이서 비를 뚫고 다음 학생에게",
+   "checkpoint": true,
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["a"], "count": "n", "gap": 1.4, "speed": 6, "stray": 34, "lost": [{"fail": "lost"}]},{"type": "wind", "x": 1.2, "z": 1, "gust": 1.2}],
+   "talk": [{"who": "b", "text": "우산 살에서 꺼내 주기", "do": [{"goto": "bq"}]}]
+  },
+  {
+   "id": "bq",
+   "objective": "우산에 갇힌 사람",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "우산이 안 접혀요! 이대로는 문을 못 지나가요!",
+    "seconds": 12,
+    "answers": [
+     {"text": "우산을 두고 가자", "do": [{"flag": "s2-exam-leave-umb"},{"say": [["우산 접다 갇힌 학생", "할머니가 준 건데… 시험 끝나고 꼭 데리러 올게, 우산아."]]},{"goto": "c"}]},
+     {"text": "펴고 들어가자", "do": [{"flag": "s2-exam-open-umb"},{"say": [["우산 접다 갇힌 학생", "시험장에서 저만 안 젖겠네요. 실내지만요."]]},{"goto": "c"}]}
+    ]
+   }
+  },
+  {
+   "id": "c",
+   "objective": "셋이서 과목 모르는 학생에게",
+   "checkpoint": true,
+   "talk": [{"who": "c", "text": "시험 과목 알려 주기", "do": [{"goto": "cq"}]}],
+   "rules": [{"type": "followers", "who": ["a", "b"], "count": "n", "gap": 1.4, "speed": 6, "stray": 34, "lost": [{"fail": "lost"}]}]
+  },
+  {
+   "id": "cq",
+   "objective": "무슨 과목이더라?",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "오늘 뭐 보는지도 까먹었어요. 뭐예요? 제발 쉬운 거라고 해 줘요.",
+    "seconds": 12,
+    "answers": [
+     {"text": "통계학", "do": [{"flag": "s2-exam-stats"},{"say": [["과목을 모르는 학생", "…확률적으로 망했네요. 이 말은 배웠어요!"]]},{"goto": "pap"}]},
+     {"text": "나도 몰라", "do": [{"flag": "s2-exam-dunno"},{"say": [["과목을 모르는 학생", "선배도요?! 와, 갑자기 하나도 안 무서워요. 가요!"]]},{"goto": "pap"}]}
+    ]
+   }
+  },
+  {
+   "id": "pap",
+   "objective": "바람에 시험지가 날아간다! 다섯 장 잡기",
+   "checkpoint": true,
+   "hint": "문제는 보지 마세요. 정말로요",
+   "enter": [{"say": [["시험지 든 교수님 (멀리서)", "내 문제! 내 문제가 날아간다! 보지 말고 잡아!"]]}],
+   "rules": [
+    { "type": "collect", "items": [[-6,-231],[-23,-252],[-32,-268],[-35,-282],[-57,-297]], "label": "시험지", "count": "k" },
+    { "type": "wind", "x": -1, "z": -1.4, "gust": 1.4 },
+    { "type": "followers", "who": ["a", "b", "c"], "count": "n", "gap": 1.4, "speed": 6, "stray": 44 }
+   ],
+   "on": [{"when": {"var": {"name": "k", "is": 2}}, "do": [{"say": [["나", "(1번 문제가 보인다) …봐도 모르겠다. 부정행위가 성립이 안 되네."]]}]}],
+   "bonus": [
+    { "id": "s2-exam-fast-papers", "label": "시험지 다섯 장 신속 회수", "on": "leave", "when": {"not": {"after": 45}}, "money": 1500, "gold": 12, "line": ["시험지 든 교수님", "바람보다 빠른 학생이군! 가산점은 없지만 박수는 주겠네!"] }
+   ],
+   "goal": { "var": {"name": "k", "is": 5} }
+  },
+  {
+   "id": "go",
+   "objective": "모두 데리고 새 시험장으로",
+   "checkpoint": true,
+   "to": [-79,-318],
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [
+    { "type": "escort", "who": "a", "to": [-79,-318], "r": 6, "gap": 1.6, "speed": 6, "stray": 20, "warn": "선배님! 비가 너무 와요, 조금만 기다려 주세요!", "arrive": [{"goto": "q"}] },
+    { "type": "followers", "who": ["b", "c"], "count": "n", "gap": 1.4, "speed": 6, "stray": 44 }
+   ]
+  },
+  {
+   "id": "q",
+   "objective": "교수님의 마지막 확인",
+   "ask": {
+    "who": "pr",
+    "text": "다 왔군. 그런데 자네, 이 과목 수강생이 맞나?",
+    "seconds": 18,
+    "answers": [
+     {"text": "…아닌데요?", "do": [{"flag": "s2-exam-honest"},{"say": [["시험지 든 교수님", "그럼 자네는 만점이네. 이 시간에 여기 올 이유가 없는데 왔으니까."]]},{"goto": "end"}]},
+     {"text": "맞는 것 같아요", "do": [{"flag": "s2-exam-bluff"},{"say": [["모수진", "(작게) 당신 시험은 내일이에요. 제가 표로 만들어 줬잖아요."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ],
+ "reward": {
+  "money": 7000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s2-exam-honest"}, "money": 1000, "note": "교수님의 명예 만점 (+1,000원)" },
+   { "when": {"flag": "s2-exam-bluff"}, "money": 1000, "note": "모수진의 시험 일정표 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 160, "unit": "초" }
+}

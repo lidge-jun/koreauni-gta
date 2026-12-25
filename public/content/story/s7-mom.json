@@ -1,0 +1,134 @@
+{
+ "format": 1,
+ "id": "story.s7-mom",
+ "title": "엄마가 학교에 왔다",
+ "chapter": "7학기 가을 · 지원 동기",
+ "at": [-6,-231],
+ "prompt": "예고 없이 온 엄마 마중 나가기",
+ "when": { "done": "story.s7-suit" },
+ "vars": { "n": 0, "s": 0 },
+ "intro": [["엄마", "(전화) 지나가다 들렀어. 도서관 앞이야. 버스로 네 시간 지나갔어."],["나", "네?! 지금요?!"],["엄마", "너 자주 가는 데 좀 보여 줘. 조용히 다닐게."]],
+ "success": ["엄마는 다 알고 있었습니다. 알면서도 반찬을 두 배로 싸 왔습니다."],
+ "gold": ["소문은 하나도 안 들켰습니다. 엄마가 직접 물어본 것만 빼고요."],
+ "fail": { "lost": "엄마가 혼자 구경하다가 인기인이 됐습니다.", "downed": "엄마가 업었습니다. 스무 해 만에요.", "caught": "엄마 앞에서 상담을 받았습니다. 엄마도 같이 들었습니다." },
+ "cast": {
+  "m": { "type": "resident", "name": "엄마", "at": [-8,-229], "brave": true },
+  "a": { "type": "studentA", "name": "목소리 큰 친구", "at": [-20,-165], "brave": true, "patrol": [[-20,-165],[-6,-180]], "speed": 1 },
+  "b": { "type": "studentC", "name": "지나가던 후배", "at": [-60,-120], "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-94,-57], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "q1",
+   "objective": "엄마의 첫 질문",
+   "checkpoint": true,
+   "enter": [{"clock": "13:00"},{"weather": {"to": "clear", "seconds": 5}}],
+   "ask": {
+    "who": "m",
+    "text": "도서관이네. 자리는 늘 있고?",
+    "seconds": 16,
+    "answers": [{"text": "늘 앉아요", "do": [{"say": [["엄마", "그래? 의자 얘기를 하는데 왜 신발을 보니."]]},{"goto": "one"}]},{"text": "늘 뛰어요", "do": [{"say": [["엄마", "도서관에서? …아, 자리 잡으러. 너 어릴 때도 의자 뺏기는 잘했지."]]},{"goto": "one"}]}]
+   }
+  },
+  {
+   "id": "one",
+   "objective": "목소리 큰 친구를 피해 광장으로",
+   "checkpoint": true,
+   "to": [-49,-131],
+   "hint": "너무 앞서가면 놓칩니다. 친구 눈에 띄면 별명이 들통납니다",
+   "rules": [
+    { "type": "followers", "who": ["m"], "count": "n", "gap": 1.4, "speed": 4.6, "stray": 26, "lost": [{"fail": "lost"}] },
+    { "type": "gauge", "id": "ru", "label": "소문", "start": 0, "good": "low" },
+    { "type": "stealth", "id": "ru", "watchers": ["a"], "range": 8, "angle": 75, "fill": 3.6, "cool": 3 }
+   ],
+   "on": [
+    { "when": {"gauge": {"id": "ru", "atLeast": 96}}, "do": [{"add": {"s": 1}},{"gauge": {"ru": -90}},{"say": [["목소리 큰 친구", "야! 호랑이 탄 도망자! 어머님이세요? 아드님 전설이에요!"],["엄마", "…전설?"]]}] }
+   ],
+   "bonus": [
+    { "id": "s7-mom-quiet", "label": "소문 들키지 않고 조용히 통과", "on": "leave", "when": {"var": {"name": "s", "is": 0}}, "money": 2000, "gold": 12, "line": ["엄마", "네 친구들 다 조용하고 얌전하네. 다행이다."] }
+   ],
+   "goal": { "near": {"to": [-49,-131], "r": 4} }
+  },
+  {
+   "id": "b",
+   "objective": "후배가 선배님 하고 달려온다",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "선배님! 저번에 가르쳐 준 도망 경로, 완전 통했어요!",
+    "seconds": 16,
+    "answers": [{"text": "운동 동아리 얘기야", "do": [{"say": [["엄마", "운동을 하는구나. 그래서 종아리가… 응, 그렇구나."]]},{"goto": "two"}]},{"text": "엄마, 사실은요", "do": [{"say": [["엄마", "안다. 네 시간 버스에서 네 이름 검색했어. 영상이 열두 개더라."]]},{"goto": "two"}]}]
+   }
+  },
+  {
+   "id": "two",
+   "objective": "엄마 걸음에 맞춰 광장 구경하기",
+   "checkpoint": true,
+   "to": [-62,-30],
+   "hint": "너무 앞서가면 놓칩니다. 엄마가 멈추면 같이 멈추세요",
+   "rules": [{"type": "escort", "who": "m", "to": [-62,-30], "r": 5.5, "gap": 1.6, "speed": 3.8, "stray": 15, "warn": "얘야, 엄마 구경 좀 하게 천천히 가자! 기다려!", "arrive": [{"goto": "gu"}]},{"type": "limit", "speed": 3.6}],
+   "on": [
+    { "when": {"after": 5}, "do": [{"say": [["엄마", "여기 앉으면 하늘이 넓네. 너 1학년 때 전화로 말한 데가 여기구나."]]}] },
+    { "when": {"after": 14}, "do": [{"say": [["엄마", "\"엄마, 여기 언덕이 너무 많아.\" 그러고 울었잖아."],["나", "안 울었어요. 숨찼어요."]]}] }
+   ]
+  },
+  {
+   "id": "gu",
+   "objective": "구 조교가 이쪽으로 걸어온다",
+   "checkpoint": true,
+   "enter": [{"walk": {"who": "gu", "to": [-72,-37], "speed": 2}}],
+   "ask": {
+    "who": "gu",
+    "text": "보호자이십니까. 드릴 말씀이 있습니다.",
+    "seconds": 18,
+    "answers": [{"text": "(눈으로) 제발요", "do": [{"say": [["구 조교", "…이 학생은 제가 9년간 본 학생 중 체력이 가장 좋습니다. 이상입니다."]]},{"goto": "pic"}]},{"text": "다 말씀하세요", "do": [{"say": [["구 조교", "성실합니다. 매일 뜁니다. 한 번도 남을 두고 간 적은 없습니다."],["엄마", "…네. 그건 저도 알아요."]]},{"goto": "pic"}]}]
+   }
+  },
+  {
+   "id": "pic",
+   "objective": "엄마 사진 찍어 드리기",
+   "checkpoint": true,
+   "rules": [{"type": "photo", "subjects": {"m": {"of": "m", "label": "엄마", "min": 2.5, "max": 10}}, "bad": [{"say": [["엄마", "너도 들어와. 나 혼자 찍으면 관광객이잖아."]]}]}],
+   "goal": { "photo": "m" }
+  },
+  {
+   "id": "bag",
+   "objective": "반찬 가방을 들고 정문까지 배웅하기",
+   "checkpoint": true,
+   "to": [-9,24],
+   "hint": "너무 앞서가면 놓칩니다. 가방이 기울면 반대쪽 키로 버티세요",
+   "enter": [{"give": {"item": "bag", "label": "반찬 가방"}},{"say": [["엄마", "이건 너 거. 이건 그 김 이모 거. 이건 뛰어다니는 조교님 거."]]}],
+   "rules": [
+    { "type": "followers", "who": ["m"], "count": "n", "gap": 1.4, "speed": 4.4, "stray": 28, "lost": [{"fail": "lost"}] },
+    { "type": "carry", "item": "bag", "label": "반찬 가방", "top": 4.2 },
+    { "type": "gauge", "id": "bg", "label": "반찬", "start": 100, "good": "high" },
+    { "type": "balance", "id": "bg", "sway": 1, "spill": 3 }
+   ],
+   "goal": { "near": {"to": [-9,24], "r": 5} }
+  },
+  {
+   "id": "bye",
+   "objective": "정문에서",
+   "ask": {
+    "who": "m",
+    "text": "면접은 잘 봤고?",
+    "seconds": 20,
+    "answers": [
+     {"text": "그럭저럭요", "do": [{"flag": "s7-mom-okay"},{"say": [["엄마", "그럭저럭이면 됐다. 나도 너 그럭저럭 키웠는데 이만큼 됐잖아."]]},{"goto": "end"}]},
+     {"text": "모르겠어요", "do": [{"flag": "s7-mom-run"},{"say": [["엄마", "모르면 뛰어. 너 모를 때 뛰잖아. 뛰다 보면 어디든 도착하더라."]]},{"goto": "end"}]},
+     {"text": "엄마, 자고 가요", "do": [{"flag": "s7-mom-stay"},{"say": [["엄마", "…방에 두 명 누울 자리는 있고? 있구나. 그럼 라면은 내가 끓일게."]]},{"goto": "end"}]}
+    ]
+   }
+  }
+ ],
+ "reward": {
+  "money": 7000,
+  "credits": 1,
+  "branches": [
+   { "when": {"flag": "s7-mom-okay"}, "money": 1500, "note": "엄마의 몰래 쥐여 준 용돈 (+1,500원)" },
+   { "when": {"flag": "s7-mom-run"}, "money": 1500, "note": "엄마의 응원 용돈 (+1,500원)" },
+   { "when": {"flag": "s7-mom-stay"}, "money": 2000, "note": "자취방 야식 라면 파티 (+2,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 160, "unit": "초" }
+}

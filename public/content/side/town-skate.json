@@ -1,0 +1,34 @@
+{
+ "format": 1,
+ "id": "side.town-skate",
+ "title": "정릉천 한밤 스케이트",
+ "at": [283,64],
+ "prompt": "인라인스케이트 신어 보기",
+ "intro": [["천변 고수", "천변은 처음이지? 발은 넓게, 마음은 좁게."],["나", "반대 아니에요?"],["천변 고수", "넘어지면 알게 돼."]],
+ "success": ["왕복 완주. 오리들이 길을 비켜 줬습니다. 존중의 표시입니다."],
+ "gold": ["고수가 헤드폰을 벗었습니다. 40년 만이라고 합니다."],
+ "fail": { "fell": "오리들이 고개를 돌려 줬습니다. 배려입니다.", "time": "고수가 먼저 집에 갔습니다. 야광 조끼만 보입니다.", "downed": "무릎이 먼저 도착했습니다.", "caught": "자전거길 스케이트 단속에 걸렸습니다." },
+ "reward": { "money": 8000, "credits": 0, "flags": ["cap-skates"], "note": "인라인스케이트: 어디서나 신을 수 있습니다" },
+ "medal": { "by": "time", "better": "low", "gold": 42, "unit": "초" },
+ "vars": { "n": 0 },
+ "cast": { "pro": {"type": "resident", "name": "천변 고수", "at": [282,60], "brave": true} },
+ "rules": [{"type": "gauge", "id": "knee", "label": "무릎", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -25}], "empty": [{"fail": "fell"}]}],
+ "steps": [
+  {
+   "id": "go1",
+   "checkpoint": true,
+   "objective": "불빛 다섯 개를 따라 흐르듯 달리기",
+   "hint": "미리 꺾으세요. 급하게 서면 더 멀리 갑니다",
+   "rules": [
+    { "type": "timer", "seconds": 90 },
+    { "type": "ride", "profile": "skate", "who": "pro" },
+    { "type": "collect", "items": [[271,82],[259,109],[247,136],[236,163],[222,194]], "label": "가로등 불빛", "count": "n", "r": 3.4, "take": [{"boost": {"seconds": 1.4, "speed": 9.5}}] }
+   ],
+   "on": [
+    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["천변 고수 (멀리서)", "다리 힘 빼! 아니 그렇게 말고! 아니 그것도 말고!"]]}] },
+    { "when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [[null,"물소리와 바퀴 소리만 남았습니다. 잠깐, 아무 걱정도 없었습니다."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 5} }
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "format": 1,
+ "id": "side.way-goose",
+ "title": "거위가 길을 지킨다",
+ "at": [-81,-333],
+ "auto": true,
+ "radius": 20,
+ "delay": 1,
+ "when": { "done": "story.s7-shuttle" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [[null,"거위 한 마리가 길 한가운데 서 있습니다. 아무도 못 지나갑니다."],["줄 선 택배 기사님", "30분째야. 쟤는 협상을 안 해."],["나", "(면접보다 무섭다.)"]],
+ "success": ["거위가 길을 비켰습니다. 지나갈 때마다 고개를 끄덕여 줍니다."],
+ "gold": ["거위에게 한 번도 안 쪼였습니다. 전설로 남을 일입니다."],
+ "fail": { "peck": "쪼였습니다. 거위가 이겼습니다. 거위는 늘 이깁니다.", "downed": "거위가 옆에서 지켜 줬습니다. 의리는 있습니다.", "caught": "거위가 조교를 도와줬습니다." },
+ "rules": [{"type": "gauge", "id": "mad", "label": "거위 기분", "start": 30, "good": "low", "perSecond": -1.5}],
+ "on": [{"when": {"gauge": {"id": "mad", "atLeast": 96}}, "do": [{"fail": "peck"}]}],
+ "cast": {
+  "g": { "type": "drone", "name": "거위", "at": [-79,-318], "brave": true, "solid": false },
+  "d": { "type": "resident", "name": "줄 선 택배 기사님", "at": [-80,-334], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "see",
+   "objective": "거위를 자극하지 않고 살펴보기",
+   "to": [-82,-321],
+   "hint": "천천히. 달리면 화를 냅니다",
+   "rules": [{"type": "limit", "speed": 3.2}],
+   "on": [{"when": {"speed": {"atLeast": 2.8}}, "do": [{"gauge": {"mad": 5}}], "again": 1},{"when": {"after": 4}, "do": [{"say": [["줄 선 택배 기사님", "내 친구는 저 눈빛에 이직했어."]]}]}],
+   "goal": { "near": {"to": [-82,-321], "r": 3} }
+  },
+  {
+   "id": "q1",
+   "objective": "거위가 목을 길게 뺐다",
+   "checkpoint": true,
+   "ask": {
+    "text": "거위가 묻는 것 같습니다. \"너는 뭔데?\"",
+    "seconds": 14,
+    "answers": [{"text": "인사한다", "do": [{"gauge": {"mad": -10}},{"say": [[null,"고개를 숙이자 거위도 숙였습니다. 예의를 아는 거위입니다."]]},{"goto": "egg"}]},{"text": "목을 같이 뺀다", "do": [{"gauge": {"mad": 14}},{"say": [[null,"거위가 더 길게 뺐습니다. 이 분야는 이길 수 없습니다."]]},{"goto": "egg"}]},{"text": "등을 보인다", "do": [{"gauge": {"mad": 20}},{"say": [["줄 선 택배 기사님", "등은 안 돼! 등은 초대장이야!"]]},{"goto": "egg"}]}]
+   }
+  },
+  {
+   "id": "egg",
+   "objective": "거위가 지키는 것 찾기",
+   "checkpoint": true,
+   "hint": "거위가 자꾸 돌아보는 쪽. 천천히 걸으세요",
+   "rules": [{"type": "limit", "speed": 3.4},{"type": "collect", "items": [[-83,-311],[-92,-307],[-102,-297]], "label": "깃털", "count": "n"}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "깃털이 한 방향으로… 뭔가 옮기고 있었나?"]]}]}],
+   "goal": { "var": {"name": "n", "is": 3} },
+   "leave": [{"say": [[null,"종이 상자 안에 새끼 거위가 다섯. 상자에는 \"파손 주의\"라고 적혀 있습니다."]]}]
+  },
+  {
+   "id": "move",
+   "objective": "상자를 안전한 풀밭으로 옮기기",
+   "checkpoint": true,
+   "to": [-112,-285],
+   "hint": "기울면 반대쪽 키로 버티세요. 엄마가 뒤에서 지켜봅니다",
+   "enter": [{"give": {"item": "babies", "label": "파손 주의 상자"}},{"follow": {"who": ["g"], "gap": 2, "speed": 4}}],
+   "rules": [
+    { "type": "carry", "item": "babies", "label": "파손 주의 상자", "top": 3.6 },
+    { "type": "gauge", "id": "calm", "label": "새끼 거위", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -20}], "empty": [{"fail": "peck"}] },
+    { "type": "balance", "id": "calm", "sway": 1.1, "spill": 5 }
+   ],
+   "goal": { "near": {"to": [-112,-285], "r": 4} },
+   "leave": [{"drop": true},{"say": [["줄 선 택배 기사님", "길 열렸다! …근데 저 상자, 내 배송 상자 아냐?"]]}]
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

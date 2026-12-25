@@ -1,0 +1,94 @@
+{
+ "format": 1,
+ "id": "side.pigeon-news",
+ "title": "비둘기 신문 특파원",
+ "at": [-72,-37],
+ "prompt": "신문부 특종 취재 돕기",
+ "when": { "done": "story.s1-fair" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["신문부 편집장", "마감이 한 시간인데 1면이 비었어요. 제목만 있어요. \"광장의 진실\"."],["나", "무슨 진실이요?"],["신문부 편집장", "그걸 찾아 와야죠!"]],
+ "success": ["1면 제목은 \"비둘기, 매일 같은 할머니를 기다린다\"였습니다. 다 팔렸습니다."],
+ "gold": ["오탈자도 없이 마감했습니다. 편집장이 처음으로 집에 갔습니다."],
+ "fail": { "time": "마감을 넘겼습니다. 1면은 \"날씨 맑음\"이었습니다. 비가 왔습니다.", "downed": "특종. \"취재원 앞에서 쓰러진 기자\".", "caught": "취재 수첩이 상담 일지로 바뀌었습니다." },
+ "rules": [{"type": "timer", "seconds": 360, "label": "마감"}],
+ "cast": {
+  "e": { "type": "studentB", "name": "신문부 편집장", "at": [-84,-44], "brave": true },
+  "a": { "type": "resident", "name": "빵 부스러기 할머니", "at": [-41,-11], "brave": true, "later": true },
+  "b": { "type": "assistant", "name": "비둘기 담당 조교", "at": [-118,-74], "brave": true },
+  "p": { "type": "drone", "name": "1번 비둘기", "at": [-62,-30], "brave": true, "solid": false },
+  "pr": { "type": "shopkeeper", "name": "인쇄소 사장님", "at": [-66,117], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "ph",
+   "objective": "주인공부터 찍기",
+   "checkpoint": true,
+   "enter": [{"clock": "12:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "rules": [{"type": "photo", "subjects": {"p": {"of": "p", "label": "1번 비둘기", "min": 2, "max": 8}}, "bad": [{"say": [["신문부 편집장", "초점이 뒤에 있는 김밥에 맞았어요. 배고파요?"]]}]}],
+   "goal": { "photo": "p" }
+  },
+  { "id": "b", "objective": "비둘기 담당 조교 인터뷰", "checkpoint": true, "talk": [{"who": "b", "text": "비둘기의 비밀 묻기", "do": [{"goto": "bq"}]}] },
+  {
+   "id": "bq",
+   "objective": "유도 신문",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "비둘기요? 할 말 없습니다. 특히 오후 한 시 일은요.",
+    "seconds": 16,
+    "answers": [{"text": "오후 한 시요?", "do": [{"say": [["비둘기 담당 조교", "…말한 적 없습니다. 41마리가 정렬한다는 것도 말한 적 없고요."]]},{"goto": "wait"}]},{"text": "비둘기가 다 말했어요", "do": [{"say": [["비둘기 담당 조교", "누가요? 3번이? 그 녀석은 원래 입이 가벼워요!"]]},{"goto": "wait"}]}]
+   }
+  },
+  {
+   "id": "wait",
+   "objective": "오후 한 시. 광장 가운데서 숨죽여 기다리기",
+   "checkpoint": true,
+   "to": [-62,-30],
+   "hint": "움직이면 비둘기들이 흩어집니다. 7초",
+   "enter": [{"clock": "12:59"},{"spawn": ["a"]},{"walk": {"who": "p", "to": [-52,-20], "speed": 1.2}}],
+   "on": [{"when": {"after": 4}, "do": [{"say": [[null,"하나, 둘, 열, 스물. 비둘기들이 정문 쪽을 보고 줄을 섭니다."]]}]}],
+   "goal": { "all": [{"near": {"to": [-62,-30], "r": 5}},{"still": 7}] }
+  },
+  {
+   "id": "a",
+   "objective": "정문에서 걸어오는 할머니",
+   "checkpoint": true,
+   "talk": [{"who": "a", "text": "인터뷰 부탁하기", "do": [{"say": [["빵 부스러기 할머니", "한 시면 와. 영감이 살아 있을 때부터. 얘들이 영감 발소리를 기억하거든."]]},{"goto": "aq"}]}]
+  },
+  {
+   "id": "aq",
+   "objective": "기자의 마지막 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "신문에 난다고? 내가? 뭐라고 쓸 건데?",
+    "seconds": 18,
+    "answers": [{"text": "\"기다리는 광장\"", "do": [{"say": [["빵 부스러기 할머니", "…그래. 나도 기다리고, 쟤들도 기다리고. 그거면 됐네."]]},{"goto": "run"}]},{"text": "할머니가 써 주세요", "do": [{"say": [["빵 부스러기 할머니", "\"빵은 식빵이 제일 좋다.\" 됐지? 다들 과자 주니까 살이 쪄."]]},{"goto": "run"}]}]
+   }
+  },
+  {
+   "id": "run",
+   "objective": "마감까지 인쇄소로 달리기",
+   "checkpoint": true,
+   "enter": [{"give": {"item": "news", "label": "1면 원고"}},{"boost": {"seconds": 3, "speed": 8.6}}],
+   "rules": [
+    { "type": "carry", "item": "news", "label": "1면 원고" },
+    { "type": "wind", "x": 1.2, "z": -1, "gust": 1.4 },
+    { "type": "crowd", "style": "oncoming", "from": [-9,47], "to": [-47,94], "count": 4 }
+   ],
+   "talk": [{"who": "pr", "text": "원고 넘기기", "do": [{"drop": true},{"say": [["인쇄소 사장님", "비둘기? …우리 할머니 얘기네? 이건 두 배로 찍는다."]]},{"goto": "typo"}]}]
+  },
+  {
+   "id": "typo",
+   "objective": "마지막 교정. 오탈자 하나!",
+   "ask": {
+    "who": "pr",
+    "text": "\"비둘기 41마리가 할머니를 기다린다\"가 \"할머니 41명\"으로 돼 있는데?",
+    "seconds": 16,
+    "answers": [{"text": "고쳐 주세요!", "do": [{"say": [["인쇄소 사장님", "휴, 할머니 마흔한 명이 줄 서면 그것도 특종인데."]]},{"goto": "end"}]},{"text": "그것도 진실이에요", "do": [{"say": [["인쇄소 사장님", "…하긴. 누군가의 할머니들이 다 누굴 기다리지. 둘 다 싣자."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 200, "unit": "초" }
+}

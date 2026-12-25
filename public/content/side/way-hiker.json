@@ -1,0 +1,58 @@
+{
+ "format": 1,
+ "id": "side.way-hiker",
+ "title": "하산을 모르는 등산객",
+ "at": [-660,-445],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s6-night" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["배낭 멘 부부", "정상이 어디예요? 두 시간째 올라가는데 내리막이에요."],["나", "여기는… 학교 뒷길인데요."],["배낭 멘 부부", "학교에 정상이 있다던데요!"]],
+ "success": ["셋이서 정상에 올랐습니다. 높이 97m, 만족도 8,000m."],
+ "gold": ["정상석까지 세웠습니다. 돌멩이 세 개짜리입니다."],
+ "fail": { "lost": "부부가 다른 산을 발견했습니다. 연구동이었습니다.", "downed": "등산객 구조 훈련의 대상이 됐습니다.", "caught": "정상에서 구 조교를 만났습니다. 야호." },
+ "cast": { "a": {"type": "resident", "name": "배낭 멘 부부", "at": [-658,-447], "brave": true}, "b": {"type": "shopkeeper", "name": "배낭 멘 부부", "at": [-662,-448], "brave": true} },
+ "steps": [
+  {
+   "id": "q",
+   "objective": "정상을 어디로 정할까?",
+   "ask": {
+    "who": "a",
+    "text": "정상만 찍고 갈게요. 김밥도 정상용으로 샀어요.",
+    "seconds": 14,
+    "answers": [{"text": "저 고개 끝이요", "do": [{"say": [["배낭 멘 부부", "오, 구름이 걸렸네! …연기네? 어쨌든 갑시다!"]]},{"goto": "go"}]},{"text": "정상은 만드는 거예요", "do": [{"say": [["배낭 멘 부부", "…여보, 이 학생 산악인이야. 따라가자."]]},{"goto": "go"}]}]
+   }
+  },
+  {
+   "id": "go",
+   "objective": "부부를 이끌고 고갯마루로",
+   "checkpoint": true,
+   "to": [-706,-396],
+   "hint": "너무 앞서가면 놓칩니다. 힘들어하면 잠깐 기다려 주세요",
+   "rules": [
+    { "type": "followers", "who": ["a", "b"], "count": "n", "gap": 1.4, "speed": 4.2, "stray": 24, "lost": [{"fail": "lost"}] },
+    { "type": "random", "every": [6,9], "most": 3, "pick": [{"do": [{"say": [["배낭 멘 부부", "(헉헉) 산소가… 희박해… 매점은 어디쯤?"]]}]},{"do": [{"say": [[null,"맞은편에서 조깅하는 사람이 인사했습니다. 부부가 \"수고하십니다\"라고 했습니다."]]}]}] }
+   ],
+   "goal": { "near": {"to": [-706,-396], "r": 4} }
+  },
+  {
+   "id": "stone",
+   "objective": "정상석으로 쓸 돌 세 개 모으기",
+   "checkpoint": true,
+   "rules": [{"type": "collect", "items": [[-714,-385],[-718,-407],[-692,-406]], "label": "정상석", "count": "n"}],
+   "goal": { "var": {"name": "n", "is": 3} }
+  },
+  {
+   "id": "yaho",
+   "objective": "정상에서 외치기",
+   "checkpoint": true,
+   "hint": "Q로 크게 외치세요",
+   "enter": [{"say": [["배낭 멘 부부", "자, 하나, 둘! 학생이 먼저!"]]}],
+   "goal": { "any": [{"event": "shout"},{"after": 9}] },
+   "leave": [{"say": [[null,"메아리가 돌아왔습니다. \"조용히 하세요.\" 연구동에서 온 메아리입니다."]]}]
+  }
+ ],
+ "reward": { "money": 4000, "credits": 0 }
+}

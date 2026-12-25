@@ -1,0 +1,46 @@
+{
+ "format": 1,
+ "id": "side.ta-dayoff",
+ "title": "가만히 있기 대회",
+ "at": [-94,-58],
+ "prompt": "구 조교와 휴가 보내기",
+ "when": { "done": "story.s7-thesis" },
+ "intro": [["구 조교", "휴가입니다. 9년 만입니다. 아무것도 안 하는 법을 모르겠습니다."],["나", "같이 해요. 가만히 있기. 먼저 움직이면 지는 거예요."],["구 조교", "규칙이 있군요. 좋습니다."]],
+ "success": ["50초 동안 아무 일도 안 했습니다. 구 조교가 \"생산적이었습니다\"라고 했습니다."],
+ "gold": ["구 조교가 잠들었습니다. 9년 만의 낮잠입니다."],
+ "fail": { "moved": "움직였습니다. 구 조교가 조용히 기록했습니다. 휴가인데요.", "downed": "가만히 있기의 극단적인 형태입니다.", "caught": "가만히 있어서 쉽게 잡혔습니다." },
+ "reward": { "money": 0, "credits": 0, "flags": ["gu-rest"], "note": "구 조교가 가끔 광장에서 낮잠을 잡니다" },
+ "medal": { "by": "gauge:calm", "better": "high", "gold": 95, "unit": "%" },
+ "vars": {  },
+ "cast": {
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-92,-56], "brave": true },
+  "b": { "type": "studentD", "name": "전단지 알바", "at": [-80,-38], "later": true, "brave": true }
+ },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "calm",
+   "label": "평온",
+   "start": 100,
+   "good": "high",
+   "changes": [{"while": {"speed": {"atLeast": 0.5}}, "add": -40}],
+   "empty": [{"fail": "moved"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "sit",
+   "checkpoint": true,
+   "objective": "50초 동안 가만히 있기",
+   "hint": "정말로 아무것도 누르지 마세요",
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [[null,"발밑에 500원짜리가 떨어져 있습니다. 반짝입니다."]]}] },
+    { "when": {"after": 14}, "do": [{"spawn": ["b"]},{"walk": {"who": "b", "to": "player", "speed": 2.5}},{"say": [["전단지 알바", "안녕하세요! 두 분 조각상이세요?"]]}] },
+    { "when": {"after": 22}, "do": [{"say": [["구 조교", "코가 가렵습니다. 규정에 코는…"],["나", "(입만 움직여서) 참으세요."]]}] },
+    { "when": {"after": 31}, "do": [{"say": [["휴대폰", "[알림] 한정 수량 김밥 1+1. 1분 남음. 달려오세요!"]]}] },
+    { "when": {"after": 40}, "do": [{"say": [[null,"나비가 구 조교의 안경에 앉았습니다. 둘 다 처음입니다."]]}] }
+   ],
+   "goal": { "after": 50 }
+  }
+ ]
+}

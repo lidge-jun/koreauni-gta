@@ -1,0 +1,47 @@
+{
+ "format": 1,
+ "id": "side.way-ladder",
+ "title": "사다리 위의 약속",
+ "at": [-105,-228],
+ "auto": true,
+ "radius": 12,
+ "delay": 1,
+ "when": { "done": "story.s2-seat" },
+ "medal": { "by": "time", "better": "low", "gold": 60, "unit": "초" },
+ "vars": { "n": 0 },
+ "intro": [["전구 가는 아저씨", "학생, 사다리 좀 잡아 줘! 밑에 사람이 있어야 규정이거든!"],["나", "안 잡으면요?"],["전구 가는 아저씨", "규정이 슬퍼해!"]],
+ "success": ["가로등이 켜졌습니다. 그 밑에 벤치가 있었다는 걸 처음 알았습니다."],
+ "gold": ["사다리가 1mm도 안 움직였습니다. 아저씨가 재 봤습니다."],
+ "fail": { "fall": "사다리가 춤을 췄습니다. 아저씨는 박자가 좋았습니다.", "downed": "사다리 밑에 누웠습니다. 규정 위반입니다.", "caught": "사다리를 두고 상담을 갔습니다." },
+ "rules": [{"type": "gauge", "id": "hold", "label": "사다리", "start": 80, "good": "high", "empty": [{"fail": "fall"}]}],
+ "cast": {
+  "o": { "type": "resident", "name": "전구 가는 아저씨", "at": [-103,-226], "brave": true },
+  "d": { "type": "studentA", "name": "개 산책하는 학생", "at": [-124,-217], "brave": true, "patrol": [[-124,-217],[-86,-229]], "speed": 1.6 }
+ },
+ "steps": [
+  {
+   "id": "hold",
+   "objective": "흔들리는 사다리 붙잡기",
+   "hint": "기우는 쪽의 반대 키로 버티세요",
+   "enter": [{"give": {"item": "lad", "label": "사다리"}},{"freeze": true}],
+   "rules": [{"type": "balance", "id": "hold", "sway": 1.4, "spill": 6}],
+   "on": [
+    { "when": {"after": 6}, "do": [{"say": [["전구 가는 아저씨", "요즘 학생들은 밤에 여기로 안 다녀. 어두우니까. 그래서 가는 거야."]]}] },
+    { "when": {"after": 13}, "do": [{"say": [["개 산책하는 학생", "어머, 우리 개가 사다리를 나무로… 안 돼! 거기 아니야!"]]},{"gauge": {"hold": -10}}] }
+   ],
+   "goal": { "after": 20 },
+   "leave": [{"drop": true},{"freeze": false}]
+  },
+  {
+   "id": "q",
+   "objective": "스위치는 누가 켤까?",
+   "ask": {
+    "who": "o",
+    "text": "자, 켜 봐. 이런 건 밑에서 고생한 사람이 켜는 거야.",
+    "seconds": 16,
+    "answers": [{"text": "제가 켤게요", "do": [{"say": [[null,"딸깍. 벤치에 새긴 글씨가 보입니다. \"어두워도 같이 앉음. 88.\""]]},{"goto": "end"}]},{"text": "아저씨가 켜세요", "do": [{"say": [["전구 가는 아저씨", "31년 동안 내가 켰어. …알았어. 같이 누르자. 하나, 둘."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

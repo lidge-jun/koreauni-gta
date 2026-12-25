@@ -1,0 +1,39 @@
+{
+ "format": 1,
+ "id": "side.tale-monkey",
+ "title": "원숭이길 구경꾼들",
+ "at": [-552,612],
+ "prompt": "원숭이길을 눈에 띄지 않게 지나기",
+ "intro": [["설마 회장", "원숭이길 벤치에 앉은 사람이랑 눈이 마주치면, 구경거리가 된대요."],["나", "그냥 눈 마주친 거잖아요."],["설마 회장", "네. 그게 무서운 거예요."]],
+ "success": ["아무와도 눈이 마주치지 않았습니다. 조금 외롭습니다."],
+ "gold": ["벤치의 네 명이 모두 \"방금 바람이 지나갔다\"고 했습니다."],
+ "fail": { "stare": "눈이 마주쳤습니다. 벤치에서 9.2점을 줬습니다.", "downed": "구경거리가 됐습니다. 역대급으로요.", "caught": "조교님도 벤치에 앉아 있었습니다." },
+ "reward": { "money": 7000, "credits": 0, "flags": ["cap-softshoes"], "note": "고무창 신발: 뛰어도 발소리가 작습니다" },
+ "medal": { "by": "time", "better": "low", "gold": 50, "unit": "초" },
+ "vars": {  },
+ "places": { "out": [-540,532] },
+ "cast": {
+  "club": { "type": "studentD", "name": "설마 회장", "at": [-555,615], "brave": true },
+  "w1": { "type": "studentA", "name": "구경꾼", "at": [-545,597], "brave": true, "patrol": [[-540,592],[-546,600]], "speed": 0.8 },
+  "w2": { "type": "resident", "name": "구경꾼", "at": [-538,578], "brave": true, "patrol": [[-543,572],[-536,580]], "speed": 0.8 },
+  "w3": { "type": "studentC", "name": "구경꾼", "at": [-543,556], "brave": true, "patrol": [[-537,550],[-544,558]], "speed": 0.8 }
+ },
+ "rules": [
+  { "type": "gauge", "id": "eyes", "label": "시선", "start": 0, "good": "low", "full": [{"fail": "stare"}] },
+  { "type": "stealth", "id": "eyes", "watchers": ["w1", "w2", "w3"], "range": 7, "angle": 70, "fill": 4, "cool": 3.5, "noise": 6 }
+ ],
+ "steps": [
+  {
+   "id": "pass",
+   "checkpoint": true,
+   "objective": "시선을 피해 원숭이길 끝까지",
+   "to": "@out",
+   "hint": "돌아선 사이에 지나가세요. C로 웅크리면 덜 보입니다",
+   "on": [
+    { "when": {"gauge": {"id": "eyes", "atLeast": 60}}, "do": [{"say": [["구경꾼", "어? 저 사람…"]]}] },
+    { "when": {"after": 14}, "do": [{"say": [["설마 회장 (전화)", "참고로 원숭이는 없어요. 관찰 기록에 따르면 우리가 원숭이래요."]]}] }
+   ],
+   "goal": { "near": {"to": "@out", "r": 4} }
+  }
+ ]
+}

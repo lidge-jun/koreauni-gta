@@ -1,0 +1,90 @@
+{
+ "format": 1,
+ "id": "side.robot-round",
+ "title": "회진 로봇의 첫 반항",
+ "at": [-645,205],
+ "prompt": "도망친 회진 로봇 찾기",
+ "when": { "done": "story.s5-quiet" },
+ "vars": { "n": 0 },
+ "intro": [["간호사 선생님", "회진 로봇이 탈출했어요! 배터리는 12%, 안에 약이 들었어요!"],["나", "왜 나갔는데요?"],["간호사 선생님", "마지막 음성 기록이 \"나무를 보고 싶다\"였어요."]],
+ "success": ["로봇은 나무를 봤습니다. 회진 경로에 창가가 추가됐습니다."],
+ "gold": ["배터리 1%를 남기고 돌아왔습니다. 1%로 \"고맙습니다\"를 말했습니다."],
+ "fail": { "off": "로봇이 꺼졌습니다. 마지막 화면은 나뭇잎 사진이었습니다. 충전하면 됩니다.", "downed": "회진 로봇이 당신을 회진했습니다.", "caught": "로봇도 같이 상담을 받았습니다. 답변이 정확했습니다." },
+ "medal": { "by": "gauge:bat", "better": "high", "gold": 30, "unit": "%" },
+ "rules": [{"type": "gauge", "id": "bat", "label": "배터리", "start": 80, "good": "high", "perSecond": -0.6, "empty": [{"fail": "off"}]}],
+ "cast": {
+  "o": { "type": "studentB", "name": "간호사 선생님", "at": [-643,207], "brave": true },
+  "r": { "type": "drone", "name": "회진 로봇", "at": [-602,238], "brave": true, "solid": false },
+  "g1": { "type": "resident", "name": "휠체어 탄 어르신", "at": [-593,295], "brave": true },
+  "t": { "type": "resident", "name": "전기 자전거 아저씨", "at": [-590,325], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "one",
+   "objective": "로봇의 발자취를 따라가기",
+   "checkpoint": true,
+   "enter": [{"clock": "11:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "rules": [{"type": "collect", "items": [[-621,205],[-607,211],[-603,225]], "label": "떨어진 반창고", "count": "n"}],
+   "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "나무마다 반창고가 붙어 있네. 진료를 보고 있었구나."]]}]}],
+   "goal": { "var": {"name": "n", "is": 3} }
+  },
+  {
+   "id": "near",
+   "objective": "로봇 곁에서 함께 구경하기",
+   "checkpoint": true,
+   "to": "r",
+   "hint": "곁 5m. 붙잡으려 하면 도망갑니다",
+   "enter": [{"walk": {"who": "r", "to": [-596,265], "speed": 1.8, "then": [{"walk": {"who": "r", "to": [-593,293], "speed": 1.8}}]}}],
+   "rules": [{"type": "near", "who": "r", "r": 5, "seconds": 15, "done": [{"goto": "rq"}]}],
+   "on": [{"when": {"after": 7}, "do": [{"say": [["회진 로봇", "질문. 나무는 왜 약을 안 먹습니까. 처방전이 없습니까."]]}]}]
+  },
+  {
+   "id": "rq",
+   "objective": "로봇의 질문",
+   "checkpoint": true,
+   "ask": {
+    "who": "r",
+    "text": "환자들은 창밖을 봅니다. 저는 환자만 봅니다. 저도 봐도 됩니까.",
+    "seconds": 16,
+    "answers": [{"text": "그럼, 같이 보자", "do": [{"gauge": {"bat": 4}},{"say": [["회진 로봇", "관찰 시작. 초록 412장. 노랑 3장. …노랑이 마음에 듭니다."]]},{"goto": "g1"}]},{"text": "마음껏 봐. 5분만", "do": [{"say": [["회진 로봇", "5분은 300초입니다. 저에게는 매우 깁니다. 고맙습니다."]]},{"goto": "g1"}]}]
+   }
+  },
+  {
+   "id": "g1",
+   "objective": "휠체어 탄 어르신과 로봇",
+   "checkpoint": true,
+   "talk": [{"who": "g1", "text": "로봇 소개하기", "do": [{"gauge": {"bat": 4}},{"say": [["휠체어 탄 어르신", "얘가 매일 아침 \"안녕히 주무셨습니까\" 하는 애야. 너도 나왔구나."]]},{"goto": "charge"}]}]
+  },
+  {
+   "id": "charge",
+   "objective": "배터리가 바닥난다! 충전할 곳 찾기",
+   "checkpoint": true,
+   "to": "t",
+   "enter": [{"follow": {"who": ["r"], "gap": 1.4, "speed": 4.6}}],
+   "talk": [{"who": "t", "text": "배터리 나눠 달라고 하기", "do": [{"gauge": {"bat": 35}},{"say": [["전기 자전거 아저씨", "언덕은 걸어 올라가지, 뭐. 대신 얘한테 내 혈압 좀 재 달라고 해."]]},{"goto": "back"}]}]
+  },
+  {
+   "id": "back",
+   "objective": "로봇과 병원으로 돌아가기",
+   "checkpoint": true,
+   "to": [-643,207],
+   "hint": "너무 앞서가면 놓칩니다. 낙엽 앞에서 자꾸 멈춥니다",
+   "rules": [
+    { "type": "followers", "who": ["r"], "count": "n", "gap": 1.4, "speed": 4.8, "stray": 30 },
+    { "type": "random", "every": [9,13], "most": 2, "pick": [{"do": [{"say": [["회진 로봇", "정지. 낙엽 1장 수집. 진료 기록에 첨부하겠습니다."]]}]},{"do": [{"say": [["회진 로봇", "저 비둘기의 걸음걸이는 정상입니다. 늘 저렇습니까?"]]}]}] }
+   ],
+   "goal": { "near": {"to": [-643,207], "r": 5} }
+  },
+  {
+   "id": "end1",
+   "objective": "간호사 선생님에게 뭐라고 할까?",
+   "ask": {
+    "who": "o",
+    "text": "고장 난 거죠? 초기화해야 할까요?",
+    "seconds": 16,
+    "answers": [{"text": "산책이 필요했대요", "do": [{"say": [["간호사 선생님", "…저도요. 로봇 산책 시간에 제가 같이 나갈게요. 업무로요."]]},{"goto": "end"}]},{"text": "나무 412장을 봤대요", "do": [{"say": [["간호사 선생님", "환자분들한테 보여 드리면 좋아하시겠다. 매일 바꿔 찍어 오라고 해야지."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 9000, "credits": 0 }
+}

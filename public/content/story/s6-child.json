@@ -1,0 +1,107 @@
+{
+ "format": 1,
+ "id": "story.s6-child",
+ "title": "목말 위의 길잡이",
+ "chapter": "6학기 봄 · 진짜 마지막 곡",
+ "at": [-112,-72],
+ "prompt": "우는 아이에게 말 걸기",
+ "when": { "done": "story.s6-balloon" },
+ "intro": [["아이", "엄마가 없어졌어. 엄마가 길을 잃었어."],["나", "…네가 잃은 거 아니고?"],["아이", "나는 여기 있잖아."]],
+ "success": ["엄마를 찾았습니다. 아이가 \"엄마, 이제 길 잃지 마\"라고 했습니다."],
+ "gold": ["엄마를 찾았습니다. 아이가 당신에게 사탕 반 개를 줬습니다. 나머지 반은 입에 있습니다."],
+ "fail": { "cry": "아이가 울음을 터뜨리자 광장 전체가 돌아봤습니다. 다시 달래 봅시다.", "downed": "아이가 이마에 반창고를 붙여 줬습니다.", "caught": "아이가 대신 해명해 줬습니다. 설득력이 있었습니다." },
+ "reward": {
+  "money": 7000,
+  "credits": 1,
+  "flags": ["child-found"],
+  "branches": [
+   { "when": {"flag": "s6-child-pool"}, "money": 1200, "note": "지하 2층 전설, 새 세대 전수 (+1,200원)" },
+   { "when": {"flag": "s6-child-fountain"}, "money": 1000, "note": "분수대 명탐정 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "gauge:mood", "better": "high", "gold": 75, "unit": "%" },
+ "vars": { "n": 0 },
+ "places": { "a": [-60,-45], "b": [-30,-60], "c": [-89,65] },
+ "cast": {
+  "kid": { "type": "studentD", "name": "아이", "at": [-109,-70], "brave": true, "solid": false, "tags": ["child"] },
+  "mom": { "type": "resident", "name": "아이 엄마", "at": "@c", "brave": true }
+ },
+ "rules": [
+  {
+   "type": "gauge",
+   "id": "mood",
+   "label": "아이 기분",
+   "start": 70,
+   "good": "high",
+   "perSecond": -0.8,
+   "changes": [{"on": "bump", "add": -14},{"on": "land", "add": 9}],
+   "empty": [{"fail": "cry"}]
+  }
+ ],
+ "steps": [
+  {
+   "id": "up",
+   "objective": "첫 번째 단서",
+   "ask": {
+    "who": "kid",
+    "text": "엄마는 큰 고양이 옆에 있었어.",
+    "seconds": 10,
+    "answers": [
+     {"text": "풍선 호랑이구나", "do": [{"flag": "s6-child-tiger"},{"gauge": {"mood": 12}},{"say": [["아이", "응! 근데 진짜 고양이는 저쪽에서 자고 있어. 줄무늬."]]},{"goto": "a"}]},
+     {"text": "안내소로 가자", "do": [{"flag": "s6-child-desk"},{"gauge": {"mood": -10}},{"say": [["아이", "안내소에는 엄마가 없어. 있으면 내가 여기 없지."]]},{"goto": "a"}]}
+    ]
+   },
+   "enter": [{"clock": "15:40"},{"weather": {"to": "clear", "seconds": 6}}]
+  },
+  {
+   "id": "a",
+   "checkpoint": true,
+   "objective": "목말 태우고 풍선 호랑이 앞으로",
+   "to": "@a",
+   "hint": "가볍게 뛰어 주면 좋아합니다. 부딪히면 웁니다",
+   "rules": [{"type": "carry", "item": "kid", "label": "목말 탄 아이", "top": 4},{"type": "crowd", "style": "crossing", "from": [-100,-80], "to": "@a", "count": 2}],
+   "enter": [{"remove": ["kid"]},{"give": {"item": "kid", "label": "목말 탄 아이"}},{"say": [["아이", "우와, 여기선 다 보여! 아저씨 정수리도 보여!"],["나", "나 아직 학생인데."]]}],
+   "goal": { "near": {"to": "@a", "r": 4} }
+  },
+  {
+   "id": "q",
+   "objective": "두 번째 단서",
+   "ask": {
+    "text": "\"엄마는 물 나오는 데서 손 씻었어. 비눗방울 냄새 나.\"",
+    "seconds": 10,
+    "answers": [
+     {"text": "분수 쪽으로", "do": [{"flag": "s6-child-fountain"},{"gauge": {"mood": 10}},{"say": [["아이", "맞아! 물이 위로 올라가는 데!"]]},{"goto": "b"}]},
+     {"text": "수영장이구나", "do": [{"flag": "s6-child-pool"},{"say": [["아이", "수영장이 있어?!"],["나", "지하 2층에… 아니다. 아니야."]]},{"gauge": {"mood": 16}},{"goto": "b"}]}
+    ]
+   }
+  },
+  {
+   "id": "b",
+   "checkpoint": true,
+   "objective": "분수 옆 비눗방울 아저씨에게",
+   "to": "@b",
+   "hint": "Space로 폴짝폴짝",
+   "rules": [{"type": "carry", "item": "kid", "label": "목말 탄 아이", "top": 4}],
+   "goal": { "near": {"to": "@b", "r": 4} },
+   "leave": [{"say": [["비눗방울 아저씨", "그 애 엄마? 방금 울면서 미래관 쪽으로 갔는데. 애보다 더 울던데."]]}]
+  },
+  {
+   "id": "c",
+   "checkpoint": true,
+   "objective": "우는 엄마를 달래러 미래관으로",
+   "to": "@c",
+   "rules": [{"type": "carry", "item": "kid", "label": "목말 탄 아이", "top": 4.4}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["아이", "엄마가 울면 내가 안아 줘야 돼. 빨리."]]},{"gauge": {"mood": 10}}]}],
+   "bonus": [
+    { "id": "s6-child-happy", "label": "아이 기분 80% 이상 유지하며 재회", "on": "leave", "when": {"gauge": {"id": "mood", "atLeast": 80}}, "money": 1800, "gold": 8, "line": ["아이", "최고로 빠른 목말이었어! 별 다섯 개 줄게!"] }
+   ],
+   "goal": { "near": {"to": "@c", "r": 4} }
+  },
+  {
+   "id": "end1",
+   "objective": "둘이 만났다",
+   "enter": [{"drop": true},{"spawn": ["kid"]},{"say": [["아이 엄마", "어디 갔었어! 엄마가 얼마나…"],["아이", "엄마가 갔지. 나는 높은 데 있었어. 다 보였어."],["아이 엄마", "고맙습니다… 저, 정수리에 사탕 붙었어요."]]}],
+   "goal": { "after": 9 }
+  }
+ ]
+}

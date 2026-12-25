@@ -1,0 +1,104 @@
+{
+ "format": 1,
+ "id": "story.s8-grad",
+ "title": "졸업 불가 해제",
+ "chapter": "8학기 2월 · 사진 찍어 줄 사람",
+ "at": [-398,708],
+ "prompt": "졸업식장으로 출발하기",
+ "when": { "done": "story.s8-eve" },
+ "intro": [["휴대폰", "[학사팀] 전산 오류로 귀하의 상태가 \"졸업 불가\"입니다. 본관에서 직접 해제하세요."],["나", "마지막 날까지 이러기야?"],["휴대폰", "[구 조교] 저는 휴가지만 후배들은 근무 중입니다. 잘 뛰세요."]],
+ "success": ["졸업했습니다. 안암은 그대로 있고, 언제든 와도 됩니다."],
+ "gold": ["졸업했습니다. 추격 기록은 깨지지 않을 겁니다. 논문에도 실렸으니까요."],
+ "fail": { "play": "졸업식이 5분 미뤄졌습니다. 다들 당신을 기다립니다.", "downed": "졸업장이 병원으로 배달될 뻔했습니다.", "caught": "잡혔습니다. 후배 조교가 사인을 부탁했습니다. 다시 갑시다." },
+ "reward": {
+  "money": 50000,
+  "credits": 10,
+  "flags": ["graduated"],
+  "note": "졸업. 이제 안암의 모든 곳이 열려 있습니다",
+  "branches": [
+   { "when": {"flag": "s8-grad-pool-b2"}, "money": 5000, "note": "지하 2층 전설 완결 보너스 (+5,000원)" },
+   { "when": {"flag": "s8-grad-rainy"}, "money": 5000, "note": "폭우 수영장 초대권 전달 (+5,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 240, "unit": "초" },
+ "vars": {  },
+ "places": { "lawn": [-143,-126] },
+ "cast": {
+  "bok": { "type": "shopkeeper", "name": "복자 이모", "at": [-126,-104], "later": true, "brave": true },
+  "gu": { "type": "assistant", "name": "구 조교", "at": [-123,-106], "later": true, "brave": true },
+  "su": { "type": "studentB", "name": "모수진", "at": [-129,-102], "later": true, "brave": true },
+  "han": { "type": "studentC", "name": "한결 선배", "at": [-132,-100], "later": true, "brave": true },
+  "task": { "type": "tiger", "name": "과제", "at": [-120,-109], "later": true, "brave": true },
+  "bird": { "type": "eagle", "name": "수리-9", "at": [-112,-92], "later": true, "brave": true },
+  "fresh": { "type": "studentD", "name": "새내기", "at": [-146,-130], "later": true, "brave": true }
+ },
+ "steps": [
+  { "id": "run", "play": {"activity": "graduation", "override": {"limitS": 360}}, "enter": [{"weather": {"to": "clear", "seconds": 6}}] },
+  {
+   "id": "who",
+   "checkpoint": true,
+   "objective": "다들 모였다",
+   "enter": [
+    { "spawn": ["bok", "gu", "su", "han", "task", "bird"] },
+    { "say": [[null,"잔디밭에 앞치마 한 명, 안경 한 명, 노트 한 권, 호랑이 한 마리, 독수리 한 대."],["한결 선배", "잠깐. 다 여기 서 있으면 사진은 누가 찍어?"]] }
+   ],
+   "ask": {
+    "text": "누가 찍을까?",
+    "seconds": 15,
+    "answers": [{"text": "내가 찍는다", "do": [{"say": [["복자 이모", "주인공이 빠지면 그게 졸업사진이냐, 가게 사진이지."]]},{"goto": "one"}]},{"text": "타이머로", "do": [{"say": [["구 조교", "타이머는 9년째 고장입니다. 예산을 신청해 두었습니다."]]},{"goto": "one"}]},{"text": "수리-9가", "do": [{"say": [["수리-9", "제가 찍으면 제가 안 나옵니다. 저도 이제 나오고 싶습니다."]]},{"goto": "one"}]}]
+   }
+  },
+  {
+   "id": "one",
+   "objective": "먼저 모두를 한 장 찍기",
+   "hint": "다섯 사람이 화면에 들어오게 물러서세요",
+   "rules": [{"type": "photo", "subjects": {"all": {"of": [-126,-104], "label": "다 같이", "min": 5, "max": 26}}, "bad": [{"say": [["복자 이모", "손가락이 렌즈 가렸다!"]]}]}],
+   "goal": { "photo": "all" }
+  },
+  {
+   "id": "fresh",
+   "checkpoint": true,
+   "objective": "지나가는 새내기에게 부탁하기",
+   "to": "fresh",
+   "enter": [{"spawn": ["fresh"]},{"say": [["새내기", "저기요, 혹시 수영장이 어디예요?"]]}],
+   "goal": { "near": {"to": "fresh", "r": 3} }
+  },
+  {
+   "id": "answer",
+   "objective": "마지막 대답",
+   "ask": {
+    "who": "fresh",
+    "text": "다들 말이 달라서요.",
+    "seconds": 20,
+    "answers": [
+     {"text": "지하 2층이에요", "do": [{"flag": "s8-grad-pool-b2"},{"say": [["한결 선배", "(작게) 합격."],["새내기", "감사합니다! 사진 찍어 드릴까요?"]]},{"goto": "pose"}]},
+     {"text": "비 오는 날 와 봐요", "do": [{"flag": "s8-grad-rainy"},{"say": [["새내기", "비 오는 날이요? …꼭 와 볼게요. 사진 찍어 드릴까요?"]]},{"goto": "pose"}]}
+    ]
+   }
+  },
+  {
+   "id": "pose",
+   "objective": "가운데 서서 3초 동안 가만히 있기",
+   "to": [-127,-106],
+   "hint": "도망가지 않아도 됩니다",
+   "on": [{"when": {"near": {"to": [-127,-106], "r": 3}}, "do": [{"say": [["새내기", "자, 하나, 둘…"]]}]}],
+   "bonus": [
+    { "id": "s8-grad-photo-memory", "label": "본관 앞 잔디에서 완벽한 졸업사진", "on": "leave", "when": {"inside": {"at": [-127,-106], "r": 4, "tag": "grass"}}, "money": 3000, "gold": 15, "line": ["복자 이모", "이 사진은 액자 두 개 뽑아! 하나는 가게에 걸게!"] }
+   ],
+   "goal": { "all": [{"inside": {"at": [-127,-106], "r": 3.5}},{"still": 3}] },
+   "leave": [{"say": [["새내기", "찍었어요! 어, 호랑이가 눈을 감았는데요."],["과제", "크릉."]]}]
+  },
+  {
+   "id": "credits",
+   "objective": "안암: 졸업",
+   "enter": [
+    { "clock": "18:20" },
+    { "if": {"when": {"flag": "chamsari-lit"}, "then": [{"say": [[null,"참살이길 간판은 그날 밤에도 전부 켜져 있었습니다."]]}]} },
+    { "if": {"when": {"flag": "s1-name-task"}, "then": [{"say": [[null,"호랑이 과제는 졸업장 모서리를 살짝 씹고 놓아 주었습니다."]]}]} },
+    { "if": {"when": {"flag": "s7-mom-stay"}, "then": [{"say": [["휴대폰", "[엄마] 졸업 축하해! 자취방 라면 냄비 잘 챙겨 두고!"]]}]} },
+    { "say": [["복자 이모", "밥 먹고 가. 이름은 안 물어본다. 아니까."],["모수진", "다음 만날 확률은… 됐어요. 토요일 6시에 봐요."],["구 조교", "이제 뛰셔도 안 쫓아갑니다. 가끔은 뛰어 주세요."],["수리-9", "점검 항목 \"아무것도 두고 가지 않음\"을 삭제했습니다. 두고 가도 됩니다."],["한결 선배", "야, 근데 진짜 수영장은 어디 있었냐?"],["나", "지하 2층이요."]] }
+   ],
+   "goal": { "after": 26 }
+  }
+ ]
+}

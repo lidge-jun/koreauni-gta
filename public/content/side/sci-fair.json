@@ -1,0 +1,110 @@
+{
+ "format": 1,
+ "id": "side.sci-fair",
+ "title": "과학 축제가 끝나지 않아요",
+ "at": [-607,397],
+ "prompt": "과학 축제 뒷정리 돕기",
+ "when": { "done": "story.s3-lost" },
+ "vars": { "n": 0, "k": 0 },
+ "intro": [["축제 과학부장", "축제는 끝났는데 전시물이 안 끝났어요! 풍선은 붙고, 로봇은 돌고!"],["나", "끄면 되잖아요?"],["축제 과학부장", "끄는 버튼이 로봇 위에 있어요. 로봇이 돌아요."]],
+ "success": ["전시물이 전부 꺼졌습니다. 과학부장의 머리카락만 아직 서 있습니다."],
+ "gold": ["정전기, 회오리, 자석을 전부 이겼습니다. 과학이 졌습니다."],
+ "fail": { "zap": "정전기 풍선 열네 개가 몸에 붙었습니다. 이제 당신이 전시물입니다.", "downed": "\"중력\" 전시의 일부가 됐습니다.", "caught": "구 조교의 안경에도 자석이 붙었습니다." },
+ "rules": [{"type": "gauge", "id": "stat", "label": "정전기", "start": 0, "good": "low"}],
+ "on": [{"when": {"gauge": {"id": "stat", "atLeast": 98}}, "do": [{"fail": "zap"}]}],
+ "cast": {
+  "o": { "type": "studentB", "name": "축제 과학부장", "at": [-605,399], "brave": true },
+  "r": { "type": "drone", "name": "도는 로봇", "at": [-582,382], "brave": true, "solid": false },
+  "m": { "type": "studentA", "name": "자석에 붙은 학생", "at": [-556,416], "brave": true },
+  "tw": { "type": "drone", "name": "미니 회오리", "at": [-522,483], "brave": true, "solid": false, "later": true }
+ },
+ "steps": [
+  {
+   "id": "ball",
+   "objective": "정전기 풍선 여섯 개 터뜨리지 말고 모으기",
+   "checkpoint": true,
+   "hint": "뛰면 정전기가 쌓입니다. 멈추면 빠집니다",
+   "enter": [{"clock": "17:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "rules": [
+    { "type": "collect", "items": [[-617,403],[-628,411],[-634,424],[-637,433],[-595,390],[-582,382]], "label": "풍선", "count": "n", "take": [{"gauge": {"stat": 6}}] }
+   ],
+   "on": [
+    { "when": {"speed": {"atLeast": 6}}, "do": [{"gauge": {"stat": 2}}], "again": 0.6 },
+    { "when": {"still": 1}, "do": [{"gauge": {"stat": -14}}], "again": 0.6 },
+    { "when": {"var": {"name": "n", "is": 3}}, "do": [{"say": [["나", "머리카락이… 다 섰다. 비둘기가 나를 고슴도치로 안다."]]}] }
+   ],
+   "goal": { "var": {"name": "n", "is": 6} }
+  },
+  {
+   "id": "rob",
+   "objective": "도는 로봇의 박자에 맞춰 버튼 누르기",
+   "checkpoint": true,
+   "to": "r",
+   "hint": "로봇 곁으로 가세요",
+   "enter": [{"gauge": {"stat": -60}}],
+   "goal": { "near": {"to": "r", "r": 3} }
+  },
+  {
+   "id": "rob2",
+   "objective": "한 바퀴에 한 번. 버튼이 앞에 올 때",
+   "checkpoint": true,
+   "hint": "박자에 맞춰 누르세요",
+   "enter": [{"freeze": true}],
+   "rules": [{"type": "gauge", "id": "btn", "label": "버튼", "start": 10, "good": "high"},{"type": "rhythm", "bpm": 60, "keys": ["F", "Space"], "gauge": "btn", "hit": 12, "miss": 4}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["도는 로봇", "안녕하세요. 저는. 돕는 로봇입니다. 돕는. 도는."]]}]}],
+   "goal": { "after": 13 },
+   "leave": [{"freeze": false},{"say": [["도는 로봇", "정지. …어지럽습니다. 감사합니다."]]}]
+  },
+  { "id": "mag", "objective": "자석에 붙은 학생 떼어 내기", "checkpoint": true, "talk": [{"who": "m", "text": "허리띠 잡고 당기기", "do": [{"goto": "mq"}]}] },
+  {
+   "id": "mq",
+   "objective": "왜 자석에 붙었을까?",
+   "checkpoint": true,
+   "ask": {
+    "who": "m",
+    "text": "허리띠가 붙었는데… 풀면 바지가 위험해요.",
+    "seconds": 14,
+    "answers": [{"text": "자석을 뒤집는다", "do": [{"say": [[null,"철컥. 학생이 튕겨 나와 세 걸음 앞에 예쁘게 착지했습니다."],["자석에 붙은 학생", "와, 저 방금 과학이었어요!"]]},{"goto": "tor"}]},{"text": "더 센 자석을 가져온다", "do": [{"say": [["자석에 붙은 학생", "그럼 거기 붙겠죠! …근데 거긴 매점 앞이네요. 좋아요!"]]},{"goto": "tor"}]}]
+   }
+  },
+  {
+   "id": "tor",
+   "objective": "미니 회오리가 탈출했다!",
+   "checkpoint": true,
+   "to": "tw",
+   "hint": "회오리는 바람을 등지면 느려집니다",
+   "enter": [
+    { "spawn": ["tw"] },
+    { "walk": {"who": "tw", "to": [-550,429], "speed": 4.4, "then": [{"walk": {"who": "tw", "to": [-567,405], "speed": 4.8, "then": [{"walk": {"who": "tw", "to": [-607,397], "speed": 3, "then": [{"stop": ["tw"]}]}}]}}]} }
+   ],
+   "rules": [{"type": "wind", "x": -1.2, "z": -1.2, "gust": 1.6}],
+   "on": [{"when": {"after": 6}, "do": [{"say": [["축제 과학부장 (멀리서)", "그거 제 졸업 작품이에요! 이름은 \"솔솔이\"예요!"]]}]}],
+   "goal": { "near": {"to": "tw", "r": 2.6} },
+   "leave": [{"stop": ["tw"]}]
+  },
+  {
+   "id": "jar",
+   "objective": "솔솔이를 병에 담아 돌아가기",
+   "checkpoint": true,
+   "enter": [{"remove": ["tw"]},{"give": {"item": "jar", "label": "솔솔이가 든 병"}}],
+   "rules": [
+    { "type": "carry", "item": "jar", "label": "솔솔이가 든 병", "top": 4.6 },
+    { "type": "gauge", "id": "jr", "label": "병", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -15}] },
+    { "type": "balance", "id": "jr", "sway": 1.4, "spill": 4 }
+   ],
+   "talk": [{"who": "o", "text": "솔솔이 돌려주기", "do": [{"drop": true},{"goto": "end1"}]}]
+  },
+  {
+   "id": "end1",
+   "objective": "과학부장의 마지막 질문",
+   "ask": {
+    "who": "o",
+    "text": "오늘 배운 과학 하나만 말해 주세요. 보고서에 써야 해요.",
+    "seconds": 16,
+    "answers": [{"text": "급하면 정전기 난다", "do": [{"say": [["축제 과학부장", "…인생 과학이네요. A+. 제가 줄 수 있으면요."]]},{"goto": "end"}]},{"text": "돌면 어지럽다", "do": [{"say": [["도는 로봇 (멀리서)", "동의합니다."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 0 },
+ "medal": { "by": "time", "better": "low", "gold": 200, "unit": "초" }
+}

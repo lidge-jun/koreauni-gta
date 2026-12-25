@@ -1,0 +1,113 @@
+{
+ "format": 1,
+ "id": "side.ghost-tour",
+ "title": "설마 괴담 투어",
+ "at": [-214,-132],
+ "prompt": "야간 괴담 투어 안내하기",
+ "when": { "all": [{"night": true},{"done": "side.tale-floors"}] },
+ "vars": { "n": 0, "good": 0 },
+ "intro": [["설마 회장", "손님이 세 명이나 왔는데 제가 무서워서 못 하겠어요."],["나", "회장이잖아요?"],["설마 회장", "그래서 더 많이 알아요!"]],
+ "success": ["투어가 끝났습니다. 손님 셋 중 하나는 처음부터 두 명이었다고 합니다."],
+ "gold": ["무섭고 웃긴 정도가 딱 맞았습니다. 별점 다섯 개, 비명 네 번."],
+ "fail": {
+  "flee": "손님들이 집에 갔습니다. 뛰어서요. 한 명은 아직도 뛰고 있습니다.",
+  "bored": "손님이 하품했습니다. 귀신도 하품했습니다.",
+  "downed": "새 괴담이 하나 생겼습니다. \"누운 안내원\".",
+  "caught": "괴담보다 무서운 상담이 있었습니다."
+ },
+ "medal": { "by": "var:good", "better": "high", "gold": 4, "unit": "점" },
+ "rules": [{"type": "gauge", "id": "fear", "label": "무서움", "start": 45, "good": "low", "perSecond": -0.2, "empty": [{"fail": "bored"}]}],
+ "on": [{"when": {"gauge": {"id": "fear", "atLeast": 98}}, "do": [{"fail": "flee"}]}],
+ "cast": {
+  "a": { "type": "studentA", "name": "겁 없는 척하는 손님", "at": [-212,-130], "brave": true },
+  "b": { "type": "studentB", "name": "진짜 겁 없는 손님", "at": [-210,-131], "brave": true },
+  "c": { "type": "studentD", "name": "눈 감은 손님", "at": [-213,-128], "brave": true },
+  "k": { "type": "assistant", "name": "순찰 조교", "at": [-258,-20], "brave": true, "later": true }
+ },
+ "steps": [
+  {
+   "id": "q1",
+   "objective": "첫 번째 장소. 동상의 비밀",
+   "checkpoint": true,
+   "enter": [{"clock": "22:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "ask": {
+    "who": "a",
+    "text": "여긴 무슨 이야기가 있어요? 별로 안 무서운데. 별로.",
+    "seconds": 16,
+    "answers": [{"text": "밤마다 도토리가 준다", "do": [{"gauge": {"fear": 16}},{"add": {"good": 1}},{"say": [["겁 없는 척하는 손님", "…누, 누가 먹는데요?"],["진짜 겁 없는 손님", "청설모요."]]},{"goto": "w1"}]},{"text": "동상이 눈을 깜빡인다", "do": [{"gauge": {"fear": 30}},{"say": [["눈 감은 손님", "저 눈 감고 있길 잘했다. 서로 안 본 걸로 해요."]]},{"goto": "w1"}]},{"text": "별 이야기 없다", "do": [{"gauge": {"fear": -10}},{"say": [["진짜 겁 없는 손님", "환불돼요?"]]},{"goto": "w1"}]}]
+   }
+  },
+  {
+   "id": "w1",
+   "objective": "손님 셋을 데리고 시계탑으로",
+   "checkpoint": true,
+   "to": [-255,-60],
+   "hint": "너무 앞서가면 놓칩니다. 무서움이 너무 차도, 비어도 안 됩니다",
+   "rules": [
+    { "type": "followers", "who": ["a", "b", "c"], "count": "n", "gap": 1.4, "speed": 5, "stray": 30 },
+    { "type": "random", "every": [6,9], "most": 3, "pick": [{"do": [{"gauge": {"fear": 9}},{"say": [[null,"나뭇가지가 딱 부러졌습니다. 아무도 안 밟았습니다."]]}]},{"do": [{"gauge": {"fear": 6}},{"say": [["겁 없는 척하는 손님", "누가 제 어깨… 아, 제 가방끈이네요. 하하. 하."]]}]}] }
+   ],
+   "goal": { "near": {"to": [-255,-60], "r": 4} }
+  },
+  {
+   "id": "q2",
+   "objective": "두 번째 장소. 13번 치는 종",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "종이 열세 번 치면 무슨 일이 생겨요?",
+    "seconds": 16,
+    "answers": [{"text": "한 시간이 더 생긴다", "do": [{"gauge": {"fear": 10}},{"add": {"good": 1}},{"say": [["진짜 겁 없는 손님", "시험 기간이면 축복이네요. 근데 그 한 시간엔 누가 돌아다녀요?"]]},{"goto": "w2"}]},{"text": "한 명이 사라진다", "do": [{"gauge": {"fear": 28}},{"say": [["눈 감은 손님", "저희 지금 몇 명이에요? 세 보세요. 저는 못 봐요."]]},{"goto": "w2"}]},{"text": "종지기가 야근한다", "do": [{"gauge": {"fear": -8}},{"add": {"good": 1}},{"say": [["겁 없는 척하는 손님", "그게 제일 무섭다. 진짜로."]]},{"goto": "w2"}]}]
+   }
+  },
+  {
+   "id": "w2",
+   "objective": "조교를 피해 자유마루까지",
+   "checkpoint": true,
+   "to": [-248,36],
+   "hint": "너무 앞서가면 놓칩니다. C로 웅크리면 덜 보입니다",
+   "enter": [{"spawn": ["k"]},{"walk": {"who": "k", "to": [-249,6], "speed": 1, "then": [{"walk": {"who": "k", "to": [-258,-20], "speed": 1}}]}}],
+   "rules": [
+    { "type": "followers", "who": ["a", "b", "c"], "count": "n", "gap": 1.4, "speed": 5, "stray": 30 },
+    { "type": "stealth", "id": "fear", "watchers": ["k"], "range": 8, "angle": 75, "fill": 10, "cool": 200 }
+   ],
+   "goal": { "near": {"to": [-248,36], "r": 5} }
+  },
+  {
+   "id": "q3",
+   "objective": "세 번째 장소. 손님이 네 명이다",
+   "checkpoint": true,
+   "enter": [{"gauge": {"fear": 8}},{"say": [["눈 감은 손님", "저 지금 누구 손 잡고 있어요? 양손 다요."]]}],
+   "ask": {
+    "who": "c",
+    "text": "왼손은 언니인데… 오른손은 누구예요?",
+    "seconds": 16,
+    "answers": [{"text": "설마 회장이에요", "do": [{"gauge": {"fear": -12}},{"add": {"good": 1}},{"say": [["설마 회장", "미안해요… 혼자 남는 게 더 무서워서 따라왔어요."]]},{"goto": "w3"}]},{"text": "…하나, 둘, 셋, 넷", "do": [{"gauge": {"fear": 24}},{"say": [["겁 없는 척하는 손님", "으아아악! …아, 회장님이잖아요!"]]},{"goto": "w3"}]}]
+   }
+  },
+  {
+   "id": "w3",
+   "objective": "마지막 장소까지. 다섯이 함께",
+   "checkpoint": true,
+   "to": [-318,146],
+   "hint": "너무 앞서가면 놓칩니다",
+   "rules": [{"type": "followers", "who": ["a", "b", "c"], "count": "n", "gap": 1.4, "speed": 5.2, "stray": 32}],
+   "on": [
+    { "when": {"after": 8}, "do": [{"say": [["진짜 겁 없는 손님", "저 사실 무서운 거 있어요. 월요일이요."]]}] },
+    { "when": {"after": 17}, "do": [{"gauge": {"fear": 8}},{"say": [[null,"뒤에서 발소리가 하나 더 들립니다. 세어 보면 맞는데, 들으면 하나가 많습니다."]]}] }
+   ],
+   "goal": { "near": {"to": [-318,146], "r": 4} }
+  },
+  {
+   "id": "q4",
+   "objective": "마지막 이야기",
+   "ask": {
+    "who": "a",
+    "text": "마지막은 진짜로 하나만 해 줘요. 지어낸 거 말고.",
+    "seconds": 18,
+    "answers": [{"text": "8년 다닌 선배 이야기", "do": [{"add": {"good": 1}},{"say": [["겁 없는 척하는 손님", "8년…? 소름. 오늘 중에 제일 무서워요."]]},{"goto": "end"}]},{"text": "첫날 길 잃은 이야기", "do": [{"add": {"good": 1}},{"say": [["눈 감은 손님", "(눈을 뜬다) …그거 저예요. 오늘요. 그래서 여기 왔어요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 0 }
+}

@@ -1,0 +1,127 @@
+{
+ "format": 1,
+ "id": "side.cake-rain",
+ "title": "젖으면 안 되는 케이크",
+ "at": [-428,436],
+ "prompt": "빗속의 케이크 배달 맡기",
+ "when": { "all": [{"weather": "rain"},{"done": "story.s3-lost"}] },
+ "medal": { "by": "time", "better": "low", "gold": 190, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["제과점 사장님", "비 오는 날 3단 케이크 주문이라니! 상자는 종이고, 받는 곳은 넷이야!"],["나", "케이크는 하나잖아요?"],["제과점 사장님", "한 층씩 받는 사람이 달라. 맨 위 장식까지 넷. 묻지 마, 나도 궁금해."]],
+ "success": ["케이크 네 조각이 다시 한자리에 모였습니다. 조금 젖었지만 달콤합니다."],
+ "gold": ["설탕 장미가 한 송이도 안 녹았습니다. 제과점 벽에 사진이 걸렸습니다."],
+ "fail": { "soggy": "케이크가 수프가 됐습니다. 숟가락은 네 개 필요합니다.", "downed": "케이크 위로 넘어졌습니다. 푹신했습니다.", "caught": "구 조교에게 한 층을 압수당했습니다. 생일이었답니다." },
+ "cast": {
+  "sc": { "type": "scooter", "at": [-422,432], "yaw": 0 },
+  "a": { "type": "resident", "name": "첫째", "at": [-414,478], "brave": true },
+  "b": { "type": "studentB", "name": "둘째", "at": [-606,361], "brave": true },
+  "c": { "type": "resident", "name": "셋째", "at": [-650,212], "brave": true },
+  "d": { "type": "studentD", "name": "막내", "at": [-388,213], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "in",
+   "objective": "케이크를 싣고 출발",
+   "checkpoint": true,
+   "enter": [{"clock": "17:00"},{"weather": {"to": "rain", "seconds": 2}},{"seat": "sc"},{"say": [["제과점 사장님", "크림은 비를 싫어하고, 커브는 더 싫어해! 둘 다 조심!"]]}],
+   "goal": { "after": 4 }
+  },
+  {
+   "id": "a0",
+   "objective": "1층 배달. 참살이길 안쪽의 첫째",
+   "checkpoint": true,
+   "to": [-420,460],
+   "goal": { "near": {"to": [-420,460], "r": 12} },
+   "on": [{"when": {"after": 6}, "do": [{"say": [["나", "주문서에 \"넷이 싸웠음. 절대 같이 주지 말 것\"이라고 적혀 있다."]]}]}]
+  },
+  { "id": "a", "objective": "첫째에게 전하기", "checkpoint": true, "talk": [{"who": "a", "text": "케이크 1층 전하기", "do": [{"goto": "q1"}]}] },
+  {
+   "id": "q1",
+   "objective": "첫째가 상자를 안 받는다",
+   "checkpoint": true,
+   "ask": {
+    "who": "a",
+    "text": "동생들은 받았대요? 내가 먼저면 안 받고, 내가 마지막이면 더 안 받아요.",
+    "seconds": 18,
+    "answers": [{"text": "순서는 비밀이에요", "do": [{"say": [["첫째", "…비밀이면 어쩔 수 없지. 근데 맨 밑층이네. 제일 무거운 거. 늘 나지."]]},{"goto": "d1"}]},{"text": "다들 형 걱정하던데요", "do": [{"say": [["첫째", "거짓말. 걔들이? …비 오는데 우산은 썼대요?"]]},{"goto": "d1"}]}]
+   }
+  },
+  {
+   "id": "d1",
+   "objective": "2층 배달. 이공계의 둘째에게",
+   "checkpoint": true,
+   "to": [-607,364],
+   "enter": [{"seat": "sc"}],
+   "goal": { "all": [{"near": {"to": [-607,364], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "on": [
+    { "when": {"after": 8}, "do": [{"say": [["나", "빗물이 상자 모서리를 두드린다. 서두르되 천천히. 그게 되나?"]]}] },
+    { "when": {"after": 20}, "do": [{"say": [[null,"지나가던 학생이 달리는 케이크에 우산을 3초 씌워 줬습니다."]]}] }
+   ],
+   "rules": [{"type": "gauge", "id": "cr", "label": "크림", "start": 100, "good": "high", "perSecond": -0.35, "changes": [{"on": "crash", "add": -14}], "empty": [{"fail": "soggy"}]}]
+  },
+  { "id": "b", "objective": "둘째에게 전하기", "checkpoint": true, "talk": [{"who": "b", "text": "케이크 2층 전하기", "do": [{"goto": "q2"}]}] },
+  {
+   "id": "q2",
+   "objective": "둘째의 계산",
+   "checkpoint": true,
+   "ask": {
+    "who": "b",
+    "text": "2층이면 가운데네. 위도 아래도 아니고. 나 원래 그래요.",
+    "seconds": 18,
+    "answers": [{"text": "가운데가 제일 두꺼워요", "do": [{"say": [["둘째", "(재 본다) 진짜네. 1.4배. …누가 이렇게 주문했지?"]]},{"goto": "d2"}]},{"text": "가운데 없으면 무너져요", "do": [{"say": [["둘째", "구조적으로 맞는 말이라 반박을 못 하겠네요. 나 좀 중요하네?"]]},{"goto": "d2"}]}]
+   }
+  },
+  {
+   "id": "d2",
+   "objective": "3층 배달. 병원의 셋째에게",
+   "checkpoint": true,
+   "to": [-650,206],
+   "enter": [{"seat": "sc"}],
+   "goal": { "all": [{"near": {"to": [-650,206], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "on": [
+    { "when": {"after": 7}, "do": [{"say": [["나", "네 명이 한 케이크를 나눠 받는다. 주문한 사람은 누구지?"]]}] },
+    { "when": {"after": 16}, "do": [{"say": [["나", "영수증 이름이 번졌다. \"…머니\". 할머니? 어머니?"]]}] }
+   ],
+   "rules": [{"type": "gauge", "id": "cr", "label": "크림", "start": 100, "good": "high", "perSecond": -0.35, "changes": [{"on": "crash", "add": -14}], "empty": [{"fail": "soggy"}]}]
+  },
+  { "id": "c", "objective": "셋째에게 전하기", "checkpoint": true, "talk": [{"who": "c", "text": "케이크 3층 전하기", "do": [{"goto": "q3"}]}] },
+  {
+   "id": "q3",
+   "objective": "간호복을 입은 셋째",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "오늘… 어머니 생신이네. 작년까지는 다 같이 했는데.",
+    "seconds": 18,
+    "answers": [{"text": "주문하신 분이 어머니예요", "do": [{"say": [["셋째", "…당신 생신 케이크를 우리한테 쪼개서 보내셨다고? 합치라는 거네."]]},{"goto": "d3"}]},{"text": "케이크가 아직 안 끝났어요", "do": [{"say": [["셋째", "맨 위 장식은 막내한테 갔겠지. 걔가 늘 설탕 장미만 먹었어."]]},{"goto": "d3"}]}]
+   }
+  },
+  {
+   "id": "d3",
+   "objective": "설탕 장미 배달. 안암역 앞의 막내에게",
+   "checkpoint": true,
+   "to": [-384,216],
+   "enter": [{"seat": "sc"}],
+   "goal": { "all": [{"near": {"to": [-384,216], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "on": [
+    { "when": {"after": 9}, "do": [{"say": [["셋째", "(전화) 형? 나야. 끊지 마. 케이크 받았지? …몇 층이야?"]]}] },
+    { "when": {"after": 22}, "do": [{"say": [["둘째", "(전화) 가운데가 내 거야. 나 없으면 무너진대. 그래서 갈게."]]}] },
+    { "when": {"after": 36}, "do": [{"say": [["첫째", "(전화) …우산은 있어? 없으면 거기 있어. 내가 데리러 가."]]}] }
+   ],
+   "rules": [{"type": "gauge", "id": "cr", "label": "크림", "start": 100, "good": "high", "perSecond": -0.35, "changes": [{"on": "crash", "add": -14}], "empty": [{"fail": "soggy"}]}]
+  },
+  { "id": "d", "objective": "막내에게 전하기", "checkpoint": true, "talk": [{"who": "d", "text": "설탕 장미 전하기", "do": [{"goto": "q4"}]}] },
+  {
+   "id": "q4",
+   "objective": "비 맞고 서 있던 막내",
+   "checkpoint": true,
+   "ask": {
+    "who": "d",
+    "text": "장미만 왔네요. 근데 이거 혼자 먹으면 그냥 설탕이에요.",
+    "seconds": 18,
+    "answers": [{"text": "나머지도 오고 있어요", "do": [{"say": [[null,"빗속으로 우산 세 개가 걸어옵니다. 전부 상자를 하나씩 안고요."],["막내", "…형들 진짜 못생겼다. 다 젖었어."]]},{"goto": "end"}]},{"text": "어머니께 전화해요", "do": [{"say": [["막내", "엄마? 응, 받았어. 응. …다 같이 갈게. 네 층 다 가지고."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 12000, "credits": 0 }
+}

@@ -1,0 +1,49 @@
+{
+ "format": 1,
+ "id": "side.way-barter",
+ "title": "세상에서 제일 작은 벼룩시장",
+ "at": [-444,186],
+ "auto": true,
+ "radius": 30,
+ "delay": 1,
+ "when": { "done": "story.s5-dawn" },
+ "medal": { "by": "time", "better": "low", "gold": 70, "unit": "초" },
+ "vars": { "n": 0, "a": 0 },
+ "intro": [["지우개 주인", "돈은 안 받아요. 바꾸기만 해요. 이 지우개 드릴게요."],["나", "저는 드릴 게 없는데요?"],["지우개 주인", "그럼 외상. 저 앞 사람이 지우개를 찾던데요. 끝에 뭐가 될까요?"]],
+ "success": ["지우개가 우산이 되고, 우산이 의자가 되고, 의자가 웃음이 됐습니다."],
+ "gold": ["한 바퀴 돌아 모두 필요한 것을 가졌습니다. 시장이 문을 닫았습니다."],
+ "fail": { "downed": "바꿀 것이 체력뿐이었습니다.", "caught": "지우개와 진술서를 바꿨습니다." },
+ "cast": {
+  "o": { "type": "studentD", "name": "지우개 주인", "at": [-430,188], "brave": true },
+  "a": { "type": "studentA", "name": "우산 많은 학생", "at": [-416,200], "brave": true },
+  "b": { "type": "resident", "name": "비를 싫어하는 아저씨", "at": [-403,203], "brave": true },
+  "c": { "type": "studentC", "name": "서 있기 지친 학생", "at": [-385,203], "brave": true }
+ },
+ "steps": [
+  {
+   "id": "a",
+   "objective": "지우개가 필요한 사람 찾기",
+   "checkpoint": true,
+   "talk": [{"who": "a", "text": "지우개와 바꾸기", "do": [{"say": [["우산 많은 학생", "드디어! 시험지에 이름을 틀렸거든요. 우산 하나 가져가요."]]},{"goto": "b"}]}]
+  },
+  {
+   "id": "b",
+   "objective": "우산이 필요한 사람 찾기",
+   "checkpoint": true,
+   "talk": [{"who": "b", "text": "우산과 바꾸기", "do": [{"say": [["비를 싫어하는 아저씨", "오늘 맑다고? 맑은 날 사야 싸지. 이 접이식 의자 가져가."]]},{"goto": "c"}]}]
+  },
+  { "id": "c", "objective": "의자가 필요한 사람 찾기", "checkpoint": true, "talk": [{"who": "c", "text": "의자 펴 주기", "do": [{"goto": "q"}]}] },
+  {
+   "id": "q",
+   "objective": "바꿀 것이 없는 사람",
+   "checkpoint": true,
+   "ask": {
+    "who": "c",
+    "text": "의자! …근데 전 가진 게 이 농담 하나뿐이에요.",
+    "seconds": 16,
+    "answers": [{"text": "농담 받을게요", "do": [{"say": [["서 있기 지친 학생", "의자가 왜 공부를 잘하게요? 늘 자리에 있어서요."],["나", "…지우개로 돌아가고 싶다."]]},{"goto": "end"}]},{"text": "그냥 앉으세요", "do": [{"say": [["서 있기 지친 학생", "그럼 외상이요. 다음에 당신이 서 있으면 제가 의자예요."]]},{"goto": "end"}]}]
+   }
+  }
+ ],
+ "reward": { "money": 3000, "credits": 0 }
+}

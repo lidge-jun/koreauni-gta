@@ -1,0 +1,91 @@
+{
+ "format": 1,
+ "id": "story.s2-seat",
+ "title": "가방이 먼저 왔다",
+ "chapter": "2학기 장마 · 빈자리 있음",
+ "at": [-24,-285],
+ "prompt": "시험기간 도서관에 들어가기",
+ "when": { "done": "story.s2-notes" },
+ "intro": [["나", "시험 일주일 전. 도서관에 자리가 있을 리가…"],["열람실 앱", "빈자리 1석. 경쟁자 5명. 콘센트 0개."]],
+ "success": ["다섯 자리의 주인을 찾았습니다. 그리고 옆자리도 생겼습니다."],
+ "gold": ["모수진이 간식을 반으로 나눴습니다. 정확히 50.0%였습니다."],
+ "fail": {
+  "play": "남은 자리는 계단입니다. 조명은 좋습니다.",
+  "seen": "눈이 마주쳤습니다. 가방 다섯 개와 함께요.",
+  "lost": "가방 주인을 놓쳤습니다. 가방은 남았습니다.",
+  "downed": "병상은 예약 없이 이용 가능합니다.",
+  "caught": "정숙 위반. 숨소리가 컸다고 합니다."
+ },
+ "reward": {
+  "money": 5000,
+  "credits": 1,
+  "flags": ["sujin-seat"],
+  "note": "모수진이 자리를 맡아 줍니다",
+  "branches": [
+   { "when": {"flag": "s2-seat-neighbor"}, "money": 1000, "note": "도서관 고정 옆자리 획득 (+1,000원)" },
+   { "when": {"flag": "s2-seat-chocobar"}, "money": 1000, "note": "모수진의 초코바 단가 협상 (+1,000원)" }
+  ]
+ },
+ "medal": { "by": "time", "better": "low", "gold": 150, "unit": "초" },
+ "vars": { "kind": 0 },
+ "places": { "far": [-120,-200], "mid": [-90,-250] },
+ "cast": { "su": {"type": "studentB", "name": "모수진", "at": "player", "later": true, "brave": true} },
+ "steps": [
+  {
+   "id": "race",
+   "play": { "activity": "library", "override": {"limitS": 200, "params": {"speed": 5.3}} },
+   "enter": [{"clock": "13:30"},{"weather": {"to": "rain", "seconds": 6}}]
+  },
+  {
+   "id": "bag",
+   "objective": "내 자리에 놓인 가방 조사하기",
+   "talk": [{"at": "player", "text": "가방 이름표 읽기", "do": [{"say": [[null,"이름표: \"모수진. 자리 있음.\" 옆자리도 모수진. 그 옆자리도 모수진."],["나", "모수진이 다섯 명이야?"]]},{"goto": "tail"}]}],
+   "checkpoint": true
+  },
+  {
+   "id": "tail",
+   "checkpoint": true,
+   "objective": "가방 주인을 몰래 따라가기",
+   "hint": "16m 안에서 따라가되 돌아볼 때 멈추세요",
+   "enter": [{"remove": ["su"]},{"spawn": ["su"]},{"walk": {"who": "su", "to": "@far", "speed": 2.6}}],
+   "rules": [
+    { "type": "gauge", "id": "look", "label": "들킴", "start": 0, "good": "low", "full": [{"fail": "seen"}] },
+    { "type": "stealth", "id": "look", "watchers": ["su"], "range": 15, "angle": 70, "fill": 2.6, "cool": 3, "noise": 6 },
+    { "type": "near", "who": "su", "r": 16, "seconds": 20, "done": [{"goto": "talk"}] }
+   ],
+   "on": [
+    { "when": {"after": 6}, "do": [{"stop": ["su"]},{"face": {"who": "su", "to": "player"}},{"say": [["모수진", "…방금 발소리가 2.4미터 뒤에서 났는데."]]}] },
+    { "when": {"after": 8.5}, "do": [{"walk": {"who": "su", "to": "@far", "speed": 2.6}}] },
+    { "when": {"after": 14}, "do": [{"say": [[null,"모수진이 빈 벤치에 \"예약\" 쪽지를 붙입니다. 벤치까지요."]]}] },
+    { "when": {"far": {"to": "su", "r": 60}}, "do": [{"fail": "lost"}] }
+   ],
+   "bonus": [
+    { "id": "s2-seat-stealth", "label": "모수진에게 들키지 않고 완전 미행", "on": "leave", "when": {"gauge": {"id": "look", "atMost": 20}}, "money": 2000, "gold": 18, "line": ["모수진", "…발소리 측정 실패. 당신, 실내화 신고 왔나요?"] }
+   ],
+   "to": "su"
+  },
+  {
+   "id": "talk",
+   "objective": "모수진과 이야기하기",
+   "enter": [{"stop": ["su"]},{"face": {"who": "su", "to": "player"}},{"say": [["모수진", "조원 다섯 명 자리예요. 온다고 했거든요. 4주 전에."],["모수진", "이번 주에도 안 오면 확률상 앞으로도 안 와요. 알아요."]]}],
+   "ask": {
+    "who": "su",
+    "text": "…신고하실 건가요?",
+    "seconds": 14,
+    "answers": [
+     {"text": "옆자리에 앉아도 돼요?", "do": [{"set": {"kind": 1}},{"flag": "s2-seat-neighbor"},{"say": [["모수진", "네? …네. 네 자리 남으니까요. 콘센트도 있어요."]]},{"goto": "end1"}]},
+     {"text": "간식 주면 모른 척할게요", "do": [{"flag": "s2-seat-chocobar"},{"say": [["모수진", "뇌물의 적정 단가는 초코바 한 개입니다. 여기요."]]},{"goto": "end1"}]}
+    ]
+   }
+  },
+  {
+   "id": "end1",
+   "objective": "나란히 앉기",
+   "enter": [
+    { "flag": "sujin-friend" },
+    { "if": {"when": {"flag": "s2-seat-neighbor"}, "then": [{"say": [[null,"그날 자리 네 개가 앱에 돌아왔습니다. 하나는 당신의 자리가 됐습니다."]]}], "else": [{"say": [[null,"초코바는 아몬드 맛이었습니다. 자리 네 개도 앱에 돌아왔습니다."]]}]} }
+   ],
+   "goal": {"after": 4}
+  }
+ ]
+}
