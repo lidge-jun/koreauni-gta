@@ -10,6 +10,7 @@ import type { Reputation } from './fame.ts';
 import { LinePicker, LINES } from './lines.ts';
 import { landmarksNear, nowhere } from './lines_v2.ts';
 import { LINES_ALL, noSpots, spotsNear, stageAt } from './lines_v3.ts';
+import { LINES_ALL_V4, noSpotsV4, spotsNearV4 } from './lines_v4.ts';
 import { catAtHome, otherBubbles, yieldByGame, yieldByPage } from './neighbours.ts';
 import { clearance, EDGE_FADE_PX, hudZones, overlaps } from './safe_area.ts';
 import type { BanterBubble, BanterLine, BanterStats, BanterZone, Box, CampusBanterOptions, YieldReason } from './types.ts';
@@ -106,6 +107,7 @@ export class BanterSystem {
   private alpha = 1;
   private readonly sights = nowhere();
   private readonly spots = noSpots();
+  private readonly spotsV4 = noSpotsV4();
   private reputation: Reputation = UNKNOWN;
   private deedsS = 0;
   private readonly v = new Vector3();
@@ -130,7 +132,7 @@ export class BanterSystem {
     this.gapS = options.gapS ?? GAP_S;
     this.seed = options.seed ?? SEED;
     this.rng = numbers(this.seed);
-    this.picker = new LinePicker(() => this.rng(), options.edition === 3 ? LINES_ALL : LINES);
+    this.picker = new LinePicker(() => this.rng(), options.edition === 4 ? LINES_ALL_V4 : options.edition === 3 ? LINES_ALL : LINES);
   }
 
   bubbles(): readonly BanterBubble[] {
@@ -371,6 +373,7 @@ export class BanterSystem {
         student: one.student, umbrella: one.umbrella, catAtHome: catAtHome(this.s),
         clear: environment.weather === 'clear', near: landmarksNear(one.x, one.z, this.sights), deeds,
         spots: spotsNear(one.x, one.z, this.spots), stage: stageAt(clockMinutes, { weather: environment.weather, rain }), fames,
+        spotsV4: spotsNearV4(one.x, one.z, this.spotsV4),
       });
       if (!line) continue;
       const size = sizeOf(line.text, this.font);

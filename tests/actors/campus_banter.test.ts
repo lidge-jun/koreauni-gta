@@ -1417,3 +1417,363 @@ test('61. the picker with all lines: places before weather and night, and nothin
   // Without a list it knows the first two sets, as before.
   for (let i = 0; i < 300; i++) assert.ok(LINES.includes(new LinePicker(rng).pick(beside)!));
 });
+
+// ---- the fourth set: night lanterns, sports grounds, drift zones, kiosks, stone lanterns and payphones, and the newer collections
+
+import { LINES_ALL_V4, LINES_V4, noSpotsV4, SPOT_SITES_V4, SPOTS_V4, spotsNearV4 } from '../../src/actors/campus_banter/index.ts';
+import type { CampusSpotV4, NearSpotsV4 } from '../../src/actors/campus_banter/index.ts';
+import {
+  COMPLETE_KEY as DRIFT_BONUS_KEY, COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, recordKey as driftKey, TOTAL_STARS as DRIFT_STARS,
+} from '../../src/gameplay/anam_drift_zones/catalog.ts';
+import { ALL_FOUND, COMPLETE_TITLE as TIGER_TITLE, FOUND_KEY, TIGER_TOTAL } from '../../src/gameplay/campus_hidden_tigers/catalog.ts';
+import { MILESTONES as QUIZ_MILESTONES } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { LANTERN_SPANS } from '../../src/places/anam_night_lanterns/sites.ts';
+import { KIOSK_SITES, LANTERN_SITES, PAYPHONE_SITES, RECYCLING_SITES } from '../../src/places/anam_v4_props_b2/sites.ts';
+import { PROP_SITES as SPORTS_SITES } from '../../src/places/campus_sports_craft/sites.ts';
+
+const at4 = (mark: CampusSpotV4, site: string): NearSpotsV4 => ({ ...noSpotsV4(), [mark]: site });
+const v4 = (id: string): BanterLine => { const line = LINES_V4.find((l) => l.id === id); assert.ok(line, id); return line; };
+const ofSpotV4 = (mark: CampusSpotV4): BanterLine[] => LINES_V4.filter((l) => l.spotV4?.mark === mark);
+const placesOfV4 = (line: BanterLine): readonly string[] => line.spotV4!.sites ?? [...new Set(SPOT_SITES_V4[line.spotV4!.mark].map((s) => s.id))];
+const lineOfV4 = (id: string): BanterLine => { const line = LINES_ALL_V4.find((l) => l.id === id); assert.ok(line, id); return line; };
+
+/** Three stars in every drift zone, and not one point more. */
+const DRIFTS = Object.fromEntries(DRIFT_ZONES.map((q) => [driftKey(q.id), q.goals[2]]));
+/** The smallest save for every fame of the fourth set. */
+const FAME_SAVES_V4: readonly (readonly [string, Readonly<Record<string, number>>, FameId])[] = [
+  ['one tiger', { [FOUND_KEY]: 1 }, 'tiger_found'],
+  ['ten tigers', { [FOUND_KEY]: ALL_FOUND }, 'tiger_all'],
+  ['one star', { [driftKey(DRIFT_ZONES[0]!.id)]: DRIFT_ZONES[0]!.goals[0] }, 'drift_first'],
+  ['twelve stars', DRIFTS, 'drift_king'],
+  ['thirty questions', { [SOLVED_KEY]: ALL_SOLVED }, 'quiz_full'],
+  ['the highest title', { [CODEX_RANK_KEY]: CODEX_RANKS.length - 1 }, 'codex_top'],
+];
+const FAMES_V4 = FAME_SAVES_V4.map(([, , fame]) => fame);
+const FAMOUS_V4: Readonly<Record<string, number>> = { [FOUND_KEY]: ALL_FOUND, ...DRIFTS, [SOLVED_KEY]: ALL_SOLVED, [CODEX_RANK_KEY]: CODEX_RANKS.length - 1 };
+
+/** What is heard nine metres before a point, by somebody who knows all four sets. */
+async function heardAtV4(at: { readonly x: number; readonly z: number }, clock: number, rain = false, seconds = 60): Promise<BanterLine[]> {
+  const r = await street({ gapS: [0.3, 0.4], edition: 4 }, [at.x, at.z + 9]);
+  r.env.setClock(clock);
+  r.env.setWeather(rain ? 'rain' : 'clear', 0);
+  crowd(r);
+  const heard = listen(r, seconds).map(lineOfV4);
+  r.mod.dispose();
+  return heard;
+}
+
+test('62. the fourth set comes on top: the 321 lines before it are the same to the letter', () => {
+  assert.deepEqual([LINES_V1.length, LINES_V2.length, LINES_V3.length, LINES_ALL.length], [90, 131, 100, 321]);
+  // Test 38 holds the first two sets. As there, numbers, titles and menus belong to other modules, which may change them.
+  const names = [CAT_TITLE, ...DELIVERY_ORDERS.map((o) => o.menu)];
+  const written = LINES_V3.map((l) => ({ ...l, text: names.reduce((text, name) => text.replaceAll(name, '*'), l.text).replace(/\d+(?:,\d+)*/g, '#') }));
+  assert.equal(createHash('sha256').update(JSON.stringify(written)).digest('hex'), '38d5930e527d5cc6c31f66958b5d57aa04252ca257b5f0abab236eefa05b3d43');
+  assert.ok(LINES_V4.length >= 90 && LINES_ALL_V4.length >= 411, LINES_V4.length + ' of ' + LINES_ALL_V4.length);
+  assert.deepEqual(LINES_ALL_V4, [...LINES_ALL, ...LINES_V4]);
+  for (const l of LINES_ALL) assert.ok(l.spotV4 === undefined && !FAMES_V4.includes(l.fame!), l.id);
+});
+
+test('63. every line of the fourth set is one Korean line of at most 18 characters that nobody said before', () => {
+  const plain = (text: string): string => text.replace(/[^가-힣0-9A-Z]/g, '');
+  assert.equal(new Set(LINES_ALL_V4.map((l) => l.text)).size, LINES_ALL_V4.length);
+  assert.equal(new Set(LINES_ALL_V4.map((l) => plain(l.text))).size, LINES_ALL_V4.length, 'also without spaces and signs');
+  assert.equal(new Set(LINES_ALL_V4.map((l) => l.id)).size, LINES_ALL_V4.length);
+  assert.equal(MAX_LINE_LENGTH, 18);
+  for (const { id, text } of LINES_V4) {
+    assert.ok([...text].length <= 18, text + ' has ' + [...text].length + ' characters');
+    // The name of one drift zone has a Latin letter.
+    assert.match(text.replace('S커브', '커브'), /^[가-힣0-9 ,.!?]+$/, text);
+    assert.doesNotMatch(text, / {2}|^ | $/, text);
+    assert.doesNotMatch(id + text, /[{}$]|undefined|NaN|null|Infinity|\[object/, text);
+    assert.ok(sizeOf(text, 16).width < 330, text);
+  }
+});
+
+test('64. fourteen lines for every new place, twenty about the player, fourteen for every day, each with one reason to be said', () => {
+  assert.deepEqual([...SPOTS_V4], ['night_lanterns', 'sports_courts', 'drift_zones', 'v4_street_props']);
+  for (const mark of SPOTS_V4) assert.ok(ofSpotV4(mark).length >= 14, mark + ' ' + ofSpotV4(mark).length);
+  assert.ok(LINES_V4.filter((l) => l.fame).length >= 20);
+  for (const fame of FAMES_V4) assert.ok(LINES_V4.filter((l) => l.fame === fame).length >= 4, fame);
+  assert.ok(LINES_V4.filter((l) => l.fame).every((l) => FAMES_V4.includes(l.fame!)));
+  const day = LINES_V4.filter((l) => !l.spotV4 && !l.fame);
+  assert.ok(day.length >= 14, String(day.length));
+  for (const l of day) {
+    assert.ok(l.hours || l.light || l.sky === 'rain', l.id + ' belongs to an hour, to the dark or to the rain');
+    assert.ok(DAY_ROUND.some((now) => fits(l, moment({ ...now, zone: l.at?.[0] ?? 'anam' }))), l.id + ' is never heard');
+  }
+  assert.ok(day.filter((l) => l.sky === 'rain').length >= 4 && day.filter((l) => l.light === 'night').length >= 4 && day.filter((l) => l.hours).length >= 8);
+  for (const l of LINES_V4) assert.ok(!(l.spotV4 && l.fame) && !l.near && !l.deed && !l.spot && !l.stage && !l.chime, l.id);
+});
+
+test('65. the new places are where their own modules put them, and count up to 22 m', () => {
+  const at = (list: readonly { id: string; x: number; z: number }[]): (string | number)[][] => list.map((s) => [s.id, s.x, s.z]);
+  assert.deepEqual(at(SPOT_SITES_V4.night_lanterns), LANTERN_SPANS.map((s) => [s.id, (s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]));
+  assert.deepEqual(at(SPOT_SITES_V4.sports_courts), at(SPORTS_SITES));
+  assert.deepEqual(at(SPOT_SITES_V4.drift_zones), DRIFT_ZONES.flatMap((q) => [q.points[0]!, q.points.at(-1)!].map(([x, z]) => [q.id, x, z])));
+  assert.deepEqual(at(SPOT_SITES_V4.v4_street_props), at([...KIOSK_SITES, ...LANTERN_SITES, ...PAYPHONE_SITES]));
+  assert.deepEqual(SPOTS_V4.map((mark) => SPOT_SITES_V4[mark].length), [12, 16, 8, 13]);
+  // Neither a coordinate nor a key of the save is copied.
+  for (const f of ['lines_v4.ts', 'fame.ts']) assert.doesNotMatch(read('src/actors/campus_banter/' + f), /-?\d+\.\d+|tigers\.found|driftzone\.|quiz\.solved|codex\.rank/, f);
+
+  const out = noSpotsV4();
+  for (const s of SPOTS_V4.flatMap((mark) => SPOT_SITES_V4[mark])) for (const [dx, dz] of [[0, 0], [7, -5], [SPOT_RADIUS_M, 0], [0, SPOT_RADIUS_M + 0.01], [-14, 14], [15, 17]] as const) {
+    const x = s.x + dx, z = s.z + dz;
+    assert.equal(spotsNearV4(x, z, out), out);
+    for (const mark of SPOTS_V4) {
+      const sites = SPOT_SITES_V4[mark], gaps = sites.map((q) => Math.hypot(q.x - x, q.z - z)), least = Math.min(...gaps), id = out[mark];
+      if (least > 22 + 1e-6) assert.equal(id, null, mark);
+      else if (least < 22 - 1e-6) assert.ok(sites.some((q, i) => q.id === id && Math.abs(gaps[i]! - least) < 1e-9), mark);
+    }
+  }
+  assert.deepEqual(spotsNearV4(9000, 9000, out), noSpotsV4(), 'what was near before is forgotten');
+  for (const bad of BAD) for (const [x, z] of [[bad, 0], [0, bad]] as const) assert.deepEqual(spotsNearV4(x, z, out), noSpotsV4());
+});
+
+test('66. a line of the fourth set is said beside its own places and nowhere else, and each can be heard at some hour', () => {
+  for (const line of LINES_V4.filter((l) => l.spotV4)) {
+    const { mark } = line.spotV4!, sites = placesOfV4(line);
+    const heard = (spotsV4: NearSpotsV4 | undefined): boolean => DAY_ROUND.some((now) => fits(line, moment({ ...now, spotsV4 })));
+    for (const id of sites) assert.ok(SPOT_SITES_V4[mark].some((s) => s.id === id), line.id + ' ' + id);
+    for (const site of SPOT_SITES_V4[mark]) assert.equal(heard(at4(mark, site.id)), sites.includes(site.id), line.id + ' at ' + site.id);
+    for (const other of SPOTS_V4) if (other !== mark) assert.ok(!heard(at4(other, SPOT_SITES_V4[other][0]!.id)), line.id + ' at ' + other);
+    assert.ok(!heard(noSpotsV4()) && !heard(undefined), line.id);
+  }
+  // Every place has several lines on a dry evening, for students and for others.
+  for (const mark of SPOTS_V4) for (const { id } of SPOT_SITES_V4[mark]) for (const student of [true, false]) {
+    const now = moment({ ...by(20), spotsV4: at4(mark, id), student });
+    assert.ok(LINES_V4.filter((l) => l.spotV4 && fits(l, now)).length >= 4, id);
+  }
+});
+
+test('67. nobody speaks of the night lanterns by day or in the rain', () => {
+  const lanterns = ofSpotV4('night_lanterns');
+  const heard = (night: number, rain: number, clockMinutes = 20 * 60): number => {
+    let most = 0;
+    for (const { id } of LANTERN_SPANS) most = Math.max(most, lanterns.filter((l) => fits(l, moment({ clockMinutes, night, rain, clear: true, spotsV4: at4('night_lanterns', id) }))).length);
+    return most;
+  };
+  for (const l of lanterns) assert.deepEqual([l.light, l.sky], ['night', 'dry'], l.id);
+  assert.ok(heard(1, 0) >= 9 && heard(0.55, 0.24) >= 9);
+  assert.equal(heard(0.54, 0), 0, 'before dark');
+  assert.equal(heard(1, 0.25), 0, 'the first drops');
+  for (let clock = 0; clock < 1440; clock += 30) for (const [night, rain] of [[0, 0], [0, 1], [1, 1]] as const) assert.equal(heard(night, rain, clock), 0, [clock, night, rain].join(' '));
+  // Each street speaks of its own strings.
+  for (const [word, district] of [['참살이길', 'chamsari'], ['법후', 'beophu'], ['고대앞', 'godae_ap'], ['안암역', 'godae_ap']] as const) {
+    const own = lanterns.filter((l) => l.text.includes(word));
+    assert.ok(own.length > 0, word);
+    for (const l of own) assert.deepEqual(l.spotV4!.sites, LANTERN_SPANS.filter((s) => s.district === district).map((s) => s.id), l.text);
+  }
+});
+
+test('68. sports grounds, drift zones and street props are named where they are', () => {
+  const named = (mark: CampusSpotV4, word: RegExp, sites: readonly { readonly id: string }[], inside = false): void => {
+    const own = ofSpotV4(mark).filter((l) => word.test(l.text)), ids = sites.map((s) => s.id);
+    assert.ok(own.length > 0 && ids.length > 0, String(word));
+    for (const l of own) if (inside) assert.ok(l.spotV4!.sites!.every((id) => ids.includes(id)), l.text); else assert.deepEqual(l.spotV4!.sites, ids, l.text);
+  };
+  for (const [word, zone] of [[/녹지|골대|골키퍼|배너/, 'nokji_field'], [/화정|농구/, 'hwajeong_gym'], [/애기능|계단/, 'aegineung']] as const) named('sports_courts', word, SPORTS_SITES.filter((s) => s.zone === zone));
+  named('sports_courts', /턱걸이|평행봉/, SPORTS_SITES.filter((s) => s.kind === 'pullup_bars' || s.kind === 'parallel_bars'));
+  named('sports_courts', /보관함/, SPORTS_SITES.filter((s) => s.kind === 'court_set'));
+  for (const l of ofSpotV4('sports_courts')) assert.equal(fits(l, moment({ rain: 1, spotsV4: at4('sports_courts', placesOfV4(l)[0]!) })), l.id === 'sports_courts.rain', l.text);
+
+  for (const zone of DRIFT_ZONES) {
+    const own = ofSpotV4('drift_zones').filter((l) => l.spotV4!.sites?.includes(zone.id));
+    assert.ok(own.length >= 2 && own.some((l) => l.text.startsWith(zone.name + ' ')), zone.name);
+    for (const l of own) assert.deepEqual(l.spotV4!.sites, [zone.id], l.text);
+  }
+  assert.ok(v4('drift_zones.stars').text.includes(DRIFT_ZONES.length + '곳') && v4('drift_zones.stars').text.includes(DRIFT_STARS + '개'));
+
+  named('v4_street_props', /커피/, KIOSK_SITES, true);
+  named('v4_street_props', /석등/, LANTERN_SITES, true);
+  named('v4_street_props', /공중전화|동전|번호/, PAYPHONE_SITES, true);
+  for (const [word, sites, zone] of [
+    ['참살이길', KIOSK_SITES, 'chamsari'], ['과도', KIOSK_SITES, 'science_library'], ['고려대역 나오면', KIOSK_SITES, 'korea_univ_station'], ['본관', LANTERN_SITES, 'main_hall'], ['인촌', LANTERN_SITES, 'inchon_hall'],
+    ['계단 위', LANTERN_SITES, 'central_plaza_top'], ['안암역', PAYPHONE_SITES, 'anam_station'], ['고려대역 공중전화', PAYPHONE_SITES, 'korea_univ_station'], ['병원', PAYPHONE_SITES, 'anam_hospital'], ['법후', PAYPHONE_SITES, 'beophu'],
+  ] as const) named('v4_street_props', new RegExp(word), sites.filter((s) => s.zone === zone));
+  assert.ok(v4('v4_street_props.lantern_count').text.includes(LANTERN_SITES.length + '개'));
+  for (const { id } of RECYCLING_SITES) assert.ok(ofSpotV4('v4_street_props').every((l) => !placesOfV4(l).includes(id)), id);
+  for (const l of ofSpotV4('v4_street_props').filter((q) => q.text.includes('커피'))) assert.ok(!fits(l, moment({ clockMinutes: 3 * 60, spotsV4: at4('v4_street_props', placesOfV4(l)[0]!), rain: l.sky === 'rain' ? 1 : 0 })), l.text);
+});
+
+test('69. every fame of the fourth set comes from its own key in the save, and one step less is not enough', () => {
+  for (const [what, p, fame] of FAME_SAVES_V4) assert.deepEqual([...famesOf(p)], [fame], what);
+  assert.deepEqual([...famesOf(FAMOUS_V4)].sort(), ['codex_top', 'drift_king', 'quiz_full', 'tiger_all']);
+  assert.deepEqual([...famesOf({ ...FAMOUS, ...FAMOUS_V4 })].sort(), [...FAMES, 'codex_top', 'drift_king', 'quiz_full', 'tiger_all'].sort());
+  for (let i = 0; i < TIGER_TOTAL; i++) {
+    assert.deepEqual([...famesOf({ [FOUND_KEY]: 2 ** i })], ['tiger_found']);
+    assert.deepEqual([...famesOf({ [FOUND_KEY]: ALL_FOUND - 2 ** i })], ['tiger_found'], 'without tiger ' + i);
+  }
+  for (const q of DRIFT_ZONES) {
+    const key = driftKey(q.id);
+    assert.deepEqual([...famesOf({ [key]: q.goals[0] })], ['drift_first'], q.id);
+    assert.equal(famesOf({ [key]: q.goals[0] - 1 }).size, 0, q.id + ' without a star');
+    assert.deepEqual([...famesOf({ ...DRIFTS, [key]: q.goals[2] - 1 })], ['drift_first'], q.id + ' a point short');
+  }
+  assert.equal(famesOf({ [DRIFT_BONUS_KEY]: 1 }).size, 0, 'the stars count, and they stand in the records');
+  for (let i = 0; i < QUESTION_COUNT; i++) assert.equal(famesOf({ [SOLVED_KEY]: ALL_SOLVED - 2 ** i }).size, 0, 'without question ' + i);
+  for (let rank = 0; rank < CODEX_RANKS.length - 1; rank++) assert.equal(famesOf({ [CODEX_RANK_KEY]: rank }).size, 0, CODEX_RANKS[rank]!.title);
+});
+
+test('70. damaged values under the new keys make nobody famous and take nothing else with them', () => {
+  const keys = Object.keys(FAMOUS_V4);
+  for (const bad of [NaN, Infinity, -Infinity, -1, 0, -0, '1', '1023', '9', '', null, undefined, true, {}, [], [1023], 1e99, 2 ** 60, 0.5]) {
+    assert.equal(famesOf(Object.fromEntries(keys.map((k) => [k, bad]))).size, 0, String(bad));
+    assert.deepEqual([...famesOf({ ...Object.fromEntries(keys.map((k) => [k, bad])), [HISTORY_KEY]: ALL_READ })], ['history_all'], String(bad));
+  }
+  for (const [key, all] of [[FOUND_KEY, ALL_FOUND], [SOLVED_KEY, ALL_SOLVED], [CODEX_RANK_KEY, CODEX_RANKS.length - 1]] as const) {
+    for (const bad of [all + 1, all * 2 + 1, all + 0.5, all - 0.5, -all, String(all)]) assert.equal(famesOf({ [key]: bad }).size, 0, key + ' ' + bad);
+  }
+  // One broken record costs its three stars and leaves the others.
+  for (const q of DRIFT_ZONES) for (const bad of [NaN, '9999', q.goals[2] + 0.5, -q.goals[2], null]) assert.deepEqual([...famesOf({ ...DRIFTS, [driftKey(q.id)]: bad })], ['drift_first'], q.id + ' ' + bad);
+  assert.deepEqual([...famesOf({ ...FAMOUS_V4, [FOUND_KEY]: 'x', [SOLVED_KEY]: NaN })].sort(), ['codex_top', 'drift_king']);
+});
+
+test('71. titles and counts of the newer collections are those of the modules that give them', () => {
+  const top = CODEX_RANKS.at(-1)!.title;
+  assert.equal(top, '고려대 불멸의 호랑이');
+  assert.equal(v4('fame.codex_arrives').text, '와, ' + top + ' 떴다!');
+  assert.equal(v4('fame.codex_who').text, '저분이 ' + top + '래');
+  assert.equal(v4('fame.tiger_title').text, TIGER_TITLE + '다!');
+  assert.equal(v4('fame.drift_title').text, DRIFT_TITLE + ' 떴다!');
+  assert.ok(v4('fame.trivia_title').text.includes(QUIZ_MILESTONES.at(-1)!.title));
+  assert.deepEqual([TIGER_TOTAL, DRIFT_STARS, QUESTION_COUNT], [10, 12, 30]);
+  for (const [id, words] of [['tiger_all', TIGER_TOTAL + '종'], ['drift_all', DRIFT_STARS + '개'], ['drift_zones', DRIFT_ZONES.length + '곳'], ['trivia_all', QUESTION_COUNT + '문항']] as const) assert.ok(v4('fame.' + id).text.includes(words), id);
+  for (const l of LINES_V4.filter((q) => q.fame)) {
+    assert.ok(fits(l, moment({ fames: new Set([l.fame!]) })), l.id);
+    assert.ok(!fits(l, moment({ fames: new Set([...FAMES, ...FAMES_V4].filter((f) => f !== l.fame)) })) && !fits(l, moment()), l.id);
+  }
+});
+
+test('72. in the street, people talk about each of the new places when they pass it', async () => {
+  openPage();
+  let near = 0, all = 0;
+  for (const mark of SPOTS_V4) for (const site of SPOT_SITES_V4[mark]) {
+    const heard = await heardAtV4(site, mark === 'night_lanterns' ? 21 * 60 : 16 * 60);
+    assert.ok(heard.some((l) => l.spotV4?.mark === mark && placesOfV4(l).includes(site.id)), site.id);
+    for (const l of heard) if (l.spotV4) assert.ok(SPOT_SITES_V4[l.spotV4.mark].some((q) => placesOfV4(l).includes(q.id) && Math.hypot(q.x - site.x, q.z - site.z) < 22 + FAR_M + 9), l.id + ' at ' + site.id);
+    near += heard.filter((l) => l.spotV4 || l.spot || l.near).length;
+    all += heard.length;
+  }
+  assert.ok(near / all > 0.4 && near / all < 0.9, near + ' of ' + all);
+  const away = await heardAtV4({ x: 600, z: 900 }, 21 * 60);
+  assert.ok(away.length > 10 && away.every((l) => !l.spotV4 && !l.fame));
+});
+
+test('73. below the lanterns in the street, daylight and rain leave them unmentioned', async () => {
+  openPage();
+  for (const id of ['chamsari_4', 'beophu_3']) {
+    const site = SPOT_SITES_V4.night_lanterns.find((s) => s.id === id)!;
+    const count = async (clock: number, rain: boolean): Promise<number> => (await heardAtV4(site, clock, rain, 120)).filter((l) => l.spotV4?.mark === 'night_lanterns').length;
+    assert.ok(await count(21 * 60, false) > 5, id);
+    assert.deepEqual([await count(12 * 60, false), await count(12 * 60, true)], [0, 0], id);
+    const r = await street({ gapS: [0.3, 0.4], edition: 4 }, [site.x, site.z + 9]);
+    r.env.setClock(21 * 60);
+    r.env.setWeather('rain', 0);
+    crowd(r);
+    const wet = listen(r, 120).map(lineOfV4);
+    assert.ok(wet.length > 20 && r.env.rain >= 0.25);
+    assert.ok(wet.every((l) => l.spotV4?.mark !== 'night_lanterns'), id);
+  }
+});
+
+test('74. now and then somebody knows the newer collections, and nothing that is not in the save', async () => {
+  openPage();
+  const heard = async (p: Record<string, number>): Promise<{ about: FameId[]; share: number }> => {
+    const r = await street({ gapS: [0.3, 0.4], edition: 4 }), count = saved(r, progress(p));
+    crowd(r);
+    const lines = listen(r, 400).map(lineOfV4), about = lines.filter((l) => l.fame);
+    assert.equal(count.writes, 0);
+    r.mod.dispose();
+    return { about: [...new Set(about.map((l) => l.fame!))].sort(), share: lines.filter((l) => l.fame || l.deed).length / lines.length };
+  };
+  for (const [what, p, fame] of FAME_SAVES_V4) {
+    const one = await heard(p);
+    assert.deepEqual(one.about, [fame], what);
+    assert.ok(one.share > 0.02 && one.share < 0.2, what + ': ' + one.share);
+  }
+  const all = await heard({ ...FULL, ...FAMOUS, ...FAMOUS_V4 });
+  assert.ok(all.share > 0.03 && all.share < 0.2 && all.about.some((f) => FAMES_V4.includes(f)), all.share + ' ' + all.about.join(' '));
+  assert.deepEqual((await heard({})).about, []);
+});
+
+test('75. the game itself knows the fourth set, while callers of the second and the third hear nothing new', async () => {
+  openPage();
+  const site = SPOT_SITES_V4.sports_courts.find((s) => s.id === 'pullup_plaza')!;
+  const heard = async (edition: 2 | 3 | 'game'): Promise<string[]> => {
+    const r = await street(edition === 'game' ? {} : { edition }, [site.x, site.z + 9]);
+    saved(r, progress(FAMOUS_V4));
+    if (edition === 'game') { r.mod = createModule(r.s) as Rig['mod']; await r.mod.init(); r.system = campusBanterOf(r.s)!; }
+    r.env.setClock(20 * 60);
+    crowd(r);
+    const out = listen({ ...r, run: (seconds, each) => { for (let t = 0; t < seconds; t += DT) { r.mod.frame!.ui!({ frameDt: DT, alpha: 1, tick: 1 }); each?.(t); } } }, 400);
+    r.mod.dispose();
+    return out;
+  };
+  const game = (await heard('game')).map(lineOfV4), fresh = new Set(LINES_V4.map((l) => l.id));
+  assert.ok(game.some((l) => l.spotV4) && game.some((l) => FAMES_V4.includes(l.fame!)) && game.some((l) => LINES_ALL.includes(l)), 'the game');
+  for (const edition of [2, 3] as const) {
+    const before = await heard(edition);
+    assert.ok(before.length > 30 && before.every((id) => !fresh.has(id)), 'edition ' + edition);
+  }
+});
+
+test('76. the search for the new places and a frame of a player on the move leave nothing behind in the memory', async () => {
+  const out = noSpotsV4();
+  const search = (n: number): number => { const from = process.memoryUsage().heapUsed; for (let i = 0; i < n; i++) spotsNearV4((i % 900) - 750, (i % 1300) - 600, out); return process.memoryUsage().heapUsed - from; };
+  search(50_000);
+  const left = Math.min(...Array.from({ length: 5 }, () => Math.abs(search(200_000))));
+  assert.ok(left < 200_000, left + ' bytes after 200000 searches');
+
+  openPage();
+  const site = SPOT_SITES_V4.drift_zones[0]!, r = await street({ edition: 4 }, [site.x, site.z + 9]), count = saved(r, progress(FAMOUS_V4));
+  crowd(r, 6);
+  r.until(() => r.system.bubbles().length === 1);
+  r.set(r.me, (e) => { e.velocity.x = 7; });
+  r.until(() => r.system.bubbles().length === 0, 5);
+  const { frame } = r.mod, still = { frameDt: 1e-6, alpha: 1, tick: 1 }, clock = performance.now, reads = count.reads;
+  // Reading the clock makes a number in Node, as in test 57.
+  performance.now = () => 1.5;
+  try {
+    const frames = (n: number): number => { const from = process.memoryUsage().heapUsed; for (let i = 0; i < n; i++) frame!.ui!(still); return process.memoryUsage().heapUsed - from; };
+    frames(100_000);
+    const each = Math.min(...Array.from({ length: 6 }, () => Math.abs(frames(100_000)))) / 100_000;
+    assert.ok(each < 2, each + ' bytes in a frame');
+    assert.equal(count.reads, reads);
+  } finally {
+    performance.now = clock;
+  }
+});
+
+test('77. with all four sets, the same seed still tells the same story and the random numbers of the game stay untouched', async () => {
+  openPage();
+  const story = async (seed: number): Promise<string> => {
+    const { x, z } = SPOT_SITES_V4.v4_street_props.find((s) => s.id === LANTERN_SITES[2]!.id)!, r = await street({ gapS: [0.5, 1], edition: 4 }, [x, z + 9]), before = r.random.digest();
+    saved(r, progress(FAMOUS_V4));
+    r.mod.reset!(seed);
+    crowd(r);
+    const heard = listen(r, 200);
+    assert.equal(r.random.digest(), before);
+    assert.ok(heard.some((id) => id.startsWith('v4_street_props.')) && heard.some((id) => lineOfV4(id).fame), heard.join(' '));
+    r.mod.dispose();
+    return heard.join('|');
+  };
+  assert.equal(await story(3), await story(3));
+  assert.notEqual(await story(3), await story(4));
+});
+
+test('78. the picker with all four sets: new places before weather and night, and nothing twice in a row', () => {
+  let a = 1;
+  const rng = (): number => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
+  const now = moment({ ...by(21), zone: 'chamsari', spotsV4: at4('night_lanterns', 'chamsari_4'), fames: new Set(FAMES_V4) });
+  const share = (wanted: (l: BanterLine) => boolean): number => {
+    let n = 0;
+    for (let i = 0; i < 600; i++) { const line = new LinePicker(rng, LINES_ALL_V4).pick(now)!; assert.ok(fits(line, now)); if (wanted(line)) n++; }
+    return n / 600;
+  };
+  assert.ok(share((l) => l.spotV4 !== undefined) > 0.45);
+  const famous = share((l) => l.fame !== undefined);
+  assert.ok(famous > 0.05 && famous < 0.16, String(famous));
+  const picker = new LinePicker(rng, LINES_ALL_V4), order: string[] = [];
+  for (let i = 0; i < 80; i++) { const line = picker.pick(now)!; order.push(line.id); picker.remember(line); }
+  for (let i = 12; i < order.length; i++) assert.ok(!order.slice(i - 12, i).includes(order[i]!), order[i] + ' came back too soon');
+});

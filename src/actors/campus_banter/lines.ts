@@ -142,6 +142,10 @@ export function fits(line: BanterLine, now: BanterMoment): boolean {
     if (site === null || (line.spot.sites && !line.spot.sites.includes(site))) return false;
   }
   if (line.stage && line.stage !== now.stage) return false;
+  if (line.spotV4) {
+    const site = now.spotsV4?.[line.spotV4.mark] ?? null;
+    if (site === null || (line.spotV4.sites && !line.spotV4.sites.includes(site))) return false;
+  }
   if (line.fame && !now.fames?.has(line.fame)) return false;
   return line.needs !== 'cat_at_home' || now.catAtHome;
 }
@@ -155,6 +159,7 @@ const NEAR_SHARE = 0.6;
 /** Share of lines about a player whom people know. At other times they say none of them. */
 const KNOWN_SHARE = 0.1;
 const isAboutPlayer = (l: BanterLine): boolean => l.deed !== undefined || l.fame !== undefined;
+const isBesidePlace = (l: BanterLine): boolean => l.near !== undefined || l.spot !== undefined || l.spotV4 !== undefined;
 /** The last lines are not repeated while others fit. */
 const REMEMBER = 24;
 
@@ -185,7 +190,7 @@ export class LinePicker {
     if (prefer(KNOWN_SHARE, isAboutPlayer)) return this.any(pool);
     const others = pool.filter((l) => !isAboutPlayer(l));
     if (others.length > 0) pool = others;
-    if (!prefer(NEAR_SHARE, (l) => l.near !== undefined || l.spot !== undefined) && !prefer(RAIN_SHARE, (l) => l.sky === 'rain') && !prefer(NIGHT_SHARE, (l) => l.light === 'night')) {
+    if (!prefer(NEAR_SHARE, isBesidePlace) && !prefer(RAIN_SHARE, (l) => l.sky === 'rain') && !prefer(NIGHT_SHARE, (l) => l.light === 'night')) {
       prefer(PLACE_SHARE, (l) => l.at !== undefined);
     }
     return this.any(pool);

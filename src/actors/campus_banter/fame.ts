@@ -4,6 +4,12 @@
  */
 import type { SavePort } from '../../contracts/save.ts';
 import { BEST_STREAK_KEY, countOf, DONE_KEY } from '../../gameplay/anam_delivery_express/catalog.ts';
+import {
+  DRIFT_ZONES, recordKey as driftKey, recordOf as driftRecordOf, starsOf as driftStarsOf, TOTAL_STARS as DRIFT_STARS,
+} from '../../gameplay/anam_drift_zones/catalog.ts';
+import { CODEX_RANK_KEY, CODEX_RANKS } from '../../gameplay/campus_codex/catalog.ts';
+import { ALL_FOUND, FOUND_KEY, maskOf as tigerMask } from '../../gameplay/campus_hidden_tigers/catalog.ts';
+import { ALL_SOLVED, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
 import { COURSES, recordKey, recordOf, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { deedsOf, NO_DEEDS } from '../../gameplay/npc_interactions/dialogue_campus.ts';
 import type { CampusDeeds } from '../../gameplay/npc_interactions/dialogue_campus.ts';
@@ -38,6 +44,14 @@ export function famesOf(progress: unknown): CampusFames {
   if (streak >= STREAK_FROM) out.add('courier_streak');
   if (visitedMask(p[VISITED_KEY]) === ALL_VISITED) out.add('fair_all');
   if (stars === RUN_STARS) out.add('running_ace');
+  // Whoever has everything is no beginner any more, so of each pair only one is told.
+  const tigers = tigerMask(p[FOUND_KEY]);
+  if (tigers !== 0) out.add(tigers === ALL_FOUND ? 'tiger_all' : 'tiger_found');
+  let drift = 0;
+  for (const zone of DRIFT_ZONES) drift += driftStarsOf(zone, driftRecordOf(whole(p[driftKey(zone.id)])));
+  if (drift > 0) out.add(drift === DRIFT_STARS ? 'drift_king' : 'drift_first');
+  if (solvedMask(p[SOLVED_KEY]) === ALL_SOLVED) out.add('quiz_full');
+  if (whole(p[CODEX_RANK_KEY]) === CODEX_RANKS.length - 1) out.add('codex_top');
   return out;
 }
 
