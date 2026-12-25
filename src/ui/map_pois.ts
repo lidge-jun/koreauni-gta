@@ -1,22 +1,26 @@
 /**
  * Places for the campus map that come from the modules that build them: the photo landmarks (안암 12경), the exits of the two
- * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, and the places for jobs and sports.
+ * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, the places for jobs and sports, the stops of
+ * the campus shuttle that can be ridden, the viewpoints and the places of the quiz.
  * No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
  */
 import type { SavePort } from '../contracts/save.ts';
 import type { WorldQuery } from '../contracts/world.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor } from '../gameplay/anam_speed_traps/catalog.ts';
 import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, START_TEXT, STUDY_KEY, type JobKind } from '../gameplay/campus_jobs/catalog.ts';
+import { countSolved, PROMPT_TEXT as QUIZ_PROMPT, QUESTION_COUNT, QUIZ_SPOTS, readMask as solvedMask, SOLVED_KEY } from '../gameplay/campus_quiz/catalog.ts';
+import { PROMPT as RIDE_PROMPT, RIDES_KEY, ridesOf, STOPS } from '../gameplay/campus_shuttle_travel/catalog.ts';
 import { HOOPS, SPORT_SPOTS, SPRINT, STAIRS, type SportSpot } from '../gameplay/campus_sports/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
 import { STALL_SITES, TASTED_KEY, tastedMask, won } from '../places/anam_food_stalls/sites.ts';
 import { BOARD_SITES, READ_KEY, readMask } from '../places/campus_boards/sites.ts';
 import { MODULE_NAME as MONUMENTS, MONUMENT_418_SITE } from '../places/campus_monuments/sites.ts';
 import { LINES } from '../places/campus_transit/routes.ts';
+import { LOOK_PROMPT, SEEN_KEY, seenMask, VIEW_SITES } from '../places/campus_viewpoints/sites.ts';
 import type { StationId } from '../places/landmark_craft/subway_exits.ts';
 
 export type PoiGroup = 'photo12' | 'transit' | 'night' | 'campus';
-export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport';
+export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz';
 export interface MapPoi {
   readonly id: string; readonly group: PoiGroup; readonly kind: PoiKind;
   readonly name: string; /** second line in the list */ readonly note: string;
@@ -75,6 +79,7 @@ const JOBS: Readonly<Record<JobKind, { kind: PoiKind; note: string; words: reado
   press: { kind: 'press', note: '학보사 기자 알바', words: ['캠퍼스 알바', '고대신문', '취재'], key: PRESS_KEY, count: (n) => `기사 ${n}건` },
 };
 const stallId = (id: string): string => `stall_${id}`, trapId = (id: string): string => `speedtrap_${id}`, boardId = (id: string): string => `board_${id}`, jobId = (id: string): string => `job_${id}`, pressId = (id: string): string => `press_${id}`, sportId = (id: string): string => `sport_${id}`;
+const rideId = (id: string): string => `shuttle_${id}`, viewId = (id: string): string => `view_${id}`, quizId = (id: string): string => `quiz_${id}`;
 /** The five food stalls. */
 export const stallPois = (): MapPoi[] => STALL_SITES.map((s) => ({ id: stallId(s.id), group: 'night', kind: 'stall', name: s.label, note: `${s.menu} ${won(s.priceWon)}`, x: s.x, z: s.z, number: null, words: [s.menu, s.place, '안암 야식 포차'] }));
 /** The six speed cameras, each at the middle of its gate on the road, where a car has to pass. */
@@ -87,7 +92,16 @@ export const activityPois = (): MapPoi[] => [
   ...PRESS_SITES.map((s): MapPoi => ({ id: pressId(s.id), group: 'campus', kind: 'press', name: `${s.name} 취재 현장`, note: '학보사 취재', x: s.at[0], z: s.at[1], number: null, words: ['학보사 취재', '고대신문', '캠퍼스 알바'] })),
   ...SPORT_SPOTS.map((s): MapPoi => ({ id: sportId(s.kind), group: 'campus', kind: 'sport', name: s.title, note: s.place, x: s.at[0], z: s.at[1], number: null, words: [s.place, s.offer, '캠퍼스 운동', '체육'] })),
 ];
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois()];
+/**
+ * The six stops where the player boards the campus shuttle. They belong to the campus layer. The transit layer holds the stops of the
+ * scheduled lines and is ticked when the map opens.
+ */
+export const shuttlePois = (): MapPoi[] => STOPS.map((s) => ({ id: rideId(s.id), group: 'campus', kind: 'shuttle', name: `${s.name} 셔틀 정류장`, note: '고대 순환 셔틀', x: s.at[0], z: s.at[1], number: null, words: ['고대 순환 셔틀', RIDE_PROMPT, s.short, s.place] }));
+/** The five viewpoints. */
+export const viewPois = (): MapPoi[] => VIEW_SITES.map((s) => ({ id: viewId(s.id), group: 'campus', kind: 'view', name: s.name, note: '캠퍼스 전망대', x: s.x, z: s.z, number: null, words: ['캠퍼스 전망대', LOOK_PROMPT, s.towards] }));
+/** The four places of the quiz. */
+export const quizPois = (): MapPoi[] => QUIZ_SPOTS.map((s) => ({ id: quizId(s.id), group: 'campus', kind: 'quiz', name: `${s.label} 퀴즈`, note: '고대 상식 퀴즈', x: s.at[0], z: s.at[1], number: null, words: ['고대 상식 퀴즈', QUIZ_PROMPT] }));
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois()];
 
 /** What the saved game says about a place. */
 export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }
@@ -110,6 +124,12 @@ export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   // The save keeps the open assignment alone, so a site is never done. It is the one to go to or it is not.
   PRESS_SITES.forEach((s, i) => { out.set(pressId(s.id), { done: false, text: p[PRESS_SITE_KEY] === i + 1 ? '지금 맡은 취재' : '배정 없음' }); });
   for (const s of SPORT_SPOTS) { const record = sportRecord(s, amount(p[s.progressKey])); out.set(sportId(s.kind), { done: record !== null, text: record ?? '기록 없음' }); }
+  // The save counts rides and not stops, and riding is never finished, so a stop has no golden edge.
+  const rides = ridesOf(amount(p[RIDES_KEY])), seen = seenMask(p[SEEN_KEY]), solved = countSolved(solvedMask(p[SOLVED_KEY]));
+  for (const s of STOPS) out.set(rideId(s.id), { done: false, text: `탑승 ${rides}회` });
+  for (const s of VIEW_SITES) { const done = (seen & (1 << s.index)) !== 0; out.set(viewId(s.id), { done, text: done ? '감상 완료' : '미감상' }); }
+  // Every place asks from the same twenty questions, so all four are done together.
+  for (const s of QUIZ_SPOTS) out.set(quizId(s.id), { done: solved === QUESTION_COUNT, text: `맞힌 문항 ${solved}/${QUESTION_COUNT}` });
   return out;
 }
 

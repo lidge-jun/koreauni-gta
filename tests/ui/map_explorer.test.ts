@@ -9,17 +9,20 @@ import type { Services } from '../../src/contracts/loop.ts';
 import type { SavePort } from '../../src/contracts/save.ts';
 import { recordKey, SPEED_TRAPS, starsFor } from '../../src/gameplay/anam_speed_traps/catalog.ts';
 import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
+import { ALL_SOLVED, QUIZ_SPOTS, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { RIDES_KEY, STOPS } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { SPORT_SPOTS } from '../../src/gameplay/campus_sports/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_KEY, PHOTO_COUNT_KEY, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { ALL_TASTED, STALL_SITES, TASTED_KEY, won } from '../../src/places/anam_food_stalls/sites.ts';
 import { BOARD_SITES, READ_KEY } from '../../src/places/campus_boards/sites.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { LINES } from '../../src/places/campus_transit/routes.ts';
+import { ALL_SEEN, SEEN_KEY, VIEW_SITES } from '../../src/places/campus_viewpoints/sites.ts';
 import { createLandmarkCraft } from '../../src/places/landmark_craft/module.ts';
 import { Carto } from '../../src/ui/carto.ts';
 import type { HallMark } from '../../src/ui/halls.ts';
 import { HALLS } from '../../src/ui/halls.ts';
-import { activityPois, boardPois, exitPois, indexIn, mapPois, photoPois, search, speedPois, stallPois, stampedIn, statesIn, stopPois } from '../../src/ui/map_pois.ts';
+import { activityPois, boardPois, exitPois, indexIn, mapPois, photoPois, quizPois, search, shuttlePois, speedPois, stallPois, stampedIn, statesIn, stopPois, viewPois } from '../../src/ui/map_pois.ts';
 import { MapScreen } from '../../src/ui/mapscreen.ts';
 import { Guide } from '../../src/ui/waypoint.ts';
 import { world } from '../world/load.ts';
@@ -290,4 +293,66 @@ test('when the page lets go of the screen nothing of it stays behind, and a new 
   const m = open({ at: poi('stall_toast_main_gate') }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); m.canvas.fire('pointermove', { clientX: W / 2, clientY: H / 2, pointerId: 1 }); m.key({ code: 'KeyA' }); assert.deepEqual([...page.heard], ['keydown']); assert.equal(page.keys.length, 1);
   m.root.remove(); m.key({ code: 'KeyA' }); assert.equal(page.keys.length, 0); assert.equal(page.body.kids.length, 0);
   const n = open(); assert.equal(page.keys.length, 1); assert.equal(tip(n).hidden, true); assert.equal(n.group('night').all((e) => e.tag === 'input')[0].checked, false); assert.equal(page.head.all((e) => e.tag === 'style').length, 1);
+});
+// ---- shuttle stops, viewpoints and quiz places
+const OUTINGS = [...shuttlePois(), ...viewPois(), ...quizPois()];
+test('shuttle stops, viewpoints and quiz places stand where their catalogues have them, in the campus layer', () => {
+  assert.deepEqual([shuttlePois().length, viewPois().length, quizPois().length], [6, 5, 4]); for (const p of OUTINGS) assert.equal(p.group, 'campus', p.name);
+  assert.deepEqual(shuttlePois().map((p) => [p.id, p.name, p.x, p.z]), STOPS.map((s) => [`shuttle_${s.id}`, `${s.name} 셔틀 정류장`, s.at[0], s.at[1]]));
+  assert.deepEqual(viewPois().map((p) => [p.id, p.name, p.x, p.z]), VIEW_SITES.map((s) => [`view_${s.id}`, s.name, s.x, s.z]));
+  assert.deepEqual(quizPois().map((p) => [p.id, p.name, p.x, p.z]), QUIZ_SPOTS.map((s) => [`quiz_${s.id}`, `${s.label} 퀴즈`, s.at[0], s.at[1]]));
+  OUTINGS.forEach((p, i) => { for (const q of [...CAMPUS, ...OUTINGS.slice(0, i)]) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 3.5, `${p.name} ${q.name}`); });
+});
+test('the sheet opens without them, and the campus tick brings all fifteen and takes them away again', () => {
+  const m = open({ halls: false, at: { x: -690, z: 390 }, progress: { [RIDES_KEY]: 3, [SEEN_KEY]: ALL_SEEN, [SOLVED_KEY]: ALL_SOLVED } }), before = m.repaint().drawn.map((d) => [d.x, d.y]), texts = [...m.canvas.ctx.texts]; assert.equal(rows(m, OUTINGS), 0);
+  m.toggle(m.group('campus'), true); assert.equal(rows(m, OUTINGS), 15); assert.equal(rows(m, CAMPUS), 22); assert.ok(m.canvas.ctx.drawn.length >= before.length + 3);
+  m.toggle(m.group('campus'), false); assert.equal(rows(m, OUTINGS), 0); assert.deepEqual(m.canvas.ctx.drawn.map((d) => [d.x, d.y]), before); assert.deepEqual(m.canvas.ctx.texts, texts);
+});
+test('rides, views and solved questions show as the saved game has them', () => {
+  const now = statesIn(saved({ [RIDES_KEY]: 7, [SEEN_KEY]: 0b01010, [SOLVED_KEY]: 0b1011 })), none = statesIn(saved({}));
+  for (const p of shuttlePois()) { assert.deepEqual(now.get(p.id), { done: false, text: '탑승 7회' }); assert.deepEqual(none.get(p.id), { done: false, text: '탑승 0회' }); }
+  for (const p of quizPois()) { assert.deepEqual(now.get(p.id), { done: false, text: '맞힌 문항 3/20' }); assert.deepEqual(none.get(p.id), { done: false, text: '맞힌 문항 0/20' }); assert.deepEqual(statesIn(saved({ [SOLVED_KEY]: ALL_SOLVED })).get(p.id), { done: true, text: '맞힌 문항 20/20' }); }
+  VIEW_SITES.forEach((s) => { assert.deepEqual(now.get(`view_${s.id}`), s.index === 1 || s.index === 3 ? { done: true, text: '감상 완료' } : { done: false, text: '미감상' }); });
+  for (const s of VIEW_SITES) assert.deepEqual(viewPois().filter((p) => statesIn(saved({ [SEEN_KEY]: 1 << s.index })).get(p.id)!.done).map((p) => p.name), [s.name]);
+});
+test('damaged rides, views and answers count as nothing, and the map still opens', () => {
+  const none = statesIn(saved({})); for (const bad of [NaN, -1, -Infinity, Infinity, '7', null, {}, true]) { const progress = { [RIDES_KEY]: bad, [SEEN_KEY]: bad, [SOLVED_KEY]: bad } as unknown as Record<string, number>; assert.deepEqual(statesIn(saved(progress)), none, String(bad)); assert.ok(open({ progress }).group('campus').textContent.endsWith('전망 0/5 · 열람 0/8'), String(bad)); }
+  for (const [key, bad] of [[SEEN_KEY, ALL_SEEN + 1], [SEEN_KEY, 1.5], [SOLVED_KEY, ALL_SOLVED + 1], [SOLVED_KEY, 2.5]] as const) assert.deepEqual(statesIn(saved({ [key]: bad })), none, `${key} ${bad}`); assert.equal(statesIn(saved({ [RIDES_KEY]: 2.9 })).get('shuttle_main_gate')!.text, '탑승 2회');
+});
+test('they are found by name, kind and initials while their layer is off', () => {
+  const m = open(), names = (list: readonly { name: string }[]): string[] => list.map((p) => p.name), S = names(shuttlePois()), V = names(viewPois()), Q = names(quizPois()), cases: [string, string[]][] = [
+    ['셔틀', S], ['ㅅㅌ', S], ['고대 순환 셔틀', S], ['셔트', S], ['전망대', V], ['ㅈㅁㄷ', V], ['전망', V], ['퀴즈', Q], ['ㅋㅈ', Q], ['고대 상식', Q], ['ㄱㄷㅅㅅㅋㅈ', Q],
+    ['인촌기념관', [V[1], Q[2]]], ['ㅇㅊㄱㄴㄱ', [V[1], Q[2]]], ['하나스퀘어', [S[3], V[3], Q[3]]], ['ㅎㄴㅅㅋㅇ', [S[3], V[3], Q[3]]], ['법후', [S[5]]], ['안암병원', [S[4]]], ['개운산', [V[4]]], ['풍경', V],
+  ];
+  assert.equal(m.group('campus').all((e) => e.tag === 'input')[0].checked, false);
+  for (const [q, want] of cases) { const got = m.ask(q).map(label); for (const n of want) assert.ok(got.includes(n), `${q}: ${n} is not among ${got.join()}`); }
+  assert.deepEqual(m.ask('전망대').map(label).sort(), [...V].sort()); assert.deepEqual(m.ask('퀴즈').map(label).sort(), [...Q].sort());
+  // Enter leads where it did before: to the landmark, the building or the stop of a line.
+  for (const [q, name] of [['인촌기념관', '인촌기념관'], ['하나스퀘어', '하나스퀘어'], ['정문', '정문'], ['중앙광장', '중앙광장 지하캠퍼스'], ['안암역', '안암역(정경대학후문) 정류장'], ['본관', '본관']]) { m.ask(q); m.key({ code: 'Enter' }); assert.equal(m.guide.target?.label, name, q); }
+});
+test('their results say what the place is and how far the player has come', () => {
+  const m = open({ progress: { [RIDES_KEY]: 4, [SEEN_KEY]: 1, [SOLVED_KEY]: 0b111 } }), row = (n: string): El => m.ask(n).find((e) => label(e) === n)!;
+  assert.equal(note(row('고려대 정문 셔틀 정류장')), '고대 순환 셔틀 · 탑승 4회'); assert.equal(note(row('하나스퀘어 앞 퀴즈')), '고대 상식 퀴즈 · 맞힌 문항 3/20'); assert.equal(note(row('인촌기념관 언덕 전망')), '캠퍼스 전망대 · 미감상'); assert.doesNotMatch(row('인촌기념관 언덕 전망').textContent, /✓/); assert.match(row('본관·중앙광장 전망').textContent, /✓캠퍼스 전망대 · 감상 완료/);
+});
+test('a click on their result marks the place and moves the sheet there, and the seal there leads to the same place', () => {
+  for (const p of OUTINGS) {
+    const m = open({ halls: false }); m.ask(p.name).find((e) => label(e) === p.name)!.fire('click'); near(m.guide.target, p); assert.equal(m.guide.target!.label, p.name); assert.ok(m.guide.route, p.name); assert.equal(m.group('campus').all((e) => e.tag === 'input')[0].checked, false);
+    m.toggle(m.group('campus'), true); const [cx, cy] = onSheet(p); assert.ok(m.repaint().drawn.filter((d) => Math.max(Math.abs(d.x - cx), Math.abs(d.y - cy)) < 25).some((d) => { m.guide.set(null); m.click(d.x, d.y); return m.guide.target?.label === p.name; }), p.name);
+  }
+});
+test('with every layer ticked none of them is crowded off the map', () => {
+  for (const p of OUTINGS) { const m = open({ at: p }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); const seen = new Set<string | undefined>(); for (const { x, y } of m.repaint().drawn) { m.guide.set(null); m.click(x, y); seen.add(m.guide.target?.label); } assert.ok(seen.has(p.name), p.name); }
+});
+test('the pointer over their seals shows name, kind and state', () => {
+  const told = (id: string, progress: Record<string, number>): string[] => { const p = poi(id), m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); const [x, y] = onSheet(p); m.canvas.fire('pointermove', { clientX: x, clientY: y, pointerId: 1 }); assert.equal(tip(m).hidden, false, id); return tip(m).kids.map((q) => (q as El).textContent); };
+  assert.deepEqual(told('shuttle_hospital', { [RIDES_KEY]: 2 }), ['고대안암병원 셔틀 정류장', '고대 순환 셔틀', '탑승 2회']); assert.deepEqual(told('view_gaeunsan_ridge', {}), ['개운산·북악 방면 캠퍼스 전망', '캠퍼스 전망대', '미감상']); assert.deepEqual(told('view_gaeunsan_ridge', { [SEEN_KEY]: 16 }), ['개운산·북악 방면 캠퍼스 전망', '캠퍼스 전망대', '감상 완료 ✓']);
+  assert.deepEqual(told('quiz_hana_square', { [SOLVED_KEY]: 5 }), ['하나스퀘어 앞 퀴즈', '고대 상식 퀴즈', '맞힌 문항 2/20']); assert.deepEqual(told('quiz_hana_square', { [SOLVED_KEY]: ALL_SOLVED }), ['하나스퀘어 앞 퀴즈', '고대 상식 퀴즈', '맞힌 문항 20/20 ✓']);
+});
+test('a view that was seen has a golden edge, and one still to see is ink like the rest of its layer', () => {
+  const fills = (id: string, progress: Record<string, number>): string[] => { const p = poi(id), m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); const [x, y] = onSheet(p); return m.canvas.ctx.drawn.find((d) => Math.hypot(d.x - x, d.y - y) < 1)!.image.ctx.fills; };
+  assert.ok(fills('view_gaeunsan_ridge', { [SEEN_KEY]: 16 }).includes('#b98a2b')); const open_ = fills('view_gaeunsan_ridge', { [SEEN_KEY]: 15 }); assert.ok(open_.includes('#1a1715') && !open_.includes('#b98a2b')); assert.ok(!fills('shuttle_hospital', { [RIDES_KEY]: 9 }).includes('#b98a2b')); assert.ok(fills('quiz_hana_square', { [SOLVED_KEY]: ALL_SOLVED }).includes('#b98a2b'));
+});
+test('a ride, a view and an answer that arrive while the map is open show without opening it again', (t) => {
+  let now = 1000; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('campus'), true); const line = (n: string): string => m.places().find((e) => label(e) === n)!.textContent; assert.ok(m.group('campus').textContent.endsWith('전망 0/5 · 열람 0/8'));
+  m.progress.now = { [RIDES_KEY]: 1, [SEEN_KEY]: 0b11, [SOLVED_KEY]: 1 }; now += 1500; m.map.frame(); assert.ok(m.group('campus').textContent.endsWith('전망 2/5 · 열람 0/8')); assert.match(line('중앙광장·본관 셔틀 정류장'), /탑승 1회/); assert.match(line('본관·중앙광장 전망'), /✓.*감상 완료/); assert.match(line('본관 앞 퀴즈'), /맞힌 문항 1\/20/);
 });

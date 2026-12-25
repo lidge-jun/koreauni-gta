@@ -4,12 +4,15 @@ import type { Services } from '../../contracts/loop.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } from '../../gameplay/anam_speed_traps/catalog.ts';
 import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
+import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
+import { RIDES_KEY, ridesOf } from '../../gameplay/campus_shuttle_travel/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
 import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
 import { BADGE_TOTAL } from '../../gameplay/tiger_badges/catalog.ts';
 import { countTasted, STALL_COUNT, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
 import { BOARD_COUNT, countRead, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
 import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
+import { countSeen, SEEN_KEY, seenMask, VIEW_COUNT } from '../../places/campus_viewpoints/sites.ts';
 import { Cell, h } from '../dom.ts';
 import { clock } from '../format.ts';
 
@@ -57,6 +60,12 @@ export interface CampusActivities {
   readonly speed: { readonly stars: number; readonly total: number };
 }
 
+export interface CampusOutings {
+  readonly shuttle: { readonly rides: number };
+  readonly views: { readonly count: number; readonly total: number };
+  readonly quiz: { readonly count: number; readonly total: number };
+}
+
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /** Boards, food stalls and speed cameras. All of it is in the saved game, so it does not matter whether their modules are there. */
@@ -72,6 +81,15 @@ export function campusActivities(saved: Saved): CampusActivities {
     boards: { count: countRead(readMask(saved[READ_KEY])), total: BOARD_COUNT },
     stalls: { count: countTasted(tastedMask(saved[STALLS_KEY])), total: STALL_COUNT },
     speed: { stars: Math.min(stars, SPEEDTRAP_STAR_TOTAL), total: SPEEDTRAP_STAR_TOTAL },
+  };
+}
+
+/** Shuttle rides, viewpoints and quiz questions, read from the saved game in the same way. */
+export function campusOutings(saved: Saved): CampusOutings {
+  return {
+    shuttle: { rides: ridesOf(saved[RIDES_KEY]) },
+    views: { count: countSeen(seenMask(saved[SEEN_KEY])), total: VIEW_COUNT },
+    quiz: { count: countSolved(solvedMask(saved[SOLVED_KEY])), total: QUESTION_COUNT },
   };
 }
 
@@ -209,6 +227,9 @@ export class CampusPanel {
   readonly #boards = new Cell(h('span.pa-campus-count', null));
   readonly #stalls = new Cell(h('span.pa-campus-count', null));
   readonly #speed = new Cell(h('span.pa-campus-count', null));
+  readonly #shuttle = new Cell(h('span.pa-campus-count', null));
+  readonly #views = new Cell(h('span.pa-campus-count', null));
+  readonly #quiz = new Cell(h('span.pa-campus-count', null));
   readonly #records = new Cell(h('p.pa-campus-note', null));
   #controls = '';
   #countLeftS = 0;
@@ -241,7 +262,8 @@ export class CampusPanel {
       h('section', { 'aria-label': '고대 생활 현황' },
         h('h3', null, '고대 생활 현황'),
         this.#codex.root, this.#photos.root, this.#badges.root,
-        h('div.pa-campus-row', null, line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed)),
+        h('div.pa-campus-row', null, line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed),
+          line('고대 순환 셔틀', this.#shuttle), line('캠퍼스 전망대', this.#views), line('고대 상식 퀴즈', this.#quiz)),
         h('div.pa-campus-row', null, h('h4', null, '캠퍼스 활동 기록'), this.#records.el)));
   }
 
@@ -283,6 +305,7 @@ export class CampusPanel {
     const saved = this.#hub.saved();
     const { codex, photos, badges, records } = this.#hub.progress(saved);
     const { boards, stalls, speed } = campusActivities(saved);
+    const { shuttle, views, quiz } = campusOutings(saved);
     this.#codex.set(codex.count, codex.total);
     this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
     this.#openCodex.disabled = !codex.connected;
@@ -292,6 +315,9 @@ export class CampusPanel {
     this.#boards.text(boards.count + ' / ' + boards.total);
     this.#stalls.text(stalls.count + ' / ' + stalls.total);
     this.#speed.text(speed.stars + ' / ' + speed.total + '★');
+    this.#shuttle.text(shuttle.rides + '회');
+    this.#views.text(views.count + ' / ' + views.total);
+    this.#quiz.text(quiz.count + ' / ' + quiz.total);
     this.#records.text('바리스타 ' + records.barista + '회 · 공부 ' + records.study + '회 · 학보사 ' + records.press + '회 · 응원 ' + records.cheer + '회');
   }
 }
