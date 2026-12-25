@@ -18,7 +18,9 @@ const MAX = 5;
 /** Size of a mark and height of a name on the sheet, pixels. */
 const SEAL = 22, LINE = 18;
 /** Pixels per metre from which places carry their names. */
-const NAMED: Readonly<Record<PoiKind, number>> = { photo: 1.1, stop: 1.9, exit: 1.9, stall: 1.1, speed: 1.1, board: 1.5, cafe: 1.5, study: 1.5, press: 1.9, sport: 1.1, shuttle: 1.5, view: 1.1, quiz: 1.5 };
+const NAMED: Readonly<Record<PoiKind, number>> = { photo: 1.1, stop: 1.9, exit: 1.9, stall: 1.1, speed: 1.1, board: 1.5, cafe: 1.5, study: 1.5, press: 1.9, sport: 1.1, shuttle: 1.5, view: 1.1, quiz: 1.5, club: 1.1, bike: 1.5, patio: 1.9 };
+/** Pixels per metre from which a seal with no room beside its place may move aside by two widths. Further out that would be too many metres. */
+const ROOMY = 1.1, ASIDE = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1]] as const;
 /** Milliseconds between two looks at the progress in the saved game, and most results of a search. */
 const STAMPS_MS = 1000, RESULTS = 40;
 const CREAM = '#f6f1e7', INK = '#1a1715', CRIMSON = '#8b0029', GOLD = '#b98a2b';
@@ -34,9 +36,12 @@ const PAPER = 'M3 4.4h18v15.2H3Zm2.4 2.4v3h13.2v-3Zm0 5.2v5.2h5.6V12Zm7.6 0v1.8h
 const BALL = 'M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4ZM11.2 4.9v6.3H4.9a7.2 7.2 0 0 1 6.3-6.3Zm1.6 0a7.2 7.2 0 0 1 6.3 6.3h-6.3ZM4.9 12.8h6.3v6.3a7.2 7.2 0 0 1-6.3-6.3Zm7.9 0h6.3a7.2 7.2 0 0 1-6.3 6.3Z';
 const BINOCULARS = 'M6 4h3.8v2.6h4.4V4H18l3.4 10.2a4.7 4.7 0 1 1-8.2 3.4h-2.4a4.7 4.7 0 1 1-8.2-3.4ZM6.4 14.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Zm11.2 0a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z';
 const QUESTION = 'M12 2.6a5.9 5.9 0 0 0-6 5.8h3.2a2.8 2.8 0 1 1 4.3 2.4c-2 1.3-3.1 2.5-3.1 4.8h3.2c0-1.2.6-1.8 2-2.7A5.8 5.8 0 0 0 12 2.6Zm-1.7 15.2h3.4v3.4h-3.4Z';
+const TENT = 'M12 2.6 22 8.4v2.4a2.5 2 0 0 1-5 0 2.5 2 0 0 1-5 0 2.5 2 0 0 1-5 0 2.5 2 0 0 1-5 0V8.4ZM3.2 14.2h2.2v6.6H3.2Zm15.4 0h2.2v6.6h-2.2ZM7.2 15.4h9.6v5.4H7.2Z';
+const BIKE = 'M1,15.6c0,-2.5 2,-4.5 4.5,-4.5c0.6,0 1.1,0.1 1.6,0.3l1.4,-2.2l-0.6,-1.9h-1.7v-1.7h4.6v1.7l-1.2,0l0.4,1.4l5.3,0l-0.9,-2.5l0,0h-0.1v-1.7h3.8v1.7l-2.1,0l1.7,5.1c0.2,0 0.4,0 0.7,0c2.5,0 4.5,2 4.5,4.5c0,2.5 -2,4.5 -4.5,4.5c-2.5,0 -4.5,-2 -4.5,-4.5c0,-1.7 0.9,-3.2 2.3,-3.9l-0.3,-1l-3.7,5.4l-0.2,-0.1l-1.3,0.4l-1.7,-5.2l-0.7,1.1c0.9,0.8 1.5,2 1.5,3.4c0,2.5 -2,4.5 -4.5,4.5c-2.5,0 -4.5,-2 -4.5,-4.5zM14.4,10.2l-3.9,0l1.2,3.8zM5.5,12.9c-1.5,0 -2.7,1.2 -2.7,2.7c0,1.5 1.2,2.7 2.7,2.7c1.5,0 2.7,-1.2 2.7,-2.7c0,-0.7 -0.3,-1.3 -0.7,-1.8l-1.3,2.2l-1.4,-0.8l1.3,-2.2c-0.2,-0.1 -0.4,-0.1 -0.7,-0.1zM18.5,12.9c0,0 0,0 -0.1,0l0.8,2.4l-1.5,0.5l-0.8,-2.4c-0.7,0.5 -1.1,1.3 -1.1,2.2c0,1.5 1.2,2.7 2.7,2.7c1.5,0 2.7,-1.2 2.7,-2.7c0,-1.5 -1.2,-2.7 -2.7,-2.7z';
+const PAPER_CUP = 'M7.6 2.8h8.8l.8 2.4h1.6v2.6H5.2V5.2h1.6ZM6 9.2h12l-1.2 12H7.2Zm2.3 3.2.4 4.6h6.6l.4-4.6Z';
 const LENS = 'M10.5 3.5a7 7 0 1 0 4.2 12.6l4.6 4.6 1.8-1.8-4.6-4.6A7 7 0 0 0 10.5 3.5Zm0 2.4a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2Z';
 /** Drawing of each kind, null for an exit, which shows its number. Landmarks and what belongs to the campus have square seals, the rest round ones. What is still to do at night is crimson like a landmark. */
-const DRAWN: Readonly<Record<PoiKind, string | null>> = { photo: CAMERA, exit: null, stop: BUS, stall: STALL, speed: GAUGE, board: NOTICES, cafe: CUP, study: BOOK, press: PAPER, sport: BALL, shuttle: BUS, view: BINOCULARS, quiz: QUESTION };
+const DRAWN: Readonly<Record<PoiKind, string | null>> = { photo: CAMERA, exit: null, stop: BUS, stall: STALL, speed: GAUGE, board: NOTICES, cafe: CUP, study: BOOK, press: PAPER, sport: BALL, shuttle: BUS, view: BINOCULARS, quiz: QUESTION, club: TENT, bike: BIKE, patio: PAPER_CUP };
 const ROUND: ReadonlySet<PoiKind> = new Set(['exit', 'stop', 'stall', 'speed']), RED: ReadonlySet<PoiKind> = new Set(['photo', 'stall', 'speed']);
 
 const STYLE_ID = 'ku-map-explorer';
@@ -62,6 +67,9 @@ const CSS = `
 :where(.mapscreen) .mx-show .mx-wide{grid-column:1/-1}
 :where(.mapscreen) .mx-show .tick>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :where(.mapscreen) .mx-show .tick>small{white-space:nowrap}
+:where(.mapscreen) .mx-show .tick.mx-wide[data-group=campus]{display:flex;flex-wrap:wrap;gap:0 .42em}
+:where(.mapscreen) .mx-show .tick[data-group=campus]>i{flex:none}
+:where(.mapscreen) .mx-show .tick[data-group=campus]>small{margin-left:auto}
 :where(.mapscreen) .mx-tip{position:absolute;left:0;top:0;z-index:1;display:grid;gap:.1em;width:max-content;max-width:min(19em,calc(100% - 1em));padding:.5em .75em .55em;background:var(--card,#f6f1e7);border:1px solid #1a1715;border-bottom:.18em solid #8b0029;color:#1a1715;pointer-events:none}
 :where(.mapscreen) .mx-tip[hidden]{display:none}
 :where(.mapscreen) .mx-tip b[data-done]{color:#8b0029}
@@ -152,7 +160,7 @@ export class MapScreen {
     this.#looked = performance.now(); const now = statesIn(this.#s.save), before = this.#states, same = [...now].every(([id, v]) => { const old = before.get(id); return old !== undefined && old.done === v.done && old.text === v.text; }); if (same) return false;
     this.#states = now; this.#dirty = true; const of = (group: PoiGroup, kind?: PoiKind): MapPoi[] => this.#pois.filter((p) => p.group === group && (!kind || p.kind === kind)), done = (list: readonly MapPoi[]): string => `${list.filter((p) => now.get(p.id)?.done).length}/${list.length}`;
     const cameras = of('night', 'speed'), stars = cameras.reduce((sum, p) => sum + (now.get(p.id)?.stars ?? 0), 0), put = (k: PoiGroup, text: string): void => { this.#poiCounts[k].textContent = text; };
-    put('photo12', done(of('photo12'))); put('transit', String(of('transit').length)); put('night', `시식 ${done(of('night', 'stall'))} · ★${stars}/${cameras.length * MAX_STARS}`); put('campus', `전망 ${done(of('campus', 'view'))} · 열람 ${done(of('campus', 'board'))}`); return true;
+    put('photo12', done(of('photo12'))); put('transit', String(of('transit').length)); put('night', `시식 ${done(of('night', 'stall'))} · ★${stars}/${cameras.length * MAX_STARS}`); put('campus', `부스 ${done(of('campus', 'club'))} · 전망 ${done(of('campus', 'view'))} · 열람 ${done(of('campus', 'board'))}`); return true;
   }
   get focused(): boolean { return document.activeElement === this.#canvas; }
   /** Moves the sheet by a share of its size. */
@@ -207,7 +215,7 @@ export class MapScreen {
     const rows = asked ? search([...markers.map((m) => m.row), ...halls(), ...pois(), ...this.#named(away, show)], query).slice(0, RESULTS)
       : [...markers.filter((m) => this.#shown.has(m.kind)).slice(0, 30).map((m) => m.row), ...(this.#open ? halls() : []), ...pois(this.#groups)].sort((a, b) => a.d - b.d);
     this.#first = asked ? rows[0] ?? null : null; this.#listName.textContent = asked ? `검색 결과 ${rows.length}곳` : '가까운 곳';
-    this.#list.replaceChildren(...(rows.length ? rows.map((q) => h('li', null, h('button.place', { type: 'button', onclick: q.go }, q.glyph(), h('span.mx-label', null, q.label, q.mark ? h('i', { 'aria-hidden': 'true' }, ` ${q.mark}`) : null, q.note ? h('small', null, q.note) : null), h('small', null, distance(q.d))))) : [h('li.empty', null, asked ? `'${query.trim()}'에 맞는 곳이 없습니다. 건물, 역, 셔틀, 전망대, 포차나 게시판 이름으로 찾아 보세요.` : '표시할 곳이 없습니다. 위에서 종류를 켜거나 지도를 직접 눌러 주세요.')]));
+    this.#list.replaceChildren(...(rows.length ? rows.map((q) => h('li', null, h('button.place', { type: 'button', onclick: q.go }, q.glyph(), h('span.mx-label', null, q.label, q.mark ? h('i', { 'aria-hidden': 'true' }, ` ${q.mark}`) : null, q.note ? h('small', null, q.note) : null), h('small', null, distance(q.d))))) : [h('li.empty', null, asked ? `'${query.trim()}'에 맞는 곳이 없습니다. 건물, 역, 셔틀, 전망대, 동아리, 따릉이나 카페 이름으로 찾아 보세요.` : '표시할 곳이 없습니다. 위에서 종류를 켜거나 지도를 직접 눌러 주세요.')]));
   }
   /** Buildings, streets and parks that have a name on the sheet and no mark of their own. */
   #named(away: (x: number, z: number) => number, show: (x: number, z: number) => void): Row[] {
@@ -237,7 +245,7 @@ export class MapScreen {
     const inGroup = (group: PoiGroup): MapPoi[] => (this.#groups.has(group) ? this.#pois.filter((p) => p.group === group && seen(p)) : []), rules = { size, line: LINE, fits: (b: Box) => b[2] > b[0] };
     // With the campus layers ticked there are so many names that they would crowd out seals. Then every seal gets its place first, and the names take what is left.
     const kept = new Map<object, { at: Laid['seal']; box: Box }>(), crowded = this.#groups.has('night') || this.#groups.has('campus');
-    const keep = (o: { x: number; z: number }): void => { const n = used.length, v = layOut([{ x: sx(o.x), y: sz(o.z), w: 0 }], rules, used)[0]; if (v) kept.set(o, { at: v.seal, box: used[n] }); };
+    const keep = (o: { x: number; z: number }): void => { for (const [dx, dy] of k >= ROOMY ? ASIDE : ASIDE.slice(0, 1)) { const n = used.length, v = layOut([{ x: sx(o.x) + dx * (size + 2), y: sz(o.z) + dy * (size + 2), w: 0 }], rules, used)[0]; if (v) { kept.set(o, { at: v.seal, box: used[n] }); return; } } };
     if (crowded) for (const o of [...inGroup('photo12'), ...(this.#open ? this.#halls.filter(seen) : []), ...inGroup('transit'), ...inGroup('night'), ...inGroup('campus')]) keep(o);
     const lay = (items: readonly { o: object; x: number; y: number; w: number }[]): (Laid | null)[] => (crowded ? items.map((q) => { const v = kept.get(q.o); if (!v) return null; used.splice(used.indexOf(v.box), 1); return layOut([{ x: v.at[0], y: v.at[1], w: q.w }], rules, used)[0]; }) : layOut(items, rules, used));
     const pois = (group: PoiGroup): void => {

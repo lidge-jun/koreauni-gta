@@ -18,8 +18,9 @@ import { RIDES_KEY } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { createPhotoChallenge } from '../../src/gameplay/photo_challenge/module.ts';
 import { ALL_READ, BOARD_COUNT, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT } from '../../src/places/campus_viewpoints/sites.ts';
-import { campusActivities, campusOutings, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
+import { campusActivities, campusFair, campusOutings, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
 import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
 import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
 import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
@@ -336,6 +337,37 @@ test('outings: values that no game could have written count as nothing and spoil
   assert.deepEqual(outings({ 'views.seen': 2 ** 40 + 1, 'quiz.solved': 2 ** 40 + 1 }), [0, 0, 0]);
 });
 
+// ---- Club fair
+
+const booths = (saved: Record<string, number>): number => campusFair(saved).booths.count;
+
+test('fair: counts the bits of the saved set, from none to all six tents', () => {
+  assert.deepEqual([VISITED_KEY, BOOTH_COUNT, ALL_VISITED], ['clubfair.visited', 6, 63]);
+  assert.deepEqual(campusFair({}), { booths: { count: 0, total: 6 } });
+  for (let n = 0; n <= 6; n++) assert.deepEqual(campusFair({ [VISITED_KEY]: (1 << n) - 1 }), { booths: { count: n, total: 6 } }, n + ' tents');
+  for (const s of BOOTH_SITES) assert.equal(booths({ [VISITED_KEY]: 1 << s.index }), 1, s.id);
+  assert.equal(booths({ [VISITED_KEY]: 0b10_1001 }), 3);
+});
+
+test('fair: values that no game could have written, and a save that cannot be read, count as nothing', () => {
+  for (const bad of [...NOT_NUMBERS, ALL_VISITED + 1, 2 ** 40 + 1, true as unknown as number]) assert.deepEqual(campusFair({ [VISITED_KEY]: bad }), { booths: { count: 0, total: 6 } }, String(bad));
+  const { s, store } = world(), hub = new CampusHub(s);
+  assert.equal(booths(hub.saved()), 0);
+  store({ [VISITED_KEY]: 0b111 });
+  assert.equal(booths(hub.saved()), 3);
+  Object.assign(s.save, { read: () => ({ status: 'corrupt' }) });
+  assert.equal(booths(hub.saved()), 0);
+  Object.assign(s.save, { read: () => { throw new Error('storage is blocked'); } });
+  assert.equal(booths(hub.saved()), 0);
+});
+
+test('fair: the other summaries keep their form and do not look at the tents', () => {
+  const saved = { [VISITED_KEY]: ALL_VISITED };
+  assert.deepEqual(campusActivities(saved), campusActivities({}));
+  assert.deepEqual(campusOutings(saved), campusOutings({}));
+  assert.deepEqual([Object.keys(campusActivities({})), Object.keys(campusOutings({}))], [['boards', 'stalls', 'speed'], ['shuttle', 'views', 'quiz']]);
+});
+
 // ---- The tab
 
 test('tab: comes fifth and leaves the four others as they were', async () => {
@@ -447,6 +479,22 @@ test('tab: shows shuttle, viewpoints and quiz on one line each, below the others
   t.store({ 'shuttle.rides': NaN, 'views.seen': -3, 'quiz.solved': 1e12 });
   t.frame(1);
   assert.deepEqual(lines(), ['고대 순환 셔틀 0회', '캠퍼스 전망대 0 / 5', '고대 상식 퀴즈 0 / 20']);
+  assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|-\d/);
+  t.mod.dispose();
+});
+
+test('tab: shows the club fair on one line above the boards and keeps up with the saved game', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const lines = (): string[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')).map((e) => e.children.map((c) => c.textContent).join(' ')), fair = (): string[] => lines().filter((l) => l.startsWith('동아리'));
+  assert.deepEqual(lines().slice(-7, -5), ['동아리 박람회 0 / 6', '고대 게시판 열람 0 / 8']);
+  for (const [saved, want] of [[0b1, 1], [0b10_0100, 2], [ALL_VISITED, 6], [NaN, 0], [-1, 0], [64, 0], [0b1_1111, 5]] as const) {
+    t.store({ [VISITED_KEY]: saved });
+    t.frame(1);
+    assert.deepEqual(fair(), ['동아리 박람회 ' + want + ' / 6'], String(saved));
+  }
+  t.store({});
+  t.frame(1);
+  assert.deepEqual(fair(), ['동아리 박람회 0 / 6']);
   assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|-\d/);
   t.mod.dispose();
 });

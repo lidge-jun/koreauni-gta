@@ -1,7 +1,8 @@
 /**
  * Places for the campus map that come from the modules that build them: the photo landmarks (안암 12경), the exits of the two
  * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, the places for jobs and sports, the stops of
- * the campus shuttle that can be ridden, the viewpoints and the places of the quiz.
+ * the campus shuttle that can be ridden, the viewpoints, the places of the quiz, the tents of the club fair, the public bike stations
+ * and the café terraces.
  * No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
  */
 import type { SavePort } from '../contracts/save.ts';
@@ -12,15 +13,19 @@ import { countSolved, PROMPT_TEXT as QUIZ_PROMPT, QUESTION_COUNT, QUIZ_SPOTS, re
 import { PROMPT as RIDE_PROMPT, RIDES_KEY, ridesOf, STOPS } from '../gameplay/campus_shuttle_travel/catalog.ts';
 import { HOOPS, SPORT_SPOTS, SPRINT, STAIRS, type SportSpot } from '../gameplay/campus_sports/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
+import { DISTRICT_LABELS, PATIO_SITES, type PatioSite } from '../places/anam_cafe_patios/sites.ts';
 import { STALL_SITES, TASTED_KEY, tastedMask, won } from '../places/anam_food_stalls/sites.ts';
+import { BIKE_STATIONS } from '../places/campus_bike_stations/sites.ts';
 import { BOARD_SITES, READ_KEY, readMask } from '../places/campus_boards/sites.ts';
+import { BOOTH_TEXTS } from '../places/campus_club_fair/booths.ts';
+import { BOOTH_SITES, VISITED_KEY, visitedMask } from '../places/campus_club_fair/sites.ts';
 import { MODULE_NAME as MONUMENTS, MONUMENT_418_SITE } from '../places/campus_monuments/sites.ts';
 import { LINES } from '../places/campus_transit/routes.ts';
 import { LOOK_PROMPT, SEEN_KEY, seenMask, VIEW_SITES } from '../places/campus_viewpoints/sites.ts';
 import type { StationId } from '../places/landmark_craft/subway_exits.ts';
 
 export type PoiGroup = 'photo12' | 'transit' | 'night' | 'campus';
-export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz';
+export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio';
 export interface MapPoi {
   readonly id: string; readonly group: PoiGroup; readonly kind: PoiKind;
   readonly name: string; /** second line in the list */ readonly note: string;
@@ -79,7 +84,7 @@ const JOBS: Readonly<Record<JobKind, { kind: PoiKind; note: string; words: reado
   press: { kind: 'press', note: '학보사 기자 알바', words: ['캠퍼스 알바', '고대신문', '취재'], key: PRESS_KEY, count: (n) => `기사 ${n}건` },
 };
 const stallId = (id: string): string => `stall_${id}`, trapId = (id: string): string => `speedtrap_${id}`, boardId = (id: string): string => `board_${id}`, jobId = (id: string): string => `job_${id}`, pressId = (id: string): string => `press_${id}`, sportId = (id: string): string => `sport_${id}`;
-const rideId = (id: string): string => `shuttle_${id}`, viewId = (id: string): string => `view_${id}`, quizId = (id: string): string => `quiz_${id}`;
+const rideId = (id: string): string => `shuttle_${id}`, viewId = (id: string): string => `view_${id}`, quizId = (id: string): string => `quiz_${id}`, clubId = (id: string): string => `club_${id}`, bikeId = (id: string): string => `bike_${id}`;
 /** The five food stalls. */
 export const stallPois = (): MapPoi[] => STALL_SITES.map((s) => ({ id: stallId(s.id), group: 'night', kind: 'stall', name: s.label, note: `${s.menu} ${won(s.priceWon)}`, x: s.x, z: s.z, number: null, words: [s.menu, s.place, '안암 야식 포차'] }));
 /** The six speed cameras, each at the middle of its gate on the road, where a car has to pass. */
@@ -101,7 +106,15 @@ export const shuttlePois = (): MapPoi[] => STOPS.map((s) => ({ id: rideId(s.id),
 export const viewPois = (): MapPoi[] => VIEW_SITES.map((s) => ({ id: viewId(s.id), group: 'campus', kind: 'view', name: s.name, note: '캠퍼스 전망대', x: s.x, z: s.z, number: null, words: ['캠퍼스 전망대', LOOK_PROMPT, s.towards] }));
 /** The four places of the quiz. */
 export const quizPois = (): MapPoi[] => QUIZ_SPOTS.map((s) => ({ id: quizId(s.id), group: 'campus', kind: 'quiz', name: `${s.label} 퀴즈`, note: '고대 상식 퀴즈', x: s.at[0], z: s.at[1], number: null, words: ['고대 상식 퀴즈', QUIZ_PROMPT] }));
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois()];
+/** The six tents of the club fair, under the names on their banners. */
+export const clubPois = (): MapPoi[] => BOOTH_SITES.map((s) => { const text = BOOTH_TEXTS.find((t) => t.id === s.id)!; return { id: clubId(s.id), group: 'campus', kind: 'club', name: text.name, note: `${text.kind} · ${s.place}`, x: s.x, z: s.z, number: null, words: ['동아리 박람회', text.name, text.kind, s.place] }; });
+/** The six stations of the public bikes. */
+export const bikePois = (): MapPoi[] => BIKE_STATIONS.map((s) => ({ id: bikeId(s.id), group: 'campus', kind: 'bike', name: `${s.number} ${s.name}`, note: `서울자전거 따릉이 · ${s.place}`, x: s.x, z: s.z, number: null, words: ['따릉이', '서울자전거', '자전거 대여소', s.number, s.name] }));
+/** Terraces of one district are numbered in the order of their catalogue. Without that they would share a name, in 참살이길 also with the café that has a job. */
+function patioName(s: PatioSite): string { const all = PATIO_SITES.filter((q) => q.district === s.district), name = `${DISTRICT_LABELS[s.district]} 카페 테라스`; return all.length > 1 ? `${name} ${all.indexOf(s) + 1}` : name; }
+/** The ten café terraces. */
+export const patioPois = (): MapPoi[] => PATIO_SITES.map((s) => ({ id: s.id, group: 'campus', kind: 'patio', name: patioName(s), note: `${s.street} · 야외석`, x: s.x, z: s.z, number: null, words: ['카페', '테라스', '안암 카페', DISTRICT_LABELS[s.district], s.street] }));
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois()];
 
 /** What the saved game says about a place. */
 export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }
@@ -110,7 +123,7 @@ function sportRecord(s: SportSpot, v: number): string | null {
   if (s.kind === 'sprint') return v > 0 && v <= SPRINT.limitS ? `최고 ${v.toFixed(2)}초` : null;
   return v >= STAIRS.goal ? `최고 ${Math.floor(v)}계단` : null;
 }
-/** State of every place that has one, by its id on the map. Exits and stops have none. */
+/** State of every place that has one, by its id on the map. Exits, stops, bike stations and terraces have none. */
 export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   const p = progressIn(save), out = new Map<string, PoiState>(), stamped = stamps(p), tasted = tastedMask(p[TASTED_KEY]), read = readMask(p[READ_KEY]);
   for (const l of ANAM_12_LANDMARKS) { const done = stamped.has(l.id); out.set(l.id, { done, text: done ? '촬영 완료' : '미촬영' }); }
@@ -128,6 +141,8 @@ export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   const rides = ridesOf(amount(p[RIDES_KEY])), seen = seenMask(p[SEEN_KEY]), solved = countSolved(solvedMask(p[SOLVED_KEY]));
   for (const s of STOPS) out.set(rideId(s.id), { done: false, text: `탑승 ${rides}회` });
   for (const s of VIEW_SITES) { const done = (seen & (1 << s.index)) !== 0; out.set(viewId(s.id), { done, text: done ? '감상 완료' : '미감상' }); }
+  const visited = visitedMask(p[VISITED_KEY]);
+  for (const s of BOOTH_SITES) { const done = (visited & (1 << s.index)) !== 0; out.set(clubId(s.id), { done, text: done ? '방문 완료' : '미방문' }); }
   // Every place asks from the same twenty questions, so all four are done together.
   for (const s of QUIZ_SPOTS) out.set(quizId(s.id), { done: solved === QUESTION_COUNT, text: `맞힌 문항 ${solved}/${QUESTION_COUNT}` });
   return out;

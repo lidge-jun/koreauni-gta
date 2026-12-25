@@ -14,7 +14,11 @@ import { RIDES_KEY, STOPS } from '../../src/gameplay/campus_shuttle_travel/catal
 import { SPORT_SPOTS } from '../../src/gameplay/campus_sports/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_KEY, PHOTO_COUNT_KEY, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { ALL_TASTED, STALL_SITES, TASTED_KEY, won } from '../../src/places/anam_food_stalls/sites.ts';
+import { DISTRICT_LABELS, PATIO_SITES } from '../../src/places/anam_cafe_patios/sites.ts';
+import { BIKE_STATIONS } from '../../src/places/campus_bike_stations/sites.ts';
 import { BOARD_SITES, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { BOOTH_TEXTS } from '../../src/places/campus_club_fair/booths.ts';
+import { ALL_VISITED, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { LINES } from '../../src/places/campus_transit/routes.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_SITES } from '../../src/places/campus_viewpoints/sites.ts';
@@ -22,7 +26,7 @@ import { createLandmarkCraft } from '../../src/places/landmark_craft/module.ts';
 import { Carto } from '../../src/ui/carto.ts';
 import type { HallMark } from '../../src/ui/halls.ts';
 import { HALLS } from '../../src/ui/halls.ts';
-import { activityPois, boardPois, exitPois, indexIn, mapPois, photoPois, quizPois, search, shuttlePois, speedPois, stallPois, stampedIn, statesIn, stopPois, viewPois } from '../../src/ui/map_pois.ts';
+import { activityPois, bikePois, boardPois, clubPois, exitPois, indexIn, mapPois, patioPois, photoPois, quizPois, search, shuttlePois, speedPois, stallPois, stampedIn, statesIn, stopPois, viewPois } from '../../src/ui/map_pois.ts';
 import { MapScreen } from '../../src/ui/mapscreen.ts';
 import { Guide } from '../../src/ui/waypoint.ts';
 import { world } from '../world/load.ts';
@@ -355,4 +359,71 @@ test('a view that was seen has a golden edge, and one still to see is ink like t
 test('a ride, a view and an answer that arrive while the map is open show without opening it again', (t) => {
   let now = 1000; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('campus'), true); const line = (n: string): string => m.places().find((e) => label(e) === n)!.textContent; assert.ok(m.group('campus').textContent.endsWith('전망 0/5 · 열람 0/8'));
   m.progress.now = { [RIDES_KEY]: 1, [SEEN_KEY]: 0b11, [SOLVED_KEY]: 1 }; now += 1500; m.map.frame(); assert.ok(m.group('campus').textContent.endsWith('전망 2/5 · 열람 0/8')); assert.match(line('중앙광장·본관 셔틀 정류장'), /탑승 1회/); assert.match(line('본관·중앙광장 전망'), /✓.*감상 완료/); assert.match(line('본관 앞 퀴즈'), /맞힌 문항 1\/20/);
+});
+// ---- tents of the club fair, public bikes and café terraces
+const CLUBS = clubPois(), BIKES = bikePois(), PATIOS = patioPois(), PLACES = [...CLUBS, ...BIKES, ...PATIOS], textOf = (id: string) => BOOTH_TEXTS.find((t) => t.id === id)!;
+const ticked = (m: ReturnType<typeof open>, g: string): boolean => m.group(g).all((e) => e.tag === 'input')[0].checked;
+test('tents, bike stations and terraces stand where their catalogues have them, in the campus layer', () => {
+  assert.deepEqual([CLUBS.length, BIKES.length, PATIOS.length], [6, 6, 10]); for (const p of PLACES) assert.equal(p.group, 'campus', p.name);
+  assert.deepEqual(CLUBS.map((p) => [p.kind, p.name, p.note, p.x, p.z]), BOOTH_SITES.map((s) => ['club', textOf(s.id).name, `${textOf(s.id).kind} · ${s.place}`, s.x, s.z]));
+  assert.deepEqual(BIKES.map((p) => [p.kind, p.name, p.note, p.x, p.z]), BIKE_STATIONS.map((s) => ['bike', `${s.number} ${s.name}`, `서울자전거 따릉이 · ${s.place}`, s.x, s.z]));
+  assert.deepEqual(PATIOS.map((p) => [p.id, p.kind, p.note, p.x, p.z]), PATIO_SITES.map((s) => [s.id, 'patio', `${s.street} · 야외석`, s.x, s.z]));
+  const all = mapPois(world); for (const p of PLACES) assert.deepEqual(all.filter((q) => q.id === p.id), [p], p.name); assert.equal(all.filter((p) => p.group === 'campus').length, 59);
+});
+test('terraces are named after their district, and no two places of the map share a name with one', () => {
+  PATIOS.forEach((p, i) => { const name = `${DISTRICT_LABELS[PATIO_SITES[i].district]} 카페 테라스`; assert.ok(p.name === name || p.name.startsWith(`${name} `), p.name); });
+  assert.deepEqual(PATIOS.map((p) => p.name), ['참살이길 카페 테라스 1', '참살이길 카페 테라스 2', '참살이길 카페 테라스 3', '참살이길 카페 테라스 4', '고대앞 카페 테라스 1', '고대앞 카페 테라스 2', '고대앞 카페 테라스 3', '법후 카페 테라스 1', '법후 카페 테라스 2', '안암오거리 카페 테라스']);
+  const all = mapPois(world).map((p) => p.name); for (const p of PLACES) assert.equal(all.filter((n) => n === p.name).length, 1, p.name);
+});
+test('the transit layer keeps its twenty places and its tick', () => {
+  const transit = mapPois(world).filter((p) => p.group === 'transit'), m = open({ halls: false }); assert.equal(transit.length, 20); assert.deepEqual([...new Set(transit.map((p) => p.kind))].sort(), ['exit', 'stop']); assert.equal(ticked(m, 'transit'), true); assert.equal(ticked(m, 'campus'), false); assert.ok(m.group('transit').textContent.endsWith('20')); assert.equal(rows(m, transit), 20); assert.equal(rows(m, PLACES), 0);
+});
+test('the campus tick brings all twenty-two and takes them away again', () => {
+  const m = open({ halls: false, at: { x: -100, z: 100 } }), before = m.repaint().drawn.map((d) => [d.x, d.y]); m.toggle(m.group('campus'), true); assert.deepEqual([rows(m, PLACES), rows(m, CAMPUS), rows(m, OUTINGS)], [22, 22, 15]); assert.ok(m.canvas.ctx.drawn.length > before.length);
+  m.toggle(m.group('campus'), false); assert.equal(rows(m, PLACES), 0); assert.deepEqual(m.canvas.ctx.drawn.map((d) => [d.x, d.y]), before);
+});
+test('they are found by initials, kind, number and place while their layer is off', () => {
+  const m = open(), has = (q: string, list: readonly { name: string }[]): void => { const got = m.ask(q).map(label); for (const p of list) assert.ok(got.includes(p.name), `${q}: ${p.name} is not among ${got.join()}`); }; assert.equal(ticked(m, 'campus'), false);
+  for (const q of ['ㄷㅇㄹ', '동아리', '동아리 박람회', 'ㄷㅇㄹㅂㄹㅎ']) has(q, CLUBS); for (const q of ['ㄸㄹㅇ', '따릉이', '따르', '서울자전거', '자전거 대여소', 'ㅈㅈㄱ']) has(q, BIKES); for (const q of ['ㅋㅍ', '카페', '테라스', '안암 카페', 'ㅌㄹㅅ']) has(q, PATIOS);
+  for (const s of BOOTH_SITES) { const p = CLUBS[s.index]; has(textOf(s.id).name, [p]); has(textOf(s.id).kind, [p]); has(s.place, [p]); } for (const [i, s] of BIKE_STATIONS.entries()) { has(s.number, [BIKES[i]]); has(s.number.slice(1), [BIKES[i]]); has(s.name, [BIKES[i]]); } for (const [i, s] of PATIO_SITES.entries()) { has(DISTRICT_LABELS[s.district], [PATIOS[i]]); has(s.street, [PATIOS[i]]); }
+  has('ㅇㅇㄷ', [CLUBS[0]]); has('응원단', [CLUBS[0]]); assert.deepEqual(m.ask('따릉이').map(label).sort(), BIKES.map((p) => p.name).sort()); assert.deepEqual(m.ask('동아리 박람회').map(label).sort(), CLUBS.map((p) => p.name).sort());
+});
+test('a result found by its initials, and Enter after a whole word, set the destination and a way there', () => {
+  const m = open(); for (const [q, list] of [['ㄷㅇㄹ', CLUBS], ['ㄸㄹㅇ', BIKES], ['ㅋㅍ', PATIOS]] as const) { const hit = m.ask(q).find((e) => list.some((v) => v.name === label(e)))!, p = list.find((v) => v.name === label(hit))!; m.guide.set(null); hit.fire('click'); assert.equal(m.guide.target?.label, p.name); near(m.guide.target, p); assert.ok(m.guide.route!.length > 1, q); }
+  for (const [q, list] of [['동아리 박람회', CLUBS], ['따릉이', BIKES], ['응원단', [CLUBS[0]]], ['ㅇㅇㄷ', [CLUBS[0]]]] as const) { m.guide.set(null); m.ask(q); m.key({ code: 'Enter' }); const p = list.find((v) => v.name === m.guide.target?.label); assert.ok(p, `${q}: ${m.guide.target?.label}`); near(m.guide.target, p); assert.ok(m.guide.route!.length > 1, q); }
+});
+test('each bit of clubfair.visited belongs to its own tent, in the list as in the state', () => {
+  for (const s of BOOTH_SITES) { const now = statesIn(saved({ [VISITED_KEY]: 1 << s.index })); assert.deepEqual(CLUBS.filter((p) => now.get(p.id)!.done).map((p) => p.name), [textOf(s.id).name]); for (const p of CLUBS) assert.equal(now.get(p.id)!.text, now.get(p.id)!.done ? '방문 완료' : '미방문'); }
+  const now = statesIn(saved({ [VISITED_KEY]: ALL_VISITED })); assert.ok(CLUBS.every((p) => now.get(p.id)!.done)); for (const p of [...BIKES, ...PATIOS]) assert.equal(now.get(p.id), undefined, p.name);
+  const m = open({ progress: { [VISITED_KEY]: 1 } }), row = (p: { name: string }): El => m.ask(p.name).find((e) => label(e) === p.name)!; assert.equal(note(row(CLUBS[0])), '응원 · 민주광장 · 방문 완료'); assert.match(row(CLUBS[0]).textContent, /✓/); assert.equal(note(row(CLUBS[3])), '로보틱스 학회 · 중앙광장 동쪽 산책로 · 미방문'); assert.doesNotMatch(row(CLUBS[3]).textContent, /✓/);
+  assert.equal(note(row(BIKES[1])), '서울자전거 따릉이 · 정문 앞 안암로 보도 뒤 잔디 가장자리'); assert.equal(note(row(PATIOS[9])), '안암로 · 야외석');
+});
+test('the campus tick counts the tents, and damaged values count as none', () => {
+  for (let n = 0; n <= 6; n++) assert.ok(open({ progress: { [VISITED_KEY]: (1 << n) - 1 } }).group('campus').textContent.endsWith(`게시판·활동부스 ${n}/6 · 전망 0/5 · 열람 0/8`), String(n));
+  const none = statesIn(saved({})); for (const bad of [NaN, -1, 1.5, Infinity, ALL_VISITED + 1, '7', null, {}, true]) { const progress = { [VISITED_KEY]: bad } as unknown as Record<string, number>; assert.deepEqual(statesIn(saved(progress)), none, String(bad)); assert.ok(open({ progress }).group('campus').textContent.endsWith('부스 0/6 · 전망 0/5 · 열람 0/8'), String(bad)); }
+});
+test('a visit that arrives while the map is open shows, and the save is still read once a second at most', (t) => {
+  let now = 1000, reads = 0, progress: Record<string, number> = {}; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('campus'), true); Object.defineProperty(m.progress, 'now', { get: () => { reads++; return progress; } });
+  progress = { [VISITED_KEY]: 0b100001 }; for (let i = 0; i < 180; i++) { now += 1000 / 60; m.map.frame(); } assert.ok(reads >= 1 && reads <= 3, String(reads)); assert.ok(m.group('campus').textContent.endsWith('부스 2/6 · 전망 0/5 · 열람 0/8')); const line = (p: { name: string }): string => m.places().find((e) => label(e) === p.name)!.textContent; assert.match(line(CLUBS[5]), /✓.*방문 완료/); assert.match(line(CLUBS[4]), /미방문/);
+  const before = reads; for (const q of ['ㄷㅇㄹ', 'ㄸㄹㅇ', 'ㅋㅍ', '']) m.ask(q); assert.equal(reads, before, 'typing does not read the save');
+});
+test('a click on the result of a tent, a station or a terrace marks it, and the seal there leads to the same place', () => {
+  for (const p of PLACES) {
+    const m = open({ halls: false }); m.ask(p.name).find((e) => label(e) === p.name)!.fire('click'); near(m.guide.target, p); assert.equal(m.guide.target!.label, p.name); assert.ok(m.guide.route, p.name); assert.equal(ticked(m, 'campus'), false);
+    m.toggle(m.group('campus'), true); const [cx, cy] = onSheet(p); // Two widths aside at most: around 민주광장 there is no room any nearer.
+    assert.ok(m.repaint().drawn.filter((d) => Math.max(Math.abs(d.x - cx), Math.abs(d.y - cy)) < 49).some((d) => { m.guide.set(null); m.click(d.x, d.y); return m.guide.target?.label === p.name; }), p.name);
+  }
+});
+test('with every layer ticked each tent, station and terrace keeps a seal', () => {
+  for (const p of PLACES) { const m = open({ at: p }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); const seen = new Set<string | undefined>(); for (const { x, y } of m.repaint().drawn) { m.guide.set(null); m.click(x, y); seen.add(m.guide.target?.label); } assert.ok(seen.has(p.name), p.name); }
+});
+test('tent, bicycle and paper cup have drawings of their own, in the ink of their layer, and a visited tent has a golden edge', () => {
+  const drawing = (kind: string, name: string): string => { const m = open(), glyph = m.ask(name).find((e) => label(e) === name)!.all((e) => e.has('glyph'))[0]; assert.equal(glyph.attrs.get('data-kind'), kind); assert.equal(glyph.attrs.get('data-tone'), 'campus'); return glyph.all((e) => e.tag === 'path')[0].attrs.get('d')!; };
+  const mine = [drawing('club', CLUBS[0].name), drawing('bike', BIKES[0].name), drawing('patio', PATIOS[0].name)], others = [drawing('board', boardPois()[0].name), drawing('shuttle', shuttlePois()[0].name), drawing('view', viewPois()[0].name), drawing('quiz', quizPois()[0].name), drawing('cafe', '안암역 카페 테라스')]; assert.equal(new Set([...mine, ...others]).size, 8);
+  const fills = (p: { name: string; x: number; z: number }, progress: Record<string, number>): string[] => { const m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); const [x, y] = onSheet(p); return m.canvas.ctx.drawn.find((d) => Math.hypot(d.x - x, d.y - y) < 1)!.image.ctx.fills; };
+  for (const p of [CLUBS[2], BIKES[4], PATIOS[9]]) assert.deepEqual([...new Set(fills(p, {}))], ['#f6f1e7', '#1a1715'], p.name); assert.ok(fills(CLUBS[2], { [VISITED_KEY]: 4 }).includes('#b98a2b')); assert.ok(!fills(CLUBS[2], { [VISITED_KEY]: 0b111011 }).includes('#b98a2b'));
+});
+test('the pointer over their seals shows name, what is there and whether the tent was visited', () => {
+  const told = (p: { x: number; z: number }, progress: Record<string, number>): string[] => { const m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); const [x, y] = onSheet(p); m.canvas.fire('pointermove', { clientX: x, clientY: y, pointerId: 1 }); return tip(m).kids.map((q) => (q as El).textContent); };
+  assert.deepEqual(told(CLUBS[2], {}), ['고대 사진동아리 호영회', '사진 · 본관 앞 잔디밭', '미방문']); assert.deepEqual(told(CLUBS[2], { [VISITED_KEY]: 4 }), ['고대 사진동아리 호영회', '사진 · 본관 앞 잔디밭', '방문 완료 ✓']); assert.deepEqual(told(BIKES[4], {}), ['#1319 고대안암병원 앞', '서울자전거 따릉이 · 메디컴플렉스 앞 보도블록 광장']); assert.deepEqual(told(PATIOS[9], {}), ['안암오거리 카페 테라스', '안암로 · 야외석']);
 });
