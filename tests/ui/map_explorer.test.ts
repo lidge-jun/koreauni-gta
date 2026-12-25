@@ -323,7 +323,7 @@ test('the sheet opens without them, and the campus tick brings all fifteen and t
 test('rides, views and solved questions show as the saved game has them', () => {
   const now = statesIn(saved({ [RIDES_KEY]: 7, [SEEN_KEY]: 0b01010, [SOLVED_KEY]: 0b1011 })), none = statesIn(saved({}));
   for (const p of shuttlePois()) { assert.deepEqual(now.get(p.id), { done: false, text: '탑승 7회' }); assert.deepEqual(none.get(p.id), { done: false, text: '탑승 0회' }); }
-  for (const p of quizPois()) { assert.deepEqual(now.get(p.id), { done: false, text: '맞힌 문항 3/20' }); assert.deepEqual(none.get(p.id), { done: false, text: '맞힌 문항 0/20' }); assert.deepEqual(statesIn(saved({ [SOLVED_KEY]: ALL_SOLVED })).get(p.id), { done: true, text: '맞힌 문항 20/20' }); }
+  for (const p of quizPois()) { assert.deepEqual(now.get(p.id), { done: false, text: '맞힌 문항 3/30' }); assert.deepEqual(none.get(p.id), { done: false, text: '맞힌 문항 0/30' }); assert.deepEqual(statesIn(saved({ [SOLVED_KEY]: ALL_SOLVED })).get(p.id), { done: true, text: '맞힌 문항 30/30' }); }
   VIEW_SITES.forEach((s) => { assert.deepEqual(now.get(`view_${s.id}`), s.index === 1 || s.index === 3 ? { done: true, text: '감상 완료' } : { done: false, text: '미감상' }); });
   for (const s of VIEW_SITES) assert.deepEqual(viewPois().filter((p) => statesIn(saved({ [SEEN_KEY]: 1 << s.index })).get(p.id)!.done).map((p) => p.name), [s.name]);
 });
@@ -344,7 +344,7 @@ test('they are found by name, kind and initials while their layer is off', () =>
 });
 test('their results say what the place is and how far the player has come', () => {
   const m = open({ progress: { [RIDES_KEY]: 4, [SEEN_KEY]: 1, [SOLVED_KEY]: 0b111 } }), row = (n: string): El => m.ask(n).find((e) => label(e) === n)!;
-  assert.equal(note(row('고려대 정문 셔틀 정류장')), '고대 순환 셔틀 · 탑승 4회'); assert.equal(note(row('하나스퀘어 앞 퀴즈')), '고대 상식 퀴즈 · 맞힌 문항 3/20'); assert.equal(note(row('인촌기념관 언덕 전망')), '캠퍼스 전망대 · 미감상'); assert.doesNotMatch(row('인촌기념관 언덕 전망').textContent, /✓/); assert.match(row('본관·중앙광장 전망').textContent, /✓캠퍼스 전망대 · 감상 완료/);
+  assert.equal(note(row('고려대 정문 셔틀 정류장')), '고대 순환 셔틀 · 탑승 4회'); assert.equal(note(row('하나스퀘어 앞 퀴즈')), '고대 상식 퀴즈 · 맞힌 문항 3/30'); assert.equal(note(row('인촌기념관 언덕 전망')), '캠퍼스 전망대 · 미감상'); assert.doesNotMatch(row('인촌기념관 언덕 전망').textContent, /✓/); assert.match(row('본관·중앙광장 전망').textContent, /✓캠퍼스 전망대 · 감상 완료/);
 });
 test('a click on their result marks the place and moves the sheet there, and the seal there leads to the same place', () => {
   for (const p of OUTINGS) {
@@ -358,7 +358,7 @@ test('with every layer ticked none of them is crowded off the map', () => {
 test('the pointer over their seals shows name, kind and state', () => {
   const told = (id: string, progress: Record<string, number>): string[] => { const p = poi(id), m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); const [x, y] = onSheet(p); m.canvas.fire('pointermove', { clientX: x, clientY: y, pointerId: 1 }); assert.equal(tip(m).hidden, false, id); return tip(m).kids.map((q) => (q as El).textContent); };
   assert.deepEqual(told('shuttle_hospital', { [RIDES_KEY]: 2 }), ['고대안암병원 셔틀 정류장', '고대 순환 셔틀', '탑승 2회']); assert.deepEqual(told('view_gaeunsan_ridge', {}), ['개운산·북악 방면 캠퍼스 전망', '캠퍼스 전망대', '미감상']); assert.deepEqual(told('view_gaeunsan_ridge', { [SEEN_KEY]: 16 }), ['개운산·북악 방면 캠퍼스 전망', '캠퍼스 전망대', '감상 완료 ✓']);
-  assert.deepEqual(told('quiz_hana_square', { [SOLVED_KEY]: 5 }), ['하나스퀘어 앞 퀴즈', '고대 상식 퀴즈', '맞힌 문항 2/20']); assert.deepEqual(told('quiz_hana_square', { [SOLVED_KEY]: ALL_SOLVED }), ['하나스퀘어 앞 퀴즈', '고대 상식 퀴즈', '맞힌 문항 20/20 ✓']);
+  assert.deepEqual(told('quiz_hana_square', { [SOLVED_KEY]: 5 }), ['하나스퀘어 앞 퀴즈', '고대 상식 퀴즈', '맞힌 문항 2/30']); assert.deepEqual(told('quiz_hana_square', { [SOLVED_KEY]: ALL_SOLVED }), ['하나스퀘어 앞 퀴즈', '고대 상식 퀴즈', '맞힌 문항 30/30 ✓']);
 });
 test('a view that was seen has a golden edge, and one still to see is ink like the rest of its layer', () => {
   const fills = (id: string, progress: Record<string, number>): string[] => { const p = poi(id), m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); const [x, y] = onSheet(p); return m.canvas.ctx.drawn.find((d) => Math.hypot(d.x - x, d.y - y) < 1)!.image.ctx.fills; };
@@ -366,7 +366,7 @@ test('a view that was seen has a golden edge, and one still to see is ink like t
 });
 test('a ride, a view and an answer that arrive while the map is open show without opening it again', (t) => {
   let now = 1000; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('campus'), true); const line = (n: string): string => m.places().find((e) => label(e) === n)!.textContent; assert.ok(m.group('campus').textContent.endsWith('전망 0/5 · 열람 0/8'));
-  m.progress.now = { [RIDES_KEY]: 1, [SEEN_KEY]: 0b11, [SOLVED_KEY]: 1 }; now += 1500; m.map.frame(); assert.ok(m.group('campus').textContent.endsWith('전망 2/5 · 열람 0/8')); assert.match(line('중앙광장·본관 셔틀 정류장'), /탑승 1회/); assert.match(line('본관·중앙광장 전망'), /✓.*감상 완료/); assert.match(line('본관 앞 퀴즈'), /맞힌 문항 1\/20/);
+  m.progress.now = { [RIDES_KEY]: 1, [SEEN_KEY]: 0b11, [SOLVED_KEY]: 1 }; now += 1500; m.map.frame(); assert.ok(m.group('campus').textContent.endsWith('전망 2/5 · 열람 0/8')); assert.match(line('중앙광장·본관 셔틀 정류장'), /탑승 1회/); assert.match(line('본관·중앙광장 전망'), /✓.*감상 완료/); assert.match(line('본관 앞 퀴즈'), /맞힌 문항 1\/30/);
 });
 // ---- tents of the club fair, public bikes and café terraces
 const CLUBS = clubPois(), BIKES = bikePois(), PATIOS = patioPois(), PLACES = [...CLUBS, ...BIKES, ...PATIOS], textOf = (id: string) => BOOTH_TEXTS.find((t) => t.id === id)!;

@@ -4,6 +4,7 @@
  * Needs public/data/world.json and public/data/nav.bin.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ import {
   isRight,
   LEASH_M,
   MARKER_RADIUS_M,
+  MILESTONES,
   MIN_SPOT_CLEARANCE_M,
   MODULE_NAME,
   PROMPT_TEXT,
@@ -51,6 +53,7 @@ import {
   readMask,
   REWARD10_KEY,
   REWARD20_KEY,
+  REWARD30_KEY,
   ROUND_SIZE,
   SOLVED_KEY,
 } from '../../src/gameplay/campus_quiz/index.ts';
@@ -126,14 +129,15 @@ const bits = (n: number): number => 2 ** n - 1;
 
 // ---- questions
 
-test('1. catalog: twenty different questions, five of each category, in the order of their bits', () => {
-  assert.equal(QUESTION_COUNT, 20);
-  assert.equal(ALL_SOLVED, 1048575);
-  assert.deepEqual(QUESTIONS.map((q) => q.index), Array.from({ length: 20 }, (_, i) => i));
-  assert.equal(new Set(QUESTIONS.map((q) => q.id)).size, 20);
-  assert.equal(new Set(QUESTIONS.map((q) => q.text)).size, 20);
+test('1. catalog: thirty different questions, seven or eight of each category, in the order of their bits', () => {
+  assert.equal(QUESTION_COUNT, 30);
+  assert.equal(ALL_SOLVED, 1073741823);
+  assert.deepEqual(QUESTIONS.map((q) => q.index), Array.from({ length: 30 }, (_, i) => i));
+  assert.equal(new Set(QUESTIONS.map((q) => q.id)).size, 30);
+  assert.equal(new Set(QUESTIONS.map((q) => q.text)).size, 30);
   assert.deepEqual(Object.values(CATEGORY_LABELS), ['역사', '캠퍼스', '안암', '고대문화']);
-  for (const c of Object.keys(CATEGORY_LABELS)) assert.equal(QUESTIONS.filter((q) => q.category === c).length, 5, c);
+  for (const c of Object.keys(CATEGORY_LABELS)) assert.equal(QUESTIONS.slice(0, 20).filter((q) => q.category === c).length, 5, c);
+  assert.deepEqual(Object.keys(CATEGORY_LABELS).map((c) => QUESTIONS.filter((q) => q.category === c).length), [8, 8, 7, 7]);
 });
 
 test('2. catalog: four different choices, one answer among them, a question and a note of one line', () => {
@@ -153,6 +157,9 @@ test('3. catalog: the answers are the documented facts', () => {
     main_hall: '제285호', aegineung: '원빈 홍씨', hana_square: '자연계 캠퍼스', central_plaza: '중앙광장', squirrel_path: '다람쥐길',
     anam_line: '6호선', next_station: '고려대역', chamsari: '고려대로24길', district: '성북구', station_name: '고대병원앞',
     ipselenti: '입실렌티', tiger: '호랑이', crimson: '크림슨', motto: '자유·정의·진리', rivalry: '배구',
+    old_library: '중앙도서관 구관', son_byeonghui: '손병희', medical_school: '1971년',
+    honcheonui: '혼천의 및 혼천시계', centennial: '백주년기념삼성관', pi_ville: '파이빌99',
+    ku_station_name: '종암', gaeunsa: '영도사', school_song: '조지훈', seoktap: '석탑대동제',
   };
   assert.deepEqual(Object.fromEntries(QUESTIONS.map((q) => [q.id, q.choices[q.answer]])), facts);
 });
@@ -169,21 +176,21 @@ test('4. catalog: facts that the map knows agree with it', () => {
 test('5. mask: damaged values count as nothing solved', () => {
   for (const v of [undefined, null, '7', Number.NaN, Infinity, -1, 1.5, ALL_SOLVED + 1]) assert.equal(readMask(v), 0, String(v));
   for (const v of [0, 1, 524288, ALL_SOLVED]) assert.equal(readMask(v), v);
-  assert.deepEqual([countSolved(0), countSolved(0b1011), countSolved(ALL_SOLVED)], [0, 3, 20]);
+  assert.deepEqual([countSolved(0), countSolved(0b1011), countSolved(ALL_SOLVED)], [0, 3, 30]);
 });
 
 test('6. rounds: three different questions, those that are not solved yet first', () => {
   const rng = createRandom(9).stream('rounds');
   for (let k = 0; k < 200; k++) {
-    const mask = Math.floor(rng() * (ALL_SOLVED + 1)), round = drawRound(mask, rng), left = 20 - countSolved(mask);
+    const mask = Math.floor(rng() * (ALL_SOLVED + 1)), round = drawRound(mask, rng), left = 30 - countSolved(mask);
     assert.equal(new Set(round.map((q) => q.id)).size, ROUND_SIZE);
     const open = round.map((q) => (mask & (1 << q.index)) === 0);
     assert.equal(open.filter(Boolean).length, Math.min(ROUND_SIZE, left));
     assert.deepEqual(open, [...open].sort((a, b) => Number(b) - Number(a)), 'open questions come first');
   }
-  assert.equal(drawRound(ALL_SOLVED, rng).length, ROUND_SIZE, 'after all twenty the quiz goes on');
+  assert.equal(drawRound(ALL_SOLVED, rng).length, ROUND_SIZE, 'after all thirty the quiz goes on');
   const seen = new Set(Array.from({ length: 200 }, () => drawRound(0, rng)).flat().map((q) => q.id));
-  assert.equal(seen.size, 20, 'every question comes up');
+  assert.equal(seen.size, 30, 'every question comes up');
 });
 
 // ---- places
@@ -470,13 +477,15 @@ test('17. reward: credits never pass 130', async () => {
   });
 });
 
-test('18. rounds in the game: solved questions stay away until all twenty are done', async () => {
-  await withRig({ seed: 77 }, (r) => {
+test('18. rounds in the game: solved questions stay away until all thirty are done', async () => {
+  // One question is solved beforehand, so that the last two open ones share their round with a solved one.
+  await withRig({ seed: 77, progress: { [SOLVED_KEY]: 1 } }, (r) => {
     const asked: number[] = [];
-    for (let k = 0; k < 6; k++) { r.begin(); asked.push(...r.quiz.round!.items.map((q) => q.question.index)); r.play(); }
-    assert.equal(new Set(asked).size, 18);
+    for (let k = 0; k < 9; k++) { r.begin(); asked.push(...r.quiz.round!.items.map((q) => q.question.index)); r.play(); }
+    assert.equal(new Set(asked).size, 27);
+    assert.ok(!asked.includes(0));
     r.begin();
-    assert.deepEqual(r.quiz.round!.items.slice(0, 2).map((q) => q.question.index).sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i).filter((i) => !asked.includes(i)));
+    assert.deepEqual(r.quiz.round!.items.slice(0, 2).map((q) => q.question.index).sort((a, b) => a - b), Array.from({ length: 30 }, (_, i) => i).filter((i) => i !== 0 && !asked.includes(i)));
     r.play();
     assert.equal(r.quiz.mask, ALL_SOLVED);
     r.play();
@@ -676,7 +685,7 @@ test('25. page: question, choices, answer with its note and the result are on th
       p.host.all('cq-pick')[r.right() - 1]!.on.click!();
       assert.match(one('cq-note').textContent, /^정답입니다\. /);
       assert.equal(one('cq-foot').children.length, 2);
-      assert.match(one('cq-foot').textContent, /상금 ₩500 · 맞힌 문항 1\/20E 결과 보기|상금 ₩500 · 맞힌 문항 1\/20E 다음 문항/);
+      assert.match(one('cq-foot').textContent, /상금 ₩500 · 맞힌 문항 1\/30E 결과 보기|상금 ₩500 · 맞힌 문항 1\/30E 다음 문항/);
       one('cq-next').on.click!();
       p.host.all('cq-pick')[r.right() - 1]!.on.click!();
       one('cq-next').on.click!();
@@ -741,7 +750,7 @@ test('28. window.__campusQuiz: shows the state, takes no changes and leaves with
   try {
     await withRig({ progress: { [SOLVED_KEY]: bits(4) } }, (r) => {
       const api = w.win.__campusQuiz!;
-      assert.deepEqual([api.solvedCount, api.totalCount, api.open, api.round], [4, 20, false, null]);
+      assert.deepEqual([api.solvedCount, api.totalCount, api.open, api.round], [4, 30, false, null]);
       r.begin(spotOf('hana_square'));
       assert.deepEqual([api.open, { ...api.round }], [true, { spot: 'hana_square', number: 1, size: 3, phase: 'ask', right: 0 }]);
       r.quiz.choose(r.right());
@@ -830,4 +839,221 @@ test('32. wiring: the patch adds one import and one entry between campusJobs and
   // Before the patch the old line is there, after it the new entry. Later modules may change the rest of the line.
   if (modules.includes(added[0]!)) assert.match(modules, /^export const MODULES.*campusJobs, (?:\w+, )*campusQuiz, /m);
   else assert.ok(modules.includes(removed[0]!), 'the patch no longer fits src/app/modules.ts');
+});
+
+// ---- second edition: thirty questions
+
+/** Everything of the first edition, as every save in the world knows it. */
+const OLD_COUNT = 20, OLD_ALL = 1048575;
+const sha = (v: unknown): string => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+/** Counts the ones without any bitwise operator, so a mistake with signs cannot hide in both places. */
+const ones = (n: number): number => [...n.toString(2)].filter((c) => c === '1').length;
+const without = (...indices: number[]): number => indices.reduce((mask, i) => mask - 2 ** i, ALL_SOLVED);
+
+test('33. first edition: index, id, category, text, choices, answer and note of 0 to 19, the four places and the old milestones are untouched', () => {
+  // Digests of the catalog before the second edition. They may never change, because saves hold nothing but bit numbers.
+  assert.equal(sha(QUESTIONS.slice(0, OLD_COUNT).map((q) => [q.index, q.id, q.category, q.text, q.choices, q.answer, q.note])), 'cf21db1f62e113db3a1a21a69116f154c613568996673698bb1c385901c8313d');
+  assert.equal(sha(QUIZ_SPOTS.map((q) => [q.id, q.label, q.at, q.yaw])), '144be5192695b417b083dc07ca563a98cc168671d0b11b8198fdee620977e922');
+  assert.deepEqual(MILESTONES.slice(0, 2), [{ at: 10, key: 'quiz.reward10', won: 3000, title: '안암 상식왕' }, { at: 20, key: 'quiz.reward20', won: 5000, title: '고대 박사' }]);
+  assert.deepEqual([SOLVED_KEY, REWARD10_KEY, REWARD20_KEY], ['quiz.solved', 'quiz.reward10', 'quiz.reward20']);
+});
+
+test('34. second edition: ten new questions at 20 to 29, three, three, two and two of the categories, and no answer place stands out', () => {
+  const added = QUESTIONS.slice(OLD_COUNT);
+  assert.deepEqual(added.map((q) => [q.index, q.id]), [
+    [20, 'old_library'], [21, 'son_byeonghui'], [22, 'medical_school'], [23, 'honcheonui'], [24, 'centennial'],
+    [25, 'pi_ville'], [26, 'ku_station_name'], [27, 'gaeunsa'], [28, 'school_song'], [29, 'seoktap'],
+  ]);
+  assert.deepEqual(Object.keys(CATEGORY_LABELS).map((c) => added.filter((q) => q.category === c).length), [3, 3, 2, 2]);
+  for (const place of [0, 1, 2, 3]) { const n = added.filter((q) => q.answer === place).length; assert.ok(n >= 2 && n <= 3, 'answer at ' + place + ': ' + n); }
+  assert.equal(new Set(QUESTIONS.map((q) => q.note)).size, 30, 'no note twice');
+  for (const q of added) {
+    assert.ok(q.text.length <= 50, q.id + ' is too long for the card');
+    assert.ok(!q.text.includes(q.choices[q.answer]), q.id + ' gives its answer away');
+  }
+});
+
+test('35. second edition: the notes and questions carry the checked years, names and numbers', () => {
+  const facts: Record<string, readonly string[]> = {
+    old_library: ['1981년', '제286호', '박동진', '1937년'], son_byeonghui: ['1910년', '1910년 12월', '의암'], medical_school: ['우석대학교', '1971년 12월', '경성여자의학전문학교'],
+    honcheonui: ['만 원권', '1669년', '송이영'], centennial: ['100주년', '2005년 5월 5일'], pi_ville: ['2016년', '38개', 'Pioneer'],
+    ku_station_name: ['6호선 고려대역', '종암동'], gaeunsa: ['개운사길', '1396년', '무학대사'], school_song: ['윤이상', '1955년', '50주년'], seoktap: ['5월', '입실렌티'],
+  };
+  assert.deepEqual(Object.keys(facts), QUESTIONS.slice(OLD_COUNT).map((q) => q.id));
+  for (const q of QUESTIONS.slice(OLD_COUNT)) for (const f of facts[q.id]!) assert.ok((q.text + q.note).includes(f), q.id + ' lacks ' + f);
+  // 본관 and the old library have neighbouring numbers, and the two questions must not contradict each other.
+  const hall = QUESTIONS.find((q) => q.id === 'main_hall')!;
+  assert.equal(hall.choices[hall.answer], '제285호');
+});
+
+test('36. second edition: what the map knows agrees with it', () => {
+  const houses = file.buildings.map((b) => (b as { name?: string | null }).name ?? ''), names = new Set(file.roads.map((r) => (r as { name?: string | null }).name));
+  for (const name of ['파이빌99', '백주년기념삼성관', '타이거플라자', '한투스퀘어', '하나스퀘어', 'SK미래관', '우당교양관', '인촌기념관', '4.18기념관']) assert.ok(houses.some((h) => h.includes(name)), name + ' is a real building');
+  assert.ok(names.has('개운사길'));
+  assert.ok(file.areas.some((a) => (a as { name?: string | null }).name === '개운사'));
+  assert.match(readFileSync(root + 'src/places/anam_subway_craft/atlas.ts', 'utf8'), /korea_univ: \{ name: '고려대\(종암\)'/);
+});
+
+test('37. bits: 0 to 29 are positive signed 32-bit numbers, all different, and together they are the full mask', () => {
+  assert.equal(ALL_SOLVED, 2 ** 30 - 1);
+  assert.equal(ALL_SOLVED | 0, ALL_SOLVED, 'the full mask survives the conversion to 32 bits');
+  assert.equal(1 << 29, 536870912);
+  let all = 0;
+  for (const { index } of QUESTIONS) {
+    const bit = 1 << index;
+    assert.ok(bit > 0, 'bit ' + index + ' is negative');
+    assert.equal(bit, 2 ** index);
+    assert.equal(all & bit, 0, 'bit ' + index + ' is used twice');
+    all |= bit;
+    assert.ok(all > 0);
+  }
+  assert.equal(all, ALL_SOLVED);
+  assert.ok(QUESTION_COUNT <= 31, 'the bitwise operators end at bit 30');
+});
+
+test('38. readMask: takes every save of both editions and nothing beyond bit 29', () => {
+  for (const v of [0, 1, 1023, 524288, OLD_ALL - 1, OLD_ALL, OLD_ALL + 1, 2 ** 29, ALL_SOLVED - 1, ALL_SOLVED]) assert.equal(readMask(v), v);
+  for (let i = 0; i < QUESTION_COUNT; i++) assert.equal(readMask(2 ** i), 2 ** i);
+  for (const v of [2 ** 30, ALL_SOLVED + 1, 2 ** 31 - 1, 2 ** 31, 2 ** 32, -1, 1 << 31, -OLD_ALL, OLD_ALL + 0.5, String(OLD_ALL), true, {}]) assert.equal(readMask(v), 0, String(v));
+});
+
+test('39. countSolved: agrees with the binary digits for both editions', () => {
+  assert.deepEqual([countSolved(OLD_ALL), countSolved(OLD_ALL + 1), countSolved(2 ** 29), countSolved(ALL_SOLVED - OLD_ALL), countSolved(ALL_SOLVED)], [20, 1, 1, 10, 30]);
+  for (let i = 0; i < QUESTION_COUNT; i++) assert.deepEqual([countSolved(2 ** i), countSolved(without(i))], [1, 29], 'bit ' + i);
+  const rng = createRandom(31).stream('masks');
+  for (let k = 0; k < 500; k++) { const mask = Math.floor(rng() * (ALL_SOLVED + 1)); assert.equal(countSolved(mask), ones(mask), String(mask)); }
+});
+
+test('40. drawRound: a finished first edition gets only new questions, and each single open question comes first', () => {
+  const rng = createRandom(12).stream('rounds'), seen = new Set<number>();
+  for (let k = 0; k < 200; k++) for (const q of drawRound(OLD_ALL, rng)) { assert.ok(q.index >= OLD_COUNT, q.id + ' is solved already'); seen.add(q.index); }
+  assert.deepEqual([...seen].sort((a, b) => a - b), Array.from({ length: 10 }, (_, i) => OLD_COUNT + i));
+  for (let i = 0; i < QUESTION_COUNT; i++) {
+    const round = drawRound(without(i), rng);
+    assert.equal(round[0]!.index, i);
+    assert.equal(new Set(round.map((q) => q.index)).size, ROUND_SIZE);
+  }
+});
+
+test('41. milestone: the third one is 민족고대 석학, 7,000 won for all thirty', () => {
+  assert.equal(REWARD30_KEY, 'quiz.reward30');
+  assert.equal(MILESTONES.length, 3);
+  assert.deepEqual(MILESTONES[2], { at: 30, key: REWARD30_KEY, won: 7000, title: '민족고대 석학' });
+  assert.equal(MILESTONES.at(-1)!.at, QUESTION_COUNT, 'the last one needs every question');
+  assert.equal(new Set(MILESTONES.map((m) => m.key)).size, 3);
+  assert.equal(new Set(MILESTONES.map((m) => m.title)).size, 3);
+  assert.ok(MILESTONES.every((m, i) => i === 0 || (m.at > MILESTONES[i - 1]!.at && m.won > MILESTONES[i - 1]!.won)));
+});
+
+test('42. old save: a finished first edition goes on with the ten new questions, is paid once for all thirty and loads again', async () => {
+  const storage = new Map<string, string>();
+  await withRig({ storage, progress: { [SOLVED_KEY]: OLD_ALL, [REWARD10_KEY]: 1, [REWARD20_KEY]: 1 } }, (r) => {
+    assert.deepEqual([r.quiz.mask, r.quiz.solvedCount], [OLD_ALL, 20], 'nothing is lost');
+    const asked: number[] = [];
+    for (let k = 0; k < 3; k++) { r.begin(); asked.push(...r.quiz.round!.items.map((q) => q.question.index)); r.play(); }
+    assert.equal(new Set(asked).size, 9);
+    assert.ok(asked.every((i) => i >= OLD_COUNT));
+    assert.deepEqual([r.quiz.solvedCount, r.earned('reward30'), r.progress()[REWARD30_KEY]], [29, [], undefined], 'nothing yet at 29');
+    r.begin();
+    r.quiz.choose(r.right());
+    r.run(0.05);
+    assert.ok(r.toasts().includes('민족고대 석학'));
+    assert.match(r.s.hud.toasts.find((t) => t.title === '민족고대 석학')!.body, /^고대 상식 30\/30문항 달성\. 보너스 ₩7,000$/);
+    assert.deepEqual([r.earned('reward10'), r.earned('reward20'), r.earned('reward30')], [[], [], [7000]]);
+    assert.deepEqual([r.stored().progress[SOLVED_KEY], r.stored().progress[REWARD30_KEY]], [1073741823, 1]);
+    r.quiz.close();
+    r.play();
+    assert.deepEqual([r.quiz.mask, r.earned('reward30').length], [ALL_SOLVED, 1]);
+  });
+  await withRig({ storage, seed: 8 }, (r) => {
+    assert.deepEqual([r.quiz.mask, r.quiz.solvedCount], [1073741823, 30], 'the full mask comes back from the save');
+    r.play();
+    assert.deepEqual([r.earned('reward10'), r.earned('reward20'), r.earned('reward30')], [[], [], []], 'not again after loading');
+    assert.equal(r.stored().progress[SOLVED_KEY], ALL_SOLVED);
+  });
+});
+
+test('43. old save: twenty solved questions still pay 고대 박사, whichever they are, and the third milestone waits', async () => {
+  await withRig({ progress: { [SOLVED_KEY]: bits(19), [REWARD10_KEY]: 1 } }, (r) => {
+    r.begin();
+    r.quiz.choose(r.right());
+    r.run(0.05);
+    assert.equal(r.quiz.solvedCount, 20);
+    assert.deepEqual([r.earned('reward10'), r.earned('reward20'), r.earned('reward30')], [[], [5000], []]);
+    assert.match(r.s.hud.toasts.find((t) => t.title === '고대 박사')!.body, /20\/30문항/);
+    assert.deepEqual([r.stored().progress[REWARD20_KEY], r.stored().progress[REWARD30_KEY]], [1, undefined]);
+  });
+});
+
+test('44. controller: every bit is set and stored as a positive number without touching the others', async () => {
+  await withRig({ progress: { [REWARD10_KEY]: 1, [REWARD20_KEY]: 1, [REWARD30_KEY]: 1 } }, (r) => {
+    for (let i = 0; i < QUESTION_COUNT; i++) {
+      r.progress()[SOLVED_KEY] = without(i);
+      r.begin();
+      assert.equal(r.quiz.round!.items[0]!.question.index, i);
+      r.quiz.choose(r.wrong());
+      assert.equal(r.quiz.mask, without(i), 'a wrong answer changes nothing');
+      r.quiz.close();
+      r.begin();
+      r.quiz.choose(r.right());
+      assert.equal(r.stored().progress[SOLVED_KEY], 1073741823, 'bit ' + i);
+      r.quiz.close();
+    }
+    // The highest bit next to an empty save.
+    for (const mask of [0, OLD_ALL, 2 ** 29]) {
+      r.progress()[SOLVED_KEY] = mask;
+      r.begin();
+      const { index } = r.quiz.round!.items[0]!.question;
+      r.quiz.choose(r.right());
+      assert.equal(r.stored().progress[SOLVED_KEY], mask + 2 ** index);
+      assert.equal(r.quiz.solvedCount, ones(mask) + 1);
+      r.quiz.close();
+    }
+  });
+});
+
+test('45. milestones: a save without any reward is paid all three at the thirtieth answer, and a damaged one starts over', async () => {
+  await withRig({ progress: { [SOLVED_KEY]: without(29) } }, (r) => {
+    r.begin();
+    r.quiz.choose(r.right());
+    assert.deepEqual(r.quiz.round!.milestones.map((m) => m.at), [10, 20, 30]);
+    assert.equal(r.quiz.round!.won, 500 + 3000 + 5000 + 7000);
+    r.run(0.05);
+    assert.deepEqual([r.earned('reward10'), r.earned('reward20'), r.earned('reward30')], [[3000], [5000], [7000]]);
+  });
+  await withRig({ progress: { [SOLVED_KEY]: ALL_SOLVED + 1 } }, (r) => {
+    assert.deepEqual([r.quiz.mask, r.quiz.solvedCount], [0, 0]);
+    r.begin();
+    r.quiz.choose(r.right());
+    assert.deepEqual([r.quiz.solvedCount, r.quiz.round!.milestones.length], [1, 0]);
+  });
+});
+
+test('46. page: the card counts to 30, names the new title in the result and shows each new question with its note', async () => {
+  await withRig({ headless: false, progress: { [SOLVED_KEY]: without(29), [REWARD10_KEY]: 1, [REWARD20_KEY]: 1 } }, async (r) => {
+    const w = fakeWindow(), p = fakePage();
+    try {
+      await r.quizModule.init();
+      r.run(0.1);
+      const one = (cls: string): FakeElement => p.host.all(cls)[0]!;
+      r.begin(); r.draw();
+      assert.match(one('cq-foot').textContent, /^맞힌 문항 29\/30/);
+      p.host.all('cq-pick')[r.right() - 1]!.on.click!();
+      assert.match(one('cq-foot').textContent, /^상금 ₩500 · 맞힌 문항 30\/30/);
+      for (let i = 0; i < 2; i++) { one('cq-next').on.click!(); p.host.all('cq-pick')[r.wrong() - 1]!.on.click!(); }
+      one('cq-next').on.click!();
+      assert.match(one('cq-sums').textContent, /^민족고대 석학 달성보너스 지급이번 라운드 상금₩7,500$/);
+      assert.equal(w.win.__campusQuiz!.solvedCount, 30);
+      one('cq-next').on.click!();
+      for (const q of QUESTIONS.slice(OLD_COUNT)) {
+        r.progress()[SOLVED_KEY] = without(q.index);
+        r.begin(); r.draw();
+        assert.deepEqual([one('cq-kind').textContent, one('cq-ask').textContent], [CATEGORY_LABELS[q.category], q.text]);
+        assert.deepEqual(p.host.all('cq-pick').map((b) => b.textContent.slice(1)).sort(), [...q.choices].sort());
+        p.host.all('cq-pick')[r.right() - 1]!.on.click!();
+        assert.equal(one('cq-note').textContent, '정답입니다. ' + q.note);
+        r.quiz.close(); r.draw();
+      }
+    } finally { r.quizModule.dispose(); p.restore(); w.restore(); }
+  });
 });

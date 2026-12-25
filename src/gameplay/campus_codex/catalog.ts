@@ -246,7 +246,7 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'speed_legend', category: 'photo', title: '안암의 전설 드라이버', hint: '스피드 단속 ' + SPEED_TRAPS.length + '곳에서 별 ' + TOTAL_STARS + '개를 모두 받으세요.', rewardWon: 3000, rule: { kind: 'count', target: TOTAL_STARS, sources: speedStars } },
   { id: 'quiz_first', category: 'photo', title: '고대 상식 첫 정답', hint: '캠퍼스 바닥의 물음표 표식에서 E로 고대 상식 퀴즈를 풀어 한 문항을 맞히세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: quizSolved } },
   { id: 'quiz_half', category: 'photo', title: '안암 상식 절반 돌파', hint: '고대 상식 퀴즈에서 서로 다른 열 문항을 맞히세요.', rewardWon: 2000, rule: { kind: 'count', target: 10, sources: quizSolved } },
-  { id: 'quiz_all', category: 'photo', title: '고대 상식 20문항 완독', hint: '고대 상식 퀴즈 ' + QUESTION_COUNT + '문항을 모두 맞히세요.', rewardWon: 4000, rule: { kind: 'count', target: QUESTION_COUNT, sources: quizSolved } },
+  { id: 'quiz_all', category: 'photo', title: '고대 상식 30문항 완독', hint: '고대 상식 퀴즈 ' + QUESTION_COUNT + '문항을 모두 맞히세요.', rewardWon: 4000, rule: { kind: 'count', target: QUESTION_COUNT, sources: quizSolved } },
   { id: 'club_fair_first', category: 'photo', title: '동아리 박람회 첫 구경', hint: '민주광장, 본관 앞, 중앙광장의 동아리 부스에서 E로 소개를 들어 보세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: boothsVisited } },
   { id: 'club_fair_all', category: 'photo', title: '동아리 박람회 올클리어', hint: '동아리 박람회 부스 ' + BOOTH_COUNT + '곳을 모두 둘러보세요.', rewardWon: 3000, rule: { kind: 'count', target: BOOTH_COUNT, sources: boothsVisited } },
   { id: 'runclub_first', category: 'photo', title: '러닝 크루 첫 별점', hint: '러닝 크루 출발 지점에서 E로 타임어택을 시작해 별을 하나 받으세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: runStars } },

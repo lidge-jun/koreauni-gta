@@ -98,7 +98,7 @@ function site<T extends { readonly id: string }>(list: readonly T[], id: string)
 const bike = (id: string): string => site(BIKE_STATIONS, id).number;
 const price = (id: string): string => site(STALL_SITES, id).priceWon.toLocaleString('ko-KR') + '원';
 const { seoul_273: BRANCH, seoul_144: TRUNK } = LINE_SIGNS;
-const LEGEND = CODEX_RANKS.at(-1)!.title, ROOKIE = CODEX_RANKS[0]!.title, SCHOLAR = MILESTONES[1]!.title;
+const LEGEND = CODEX_RANKS.at(-1)!.title, ROOKIE = CODEX_RANKS[0]!.title, SCHOLAR = MILESTONES.at(-1)!.title;
 const HALF = MILESTONES[0]!.at, SIGHTS = ANAM_12_LANDMARKS.length, STOP_COUNT = STOPS.length, CLOCK_COUNT = CLOCK_SITES.length;
 
 // ---- people who recognise the player

@@ -96,7 +96,7 @@ export const DJ_LINES: readonly DjLine[] = [
   ['hall_board', '본관 산책로 게시판 소식입니다. 다람쥐에게 과자를 주지 말아 달랍니다.', 'flash', 1, 'main_hall'],
   ['minju_board', '민주광장 게시판에 새 대자보가 붙었습니다. 4.18 구국대장정 소식이에요.', 'flash', 1, 'minju_plaza'],
   ['inchon_view', '인촌기념관 언덕 전망대는 분수 소리까지 들리는 자리입니다.', 1, 'inchon_hill'],
-  ['quiz_call', '고대 상식 퀴즈는 모두 스무 문제입니다. 선배 찬스는 없습니다.', 1],
+  ['quiz_call', '고대 상식 퀴즈는 모두 서른 문제입니다. 선배 찬스는 없습니다.', 1],
   ['view_count', '캠퍼스 전망대는 다섯 곳입니다. 공강 한 번에 한 곳이면 넉넉해요.', 1, 'dry'],
 
   // 89.1 KUBS: 안암역, 참살이길, 안암오거리, 법후
@@ -166,7 +166,7 @@ export const DJ_LINES: readonly DjLine[] = [
   ['did_shuttle', '셔틀을 타 본 분의 사연입니다. 언덕이 이렇게 짧은 줄 몰랐답니다.', 'shuttle'],
   ['did_shuttle_cheer', '셔틀 타신 분, 원정 응원단 명단에 올렸습니다. 다음 정류장도 갑시다!', 'shuttle', 3],
   ['did_quiz', '상식 퀴즈를 맞힌 분, 축하합니다. 전공 시험도 사지선다면 좋을 텐데요.', 'quiz'],
-  ['did_quiz_all', '상식 퀴즈 스무 문제를 다 맞힌 분, 다음 문제 출제를 부탁드립니다.', 'quiz_all'],
+  ['did_quiz_all', '상식 퀴즈 서른 문제를 다 맞힌 분, 다음 문제 출제를 부탁드립니다.', 'quiz_all'],
   ['did_photo', '안암 12경을 찍고 있다는 사연입니다. 수평만 맞으면 벌써 작품이에요.', 'photo'],
   ['did_photo_all', '안암 12경을 모두 찍은 분이 나왔습니다. 이제 사진첩만 정리하면 됩니다.', 'photo_all'],
   ['did_speed3', '단속 구간에서 별 세 개를 받은 분, 축하합니다. 다음 신호는 지켜 주세요.', 'speed3'],

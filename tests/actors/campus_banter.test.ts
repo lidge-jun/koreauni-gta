@@ -997,7 +997,7 @@ test('38. the third set comes on top: the 221 lines before it are the same to th
   assert.equal(LINES.length, 221);
   // Numbers and the highest title of the codex belong to other modules, which may change them. Everything else is as it was written.
   const written = LINES.map((l) => ({ ...l, text: l.text.replaceAll(CODEX_RANKS.at(-1)!.title, '*').replace(/\d+(?:,\d+)*/g, '#') }));
-  assert.equal(createHash('sha256').update(JSON.stringify(written)).digest('hex'), 'db51caeea109d15074312b5ed5b8f568abd82a06cf8feba6c2433ccb71994d65');
+  assert.equal(createHash('sha256').update(JSON.stringify(written)).digest('hex'), 'bc2ea5e4575141c23422b4962de451f18d5cb44da8a943617a96d1183b77a983');
   assert.ok(LINES_V3.length >= 75, String(LINES_V3.length));
   assert.deepEqual(LINES_ALL, [...LINES, ...LINES_V3]);
   for (const l of LINES) assert.ok(l.spot === undefined && l.stage === undefined && l.fame === undefined, l.id);

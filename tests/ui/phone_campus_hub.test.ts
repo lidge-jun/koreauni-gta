@@ -325,11 +325,11 @@ test('activities: come from the saved game, also when it is empty or cannot be r
 const outings = (saved: Record<string, number>): number[] => { const p = campusOutings(saved); return [p.shuttle.rides, p.views.count, p.quiz.count]; };
 
 test('outings: rides are a number, views and solved questions are the bits of the saved sets', () => {
-  assert.deepEqual([RIDES_KEY, SEEN_KEY, VIEW_COUNT, SOLVED_KEY, QUESTION_COUNT], ['shuttle.rides', 'views.seen', 5, 'quiz.solved', 20]);
-  assert.deepEqual(campusOutings({}), { shuttle: { rides: 0 }, views: { count: 0, total: 5 }, quiz: { count: 0, total: 20 } });
+  assert.deepEqual([RIDES_KEY, SEEN_KEY, VIEW_COUNT, SOLVED_KEY, QUESTION_COUNT], ['shuttle.rides', 'views.seen', 5, 'quiz.solved', 30]);
+  assert.deepEqual(campusOutings({}), { shuttle: { rides: 0 }, views: { count: 0, total: 5 }, quiz: { count: 0, total: 30 } });
   for (const [saved, want] of [[0, 0], [1, 1], [37, 37], [2.9, 2]] as const) assert.equal(campusOutings({ 'shuttle.rides': saved }).shuttle.rides, want, 'rides ' + saved);
   for (const [mask, count] of [[0b1, 1], [0b1_0000, 1], [0b1_0110, 3], [ALL_SEEN, 5]] as const) assert.equal(campusOutings({ 'views.seen': mask }).views.count, count, 'views ' + mask);
-  for (const [mask, count] of [[0b1, 1], [1 << 19, 1], [0b1011_0001, 4], [ALL_SOLVED, 20]] as const) assert.equal(campusOutings({ 'quiz.solved': mask }).quiz.count, count, 'quiz ' + mask);
+  for (const [mask, count] of [[0b1, 1], [1 << 19, 1], [0b1011_0001, 4], [ALL_SOLVED, 30]] as const) assert.equal(campusOutings({ 'quiz.solved': mask }).quiz.count, count, 'quiz ' + mask);
 });
 
 test('outings: values that no game could have written count as nothing and spoil nothing else', () => {
@@ -521,17 +521,17 @@ test('tab: shows shuttle, viewpoints and quiz on one line each, below the others
   const t = await phone(); t.view.openStandalone('campus');
   const all = (): string[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')).map((e) => e.children.map((c) => c.textContent).join(' ')), lines = (): string[] => all().slice(-3);
   assert.deepEqual(all().slice(-6).map((l) => l.replace(/ \d.*$/, '')), ['고대 게시판 열람', '안암 야식 포차', '스피드 단속', '고대 순환 셔틀', '캠퍼스 전망대', '고대 상식 퀴즈']);
-  assert.deepEqual(lines(), ['고대 순환 셔틀 0회', '캠퍼스 전망대 0 / 5', '고대 상식 퀴즈 0 / 20']);
+  assert.deepEqual(lines(), ['고대 순환 셔틀 0회', '캠퍼스 전망대 0 / 5', '고대 상식 퀴즈 0 / 30']);
   t.store({ 'shuttle.rides': 12, 'views.seen': 0b1_0010, 'quiz.solved': 0b1010_0101_0001, 'boards.read': 1 });
   t.frame(1);
-  assert.deepEqual(lines(), ['고대 순환 셔틀 12회', '캠퍼스 전망대 2 / 5', '고대 상식 퀴즈 5 / 20']);
+  assert.deepEqual(lines(), ['고대 순환 셔틀 12회', '캠퍼스 전망대 2 / 5', '고대 상식 퀴즈 5 / 30']);
   assert.ok(all().includes('고대 게시판 열람 1 / 8'));
   t.store({ 'shuttle.rides': 13, 'views.seen': ALL_SEEN, 'quiz.solved': ALL_SOLVED });
   t.frame(1);
-  assert.deepEqual(lines(), ['고대 순환 셔틀 13회', '캠퍼스 전망대 5 / 5', '고대 상식 퀴즈 20 / 20']);
+  assert.deepEqual(lines(), ['고대 순환 셔틀 13회', '캠퍼스 전망대 5 / 5', '고대 상식 퀴즈 30 / 30']);
   t.store({ 'shuttle.rides': NaN, 'views.seen': -3, 'quiz.solved': 1e12 });
   t.frame(1);
-  assert.deepEqual(lines(), ['고대 순환 셔틀 0회', '캠퍼스 전망대 0 / 5', '고대 상식 퀴즈 0 / 20']);
+  assert.deepEqual(lines(), ['고대 순환 셔틀 0회', '캠퍼스 전망대 0 / 5', '고대 상식 퀴즈 0 / 30']);
   assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|-\d/);
   t.mod.dispose();
 });

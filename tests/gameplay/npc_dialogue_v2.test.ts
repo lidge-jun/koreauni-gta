@@ -172,10 +172,10 @@ test('7. 버스: 273은 초록 지선, 144는 파랑 간선이고 정류장 안�
 });
 
 test('8. 정본 수치: 포차·단속·별·게시판·전망대·퀴즈·12경·도감·셔틀·시계탑·승차대·돌발 이벤트', () => {
-  assert.deepEqual([STALL_COUNT, TRAP_COUNT, TOTAL_STARS, BOARD_COUNT, VIEW_COUNT, QUESTION_COUNT, ANAM_12_LANDMARKS.length, CODEX_COUNT], [5, 6, 18, 8, 5, 20, 12, 60]);
+  assert.deepEqual([STALL_COUNT, TRAP_COUNT, TOTAL_STARS, BOARD_COUNT, VIEW_COUNT, QUESTION_COUNT, ANAM_12_LANDMARKS.length, CODEX_COUNT], [5, 6, 18, 8, 5, 30, 12, 60]);
   assert.deepEqual([STOPS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, BIKE_STATIONS.length], [6, 4, 6, 33, 6]);
   const facts: readonly (readonly [RegExp, readonly number[]])[] = [
-    [/포차 (\d+)곳/g, [5]], [/단속(?: 구간이)? (\d+)곳/g, [6]], [/별 (\d+)개/g, [18]], [/게시판 (\d+)곳/g, [8]], [/전망대 (\d+)곳/g, [5]], [/(\d+)문항/g, [10, 20]],
+    [/포차 (\d+)곳/g, [5]], [/단속(?: 구간이)? (\d+)곳/g, [6]], [/별 (\d+)개/g, [18]], [/게시판 (\d+)곳/g, [8]], [/전망대 (\d+)곳/g, [5]], [/(\d+)문항/g, [10, 30]],
     [/안암 (\d+)경/g, [12]], [/도감 (\d+)종/g, [60]], [/정류장(?:이)? (\d+)곳/g, [6]], [/시계탑 (\d+)기/g, [4]], [/승차대 (\d+)기/g, [6]], [/이벤트가 (\d+)종/g, [33]],
   ];
   for (const [form, right] of facts) {

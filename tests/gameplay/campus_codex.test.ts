@@ -670,7 +670,7 @@ const V4: readonly (readonly [string, string, string, number])[] = [
   ['viewpoint_first', '캠퍼스 첫 조망', 'explore', 1000], ['viewpoint_all', '안암 5대 전망 완주', 'explore', 3000],
   ['shuttle_first', '고대 순환 셔틀 첫 탑승', 'life', 1000], ['shuttle_commuter', '셔틀 단골 통학러', 'life', 2000],
   ['quiz_first', '고대 상식 첫 정답', 'photo', 1000], ['quiz_half', '안암 상식 절반 돌파', 'photo', 2000],
-  ['quiz_all', '고대 상식 20문항 완독', 'photo', 4000], ['campus_clock_night', '밤의 캠퍼스 시계탑', 'night', 1500],
+  ['quiz_all', '고대 상식 30문항 완독', 'photo', 4000], ['campus_clock_night', '밤의 캠퍼스 시계탑', 'night', 1500],
 ];
 const V5: readonly (readonly [string, string, string, number])[] = [
   ['history_first', '고대 120년 첫 발걸음', 'explore', 1000], ['history_all', '고려대 120년 역사 완주', 'explore', 3000],
@@ -1067,7 +1067,7 @@ test('version 4: the eight new entries have their title, category, reward and ta
   }
   const target = (id: string): number | null => { const r = milestoneById(id)!.rule; return r.kind === 'count' ? r.target : null; };
   assert.deepEqual(V4.map(([id]) => target(id)), [1, VIEW_COUNT, 1, 5, 1, 10, QUESTION_COUNT, null]);
-  assert.deepEqual([RIDES_KEY, SEEN_KEY, VIEW_COUNT, SOLVED_KEY, QUESTION_COUNT], ['shuttle.rides', 'views.seen', 5, 'quiz.solved', 20]);
+  assert.deepEqual([RIDES_KEY, SEEN_KEY, VIEW_COUNT, SOLVED_KEY, QUESTION_COUNT], ['shuttle.rides', 'views.seen', 5, 'quiz.solved', 30]);
 });
 
 test('version 4: saved rides, views and answers unlock at the first scan, one below stays shut', async () => {
@@ -1091,7 +1091,7 @@ test('version 4: saved rides, views and answers unlock at the first scan, one be
 
 test('version 4: the drawer counts rides, views and answers', async () => {
   const b = bench(saveWith({ [RIDES_KEY]: 3, [SEEN_KEY]: 0b1_0110, [SOLVED_KEY]: 0b1000_0000_0101_0101_0101 })), { mod, api } = await start(b);
-  assert.deepEqual(['shuttle_commuter', 'viewpoint_all', 'quiz_half', 'quiz_all'].map((id) => item(api, id)), [[3, 5], [3, 5], [7, 10], [7, 20]]);
+  assert.deepEqual(['shuttle_commuter', 'viewpoint_all', 'quiz_half', 'quiz_all'].map((id) => item(api, id)), [[3, 5], [3, 5], [7, 10], [7, 30]]);
   mod.dispose();
 });
 

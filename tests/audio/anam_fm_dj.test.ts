@@ -503,8 +503,8 @@ test('35. what the hosts say about numbers and buses agrees with the map', () =>
   const text = (id: string): string => lineOf(id)!.text, buses = (id: string): string[] => linesAt(SHELTER_SITES.find((q) => q.id === id)!).map((l) => l.id).sort();
   assert.deepEqual(buses('anam_station'), ['ku_shuttle', 'seoul_273']); assert.deepEqual(buses('anam_ogeori'), ['seoul_144']);
   assert.match(text('station_bus'), /273번과 고대 셔틀이 섭니다\. 144번은 오거리/); assert.match(text('ogeori_bus'), /144번입니다\. 273번과 셔틀은 안암역/);
-  assert.deepEqual([STALL_COUNT, VIEW_COUNT, QUESTION_COUNT, CLOCK_SITES.length, TIGER_BADGES.length, SPEED_TRAPS.length, ANAM_12_LANDMARKS.length], [5, 5, 20, 4, 15, 6, 12]);
-  assert.match(text('stalls_open'), /다섯/); assert.match(text('view_count'), /다섯/); assert.match(text('quiz_call'), /스무/); assert.match(text('kubs_night_clock'), /네 곳/); assert.match(text('cheer_badge_hunt'), /열다섯/); assert.match(text('did_speed_all'), /여섯/);
+  assert.deepEqual([STALL_COUNT, VIEW_COUNT, QUESTION_COUNT, CLOCK_SITES.length, TIGER_BADGES.length, SPEED_TRAPS.length, ANAM_12_LANDMARKS.length], [5, 5, 30, 4, 15, 6, 12]);
+  assert.match(text('stalls_open'), /다섯/); assert.match(text('view_count'), /다섯/); assert.match(text('quiz_call'), /서른/); assert.match(text('kubs_night_clock'), /네 곳/); assert.match(text('cheer_badge_hunt'), /열다섯/); assert.match(text('did_speed_all'), /여섯/);
 });
 
 test('36. small places are found on the map, speed cameras only by drivers', () => {
@@ -536,7 +536,7 @@ test('38. every single line is heard somewhere, always at a moment it fits', () 
 
 test('39. deeds are read as their own modules count them', () => {
   const none = featsOf({}), all = featsOf(everything()); assert.ok(Object.values(none).every((n) => n === 0));
-  assert.deepEqual(all, { snack: 5, snack_all: 1, shuttle: 7, quiz: 20, quiz_all: 1, photo: 12, photo_all: 1, speed3: 6, speed_all: 1, badge: 15, badge_all: 1, board: 8, view: 5, codex: CODEX_MILESTONES.length });
+  assert.deepEqual(all, { snack: 5, snack_all: 1, shuttle: 7, quiz: 30, quiz_all: 1, photo: 12, photo_all: 1, speed3: 6, speed_all: 1, badge: 15, badge_all: 1, board: 8, view: 5, codex: CODEX_MILESTONES.length });
   const trap = SPEED_TRAPS[0]!, fast = trap.starsKmh[2] * 10; assert.equal(featsOf({ [recordKey(trap.id)]: fast }).speed3, 1); assert.equal(featsOf({ [recordKey(trap.id)]: fast - 1 }).speed3, 0, 'two stars');
   assert.deepEqual([featsOf({ 'stalls.tasted': 0b101 }).snack, featsOf({ 'quiz.solved': 0b111 }).quiz, featsOf({ 'codex.rank': 3, 'codex.earned': 900 }).codex], [2, 3, 0]);
   for (const id of Object.keys(none)) assert.ok(DJ_LINES.some((l) => l.feat === id && !l.channel && !l.parts && !l.sky && !l.zone && !l.spot && !l.hours), id + ' is answered on every station');
@@ -635,7 +635,7 @@ const golds = (n: number): Record<string, number> => Object.fromEntries(COURSES.
 const NEW_FEATS: FeatId[] = ['club', 'club_all', 'run3', 'run_all'];
 
 test('47. the 122 older lines are unchanged and at least 60 new ones follow, none longer than 42 letters', () => {
-  assert.equal(createHash('sha256').update(JSON.stringify(DJ_LINES.slice(0, BEFORE_V3))).digest('hex'), 'f170b76552c7e80c0512517d66b9784673a3ee700e49777290f3bd3bad65f179');
+  assert.equal(createHash('sha256').update(JSON.stringify(DJ_LINES.slice(0, BEFORE_V3))).digest('hex'), '6df594bb76f3110ccbfdc877ebb970765473053cf32192759ca246374efbc0cb');
   assert.ok(DJ_LINES.length >= 182, String(DJ_LINES.length)); assert.ok(LINES_V3.length >= 60); assert.deepEqual(DJ_LINES.slice(BEFORE_V3), LINES_V3); assert.deepEqual(ALL_LINES, [...DJ_LINES, ...REACTIONS_V3]);
   assert.equal(new Set(ALL_LINES.map((l) => l.id)).size, ALL_LINES.length); assert.equal(new Set(ALL_LINES.map((l) => l.text.replace(/[^가-힣0-9]/g, ''))).size, ALL_LINES.length);
   for (const l of [...LINES_V3, ...REACTIONS_V3]) {

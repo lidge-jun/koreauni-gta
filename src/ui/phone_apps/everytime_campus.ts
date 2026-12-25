@@ -122,7 +122,7 @@ export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
     did('one', '고대 상식 퀴즈 은근 어렵지 않음?', '{place}에서 옆 사람이 {category} 문제 바로 맞히길래 자존심 상함', '나도 찍어서 맞힌 게 반임', '4년 다녔는데 모르는 거 나옴'),
     did('one', '방금 {category} 문제 맞힌 분 과외 받습니다', '{place} 퀴즈 앞에서 10분째 서 있는 사람임. 전체 {total}문항이라는데 갈 길이 멀다', '정답 스포는 금지', '직접 맞혀야 기억에 남음'),
     did('half', `고대 상식 퀴즈 ${MILESTONES[0]!.at}문항 넘긴 사람 떴다`, '{place}에서 {count}문항째 맞히고 바로 다음 문제 누르심', `${MILESTONES[0]!.title} 등극`, '나는 아직 세 문제인데', '새내기 때 이런 거 배웠나'),
-    did('all', '고대 상식 퀴즈 {total}문항 완독자 등장', '{place}에서 마지막 문제까지 맞힘. 이제 직접 출제하셔야 할 듯', `칭호가 ‘${MILESTONES[1]!.title}’라며`, '새터 강사로 추천합니다', '걸어 다니는 학교 안내 책자'),
+    did('all', '고대 상식 퀴즈 {total}문항 완독자 등장', '{place}에서 마지막 문제까지 맞힘. 이제 직접 출제하셔야 할 듯', `칭호가 ‘${MILESTONES.at(-1)!.title}’라며`, '새터 강사로 추천합니다', '걸어 다니는 학교 안내 책자'),
   ] },
   codex_rank: { board: '자유게시판', cooldownS: 30, posts: [
     did('rank', '도감 칭호 ‘{rank}’ 달성한 사람 봄', '고대 생활 도감 {total}종 중에 {count}종 채웠다고 함. 학교를 제대로 즐기는 중', `나는 아직 ${CODEX_RANKS[0]!.title}인데`, '졸업 요건보다 진도가 빠름', '어떤 칸이 제일 어려웠는지 궁금'),
