@@ -1,4 +1,4 @@
-/** Version 3. Names and numbers come from the modules that own them. */
+/** Version 3, and behind it version 4. Names and numbers come from the modules that own them. */
 
 import { ACE_TITLE, COURSES } from '../../gameplay/campus_running_club/catalog.ts';
 import { LINE_SIGNS } from '../../places/anam_bus_shelters/sites.ts';
@@ -7,6 +7,7 @@ import { BOOTH_COUNT } from '../../places/campus_club_fair/sites.ts';
 import { TRUCK_SITES } from '../../places/ku_signature_props/sites.ts';
 import { BIKE_STATIONS, EXIT_SITES, FAIR_CLOSES_MIN, FAIR_OPENS_MIN, PATIO_CLOSES_MIN, PATIO_OPENS_MIN, PATIO_SITES, STALL_SITES } from '../campus_life_sfx/sites.ts';
 import type { DjLine } from './lines.ts';
+import { LINES_V4 } from './lines_v4.ts';
 import { linesOf, type Row } from './table.ts';
 
 const count = (n: number): string => ['한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'][n - 1] ?? String(n);
@@ -20,7 +21,8 @@ const BOOTHS = count(BOOTH_COUNT), RUNS = count(COURSES.length), STARS = count(C
 type Hours = readonly [number, number];
 const FAIR: Hours = [FAIR_OPENS_MIN, FAIR_CLOSES_MIN], CAFE: Hours = [PATIO_OPENS_MIN, PATIO_CLOSES_MIN], LAST: Hours = [1320, 1440];
 
-export const LINES_V3: readonly DjLine[] = linesOf([
+/** Everything in DJ_LINES behind the first 122 lines: the sixty lines of version 3, unchanged, and then LINES_V4. */
+export const LINES_V3: readonly DjLine[] = [...linesOf([
   // 89.1 KUBS
   ['fair_open', `동아리 박람회 부스 ${BOOTHS} 곳이 열려 있습니다. 한 바퀴 돌아볼까요?`, 'flash', 1, FAIR],
   ['fair_band', '민주광장 밴드 부스에서 합주 체험을 합니다.', 'flash', 1, 'minju_plaza', FAIR],
@@ -84,7 +86,7 @@ export const LINES_V3: readonly DjLine[] = linesOf([
   ['cheer_patio', '테라스에 앉은 분들도 응원단입니다! 잔은 내려놓고 박수!', 3, 'cafe_patio', CAFE],
   ['cheer_steps', '강의 끝난 오후, 계단 내려가는 발소리가 행진 북 같습니다!', 3, 'afternoon'],
   ['cheer_lunch', '점심시간 캠퍼스에 활기가 돕니다! 밥심으로 크게 외칩시다!', 3, 'lunch'],
-]);
+]), ...LINES_V4];
 
 /** Answers to the deeds of newFeatsOf(). */
 export const REACTIONS_V3: readonly DjLine[] = linesOf([

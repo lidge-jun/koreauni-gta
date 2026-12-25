@@ -4,6 +4,7 @@ export * from './spots.ts';
 export * from './feats.ts';
 export * from './lines.ts';
 export * from './lines_v3.ts';
+export * from './lines_v4.ts';
 export * from './songs.ts';
 export * from './synth.ts';
 export * from './card.ts';

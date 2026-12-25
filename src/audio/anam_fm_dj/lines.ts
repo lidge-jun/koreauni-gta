@@ -5,6 +5,7 @@ import type { ChannelId } from './channels.ts';
 import { hourName, type DayPart, type Sky, type ZoneId } from './context.ts';
 import type { FeatId } from './feats.ts';
 import { LINES_V3, REACTIONS_V3 } from './lines_v3.ts';
+import { REACTIONS_V4 } from './lines_v4.ts';
 import type { SpotId } from './spots.ts';
 import { linesOf } from './table.ts';
 
@@ -181,8 +182,10 @@ export const DJ_LINES: readonly DjLine[] = [
   ]),
   ...LINES_V3,
 ];
-/** Everything a host may say: DJ_LINES, and the answers to newFeatsOf(). */
+/** DJ_LINES, and the answers to newFeatsOf(). */
 export const ALL_LINES: readonly DjLine[] = [...DJ_LINES, ...REACTIONS_V3];
+/** Everything a host may say: ALL_LINES, and the answers to featsV4Of(). */
+export const SPOKEN_LINES: readonly DjLine[] = [...ALL_LINES, ...REACTIONS_V4];
 
 export interface Moment {
   readonly channel: ChannelId;
@@ -223,7 +226,7 @@ export class LinePicker {
   readonly #lines: readonly DjLine[];
   #recent: string[] = [];
 
-  constructor(rng: () => number, lines: readonly DjLine[] = ALL_LINES) {
+  constructor(rng: () => number, lines: readonly DjLine[] = SPOKEN_LINES) {
     this.#rng = rng;
     this.#lines = lines;
   }

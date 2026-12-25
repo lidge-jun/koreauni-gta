@@ -3,7 +3,7 @@
  *
  * deedsOf() sums up SaveV1.progress once, when a talk begins. openingOf() and storyOf() choose the words. dialogue.ts calls them only for
  * a context that carries deeds, so every older caller keeps the lines it had. Numbers and names come from the modules that own them.
- * The words of dialogue_campus_v3.ts join in only for a context that carries deedsV3.
+ * The words of dialogue_campus_v3.ts join in only for a context that carries deedsV3, those of dialogue_campus_v4.ts only for deedsV4.
  */
 import type { Role } from '../../actors/npc_roles.ts';
 import type { SavePort } from '../../contracts/save.ts';
@@ -23,6 +23,7 @@ import { ALL3_KEY, ALL3_TITLE, SPORT_SPOTS, STAIRS } from '../campus_sports/cata
 import { EVENT_COUNT } from '../dynamic_events/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_TITLE as PHOTOGRAPHER, photoStampKey } from '../photo_challenge/catalog.ts';
 import { deedsV3Of, isLocalV3, linesV3For, NO_DEEDS_V3, praiseV3For } from './dialogue_campus_v3.ts';
+import { deedsV4Of, isLocalV4, linesV4For, NO_DEEDS_V4, praiseV4For } from './dialogue_campus_v4.ts';
 import { pickDet } from './types.ts';
 import type { CampusZone, DialogueContext, TimeBand } from './types.ts';
 
@@ -85,6 +86,18 @@ export function readTalkDeeds(save: Pick<SavePort, 'read'>): TalkDeeds {
     if (r.status === 'ok') return talkDeedsOf(r.save.progress);
   } catch { /* The same as no save. */ }
   return { deeds: NO_DEEDS, deedsV3: NO_DEEDS_V3 };
+}
+
+/** The same with the fourth set. This is what a talk in the running game uses. */
+export type TalkDeedsV4 = Required<Pick<DialogueContext, 'deeds' | 'deedsV3' | 'deedsV4'>>;
+export const talkDeedsV4Of = (progress: unknown): TalkDeedsV4 => ({ ...talkDeedsOf(progress), deedsV4: deedsV4Of(progress) });
+/** All sets from a single look at a save. */
+export function readTalkDeedsV4(save: Pick<SavePort, 'read'>): TalkDeedsV4 {
+  try {
+    const r = save.read();
+    if (r.status === 'ok') return talkDeedsV4Of(r.save.progress);
+  } catch { /* The same as no save. */ }
+  return { deeds: NO_DEEDS, deedsV3: NO_DEEDS_V3, deedsV4: NO_DEEDS_V4 };
 }
 
 // ---- names and numbers
@@ -327,14 +340,16 @@ export function storyOf(ctx: DialogueContext, tips: readonly string[], rng: () =
   const here: string[] = [], always: string[] = [];
   for (const l of linesFor(ctx)) (l.zone ?? l.bands ?? l.sky ? here : always).push(l.text);
   if (ctx.deedsV3) for (const l of linesV3For(ctx)) (isLocalV3(l) ? here : always).push(l.text);
+  if (ctx.deedsV4) for (const l of linesV4For(ctx)) (isLocalV4(l) ? here : always).push(l.text);
   return tell(here, [...always, ...tips], ctx.heard, rng);
 }
 
 /** First words of a talk: a deed that this person has not mentioned yet, or news. Null leaves them to the greeting of the hour. */
 export function openingOf(ctx: DialogueContext, rng: () => number): string | null {
   const known = RECOGNITIONS.filter((r) => r.roles.includes(ctx.role) && ctx.deeds?.has(r.deed)).map((r) => r.text);
-  if (ctx.deedsV3) {
-    known.push(...praiseV3For(ctx.role, ctx.deedsV3));
+  if (ctx.deedsV3) known.push(...praiseV3For(ctx.role, ctx.deedsV3));
+  if (ctx.deedsV4) known.push(...praiseV4For(ctx.role, ctx.deedsV4));
+  if (ctx.deedsV3 || ctx.deedsV4) {
     if (known.length > 0 && ctx.heard && known.every((t) => ctx.heard!.has(t))) {
       if (rng() < AGAIN_SHARE) return recall(known, ctx.heard);
       known.length = 0;

@@ -5,6 +5,7 @@ import { ROLES } from '../../actors/npc_roles.ts';
 import type { Role } from '../../actors/npc_roles.ts';
 import type { CampusDeeds } from './dialogue_campus.ts';
 import type { CampusDeedsV3 } from './dialogue_campus_v3.ts';
+import type { CampusDeedsV4 } from './dialogue_campus_v4.ts';
 
 /** SaveV1.progress keys (every stored value is a non-negative finite integer). */
 export const NPC_AFFINITY_SAVE_KEY = 'npc.affinity';
@@ -48,6 +49,8 @@ export interface DialogueContext {
   readonly deeds?: CampusDeeds;
   /** The same for the sights of the third set. Without it nobody mentions them. It counts only together with deeds. */
   readonly deedsV3?: CampusDeedsV3;
+  /** The same for the fourth set: tigers, drift zones, lanterns, sports grounds. It counts only together with deeds. */
+  readonly deedsV4?: CampusDeedsV4;
   /** Campus lines told so far. The dialogue adds to it, so that nobody repeats a line too soon. */
   readonly heard?: Set<string>;
 }

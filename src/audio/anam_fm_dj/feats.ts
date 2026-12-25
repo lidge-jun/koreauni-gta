@@ -1,7 +1,10 @@
 /** What the player has done around Anam, read from SaveV1.progress, so that the host can answer to it. Nothing is written here. */
 
+import { countOf as countDelivered, DONE_KEY } from '../../gameplay/anam_delivery_express/catalog.ts';
+import { COMPLETE_KEY as DRIFT_COMPLETE_KEY, DRIFT_ZONES, recordKey as driftKey, recordOf as driftOf, starsOf as driftStarsOf, TOTAL_STARS } from '../../gameplay/anam_drift_zones/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TRAP_COUNT } from '../../gameplay/anam_speed_traps/catalog.ts';
 import { CODEX_MILESTONES, codexKey } from '../../gameplay/campus_codex/catalog.ts';
+import { countOf as countFound, FOUND_KEY, maskOf as foundMask, TIGER_TOTAL } from '../../gameplay/campus_hidden_tigers/catalog.ts';
 import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
 import { COMPLETE_KEY, COURSES, recordKey as runKey, recordOf, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY, ridesOf } from '../../gameplay/campus_shuttle_travel/catalog.ts';
@@ -9,6 +12,7 @@ import { ANAM_12_LANDMARKS, PHOTO_CHALLENGE_COUNT, photoStampKey } from '../../g
 import { BADGE_TOTAL, badgeKey, TIGER_BADGES } from '../../gameplay/tiger_badges/catalog.ts';
 import { countTasted, STALL_COUNT, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
 import { countRead, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
+import { countFed, FED_KEY, fedMask, SHELTER_COUNT } from '../../places/campus_cat_shelters/sites.ts';
 import { BOOTH_COUNT, countVisited, VISITED_KEY, visitedMask } from '../../places/campus_club_fair/sites.ts';
 import { countSeen, SEEN_KEY, seenMask } from '../../places/campus_viewpoints/sites.ts';
 
@@ -16,7 +20,10 @@ type FirstFeatId =
   | 'snack' | 'snack_all' | 'shuttle' | 'quiz' | 'quiz_all' | 'photo' | 'photo_all'
   | 'speed3' | 'speed_all' | 'badge' | 'badge_all' | 'board' | 'view' | 'codex';
 type NewFeatId = 'club' | 'club_all' | 'run3' | 'run_all';
-export type FeatId = FirstFeatId | NewFeatId;
+type FeatV4Id = 'feed' | 'feed_all' | 'ride' | 'rider' | 'statue' | 'statue_all' | 'drift' | 'drift_all';
+export type FeatId = FirstFeatId | NewFeatId | FeatV4Id;
+/** Deliveries that make a rider. */
+export const RIDER_DELIVERIES = 5;
 /** How often each was done. 0: not yet. */
 export type Feats = Readonly<Record<FirstFeatId, number>>;
 
@@ -65,6 +72,23 @@ export function newFeatsOf(progress: unknown): Readonly<Record<NewFeatId, number
   };
 }
 
+/**
+ * Cat shelters, deliveries, golden statues and drift zones. Each is 0 or 1, because the host talks about the first one and about all of them,
+ * and the second bowl is no first bowl.
+ */
+export function featsV4Of(progress: unknown): Readonly<Record<FeatV4Id, number>> {
+  const saved = savedOf(progress);
+  const fed = countFed(fedMask(saved[FED_KEY])), delivered = countDelivered(saved[DONE_KEY]), found = countFound(foundMask(saved[FOUND_KEY]));
+  const stars = DRIFT_ZONES.reduce((n, q) => n + driftStarsOf(q, driftOf(saved[driftKey(q.id)])), 0);
+  return {
+    feed: full(fed, 1), feed_all: full(fed, SHELTER_COUNT),
+    ride: full(delivered, 1), rider: full(delivered, RIDER_DELIVERIES),
+    statue: full(found, 1), statue_all: full(found, TIGER_TOTAL),
+    // The title is written down together with the twelfth star, so one without the other is a damaged save.
+    drift: full(stars, 1), drift_all: Number(stars === TOTAL_STARS && saved[DRIFT_COMPLETE_KEY] === 1),
+  };
+}
+
 /** Notices what is new since the last look. Looking costs about a hundred reads, so it is done when the host is about to speak. */
 export class FeatLog {
   #last: Readonly<Record<FeatId, number>> | null = null;
@@ -78,7 +102,7 @@ export class FeatLog {
 
   /** The first look at a save is only a starting point: old deeds are no news. */
   look(progress: unknown): void {
-    const now = { ...featsOf(progress), ...newFeatsOf(progress) };
+    const now = { ...featsOf(progress), ...newFeatsOf(progress), ...featsV4Of(progress) };
     const ids = Object.keys(now) as FeatId[];
     if (this.#last) for (const id of ids) if (now[id] > this.#last[id]) this.#fresh.add(id);
     this.#last = now;
