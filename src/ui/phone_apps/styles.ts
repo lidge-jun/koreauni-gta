@@ -132,6 +132,34 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   pointer-events: auto;
 }
 
+/* Beside the interface of the game the buttons lie in one row right below its ledger, so the slips have all the height under them.
+   --hud-em and --hud-gap are the font size and the margin of src/ui/ui.css, which also keeps this row free (--dock). */
+#ui:has(> .ui) .pa-dock {
+  --hud-em: clamp(14px, calc(9px + 0.47vw), 26px);
+  --hud-gap: calc(1.5 * var(--hud-em));
+  top: calc(var(--hud-gap) + 2.8 * var(--hud-em));
+  right: var(--hud-gap);
+  bottom: auto;
+  flex-direction: row;
+  transform: none;
+}
+
+#ui:has(> .ui.large) .pa-dock {
+  --hud-em: clamp(16px, calc(11px + 0.52vw), 30px);
+}
+
+/* A pursuit opens the warning notice below the ledger. */
+#ui:has(.notice.on) .pa-dock {
+  top: calc(var(--hud-gap) + 14.4 * var(--hud-em));
+}
+
+/* Cards that take this corner for a few seconds, and maps and cards that wait for an answer. K and the phone key still work. */
+#ui:has(.pc-receipt.on, .ccx-card, .verdict.on, .ccx-panel, .cst-map, .cq-root) .pa-dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .pa-dock-btn {
   position: relative;
   display: flex;
@@ -1473,6 +1501,13 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
     bottom: calc(var(--pm-band) + 0.75rem);
     padding: 8px 10px;
     gap: 8px;
+  }
+}
+
+/* From here down src/ui/ui.css has a narrower margin. */
+@media (max-width: 900px) {
+  #ui:has(> .ui) .pa-dock {
+    --hud-gap: var(--hud-em);
   }
 }
 

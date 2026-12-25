@@ -51,6 +51,8 @@ import {
   photoStampKey,
 } from '../../src/gameplay/photo_challenge/index.ts';
 import type { PhotoCaptureResult, PhotoLandmark } from '../../src/gameplay/photo_challenge/index.ts';
+import { HINT_BOTTOM_PX, HINT_GAP_PX, HINT_NEIGHBOURS, HINT_YIELDS_TO, placeHint } from '../../src/gameplay/photo_challenge/toast.ts';
+import type { HintBox } from '../../src/gameplay/photo_challenge/toast.ts';
 import { START_MONEY, load as loadSave } from '../../src/gameplay/save.ts';
 import { createInput } from '../../src/input/keyboard.ts';
 import { Photo } from '../../src/ui/photo.ts';
@@ -987,7 +989,152 @@ test('KU receipt overlay CSS is defined and headless frame.ui() runs cleanly wit
 });
 
 // ---------------------------------------------------------------------------
-// 6. Wiring patch verification
+// 6. The hint keeps out of the way of the HUD and of open cards
+// ---------------------------------------------------------------------------
+
+const SCREEN_W = 1280, SCREEN_H = 720, HINT_W = 380, HINT_H = 31;
+
+/** As much of an element as the overlay uses. */
+class PageElement {
+  readonly classes = new Set<string>();
+  readonly dataset: Record<string, string> = {};
+  readonly style: Record<string, string> = {};
+  textContent = '';
+  hidden = false;
+  offsetWidth = HINT_W;
+  offsetHeight = HINT_H;
+  readonly classList = {
+    add: (n: string): void => { this.classes.add(n); },
+    remove: (n: string): void => { this.classes.delete(n); },
+    toggle: (n: string, on = !this.classes.has(n)): void => { if (on) this.classes.add(n); else this.classes.delete(n); },
+    contains: (n: string): boolean => this.classes.has(n),
+  };
+  set className(v: string) { this.classes.clear(); for (const n of v.split(' ')) if (n) this.classes.add(n); }
+  setAttribute(): void {}
+  append(): void {}
+  remove(): void {}
+}
+
+/** A page with one hint, whose open cards and HUD parts the test decides. */
+async function withHint(run: (page: {
+  s: Services; hint: PageElement; open: Set<string>; parts: HintBox[]; readonly queries: number; frame(n?: number): void; shown(): HintBox | null;
+}) => void): Promise<void> {
+  const g = globalThis as Record<string, unknown>, names = ['document', 'innerWidth', 'innerHeight'];
+  const before = names.map((k) => [k, Object.getOwnPropertyDescriptor(g, k)] as const);
+  const made: PageElement[] = [], open = new Set<string>(), parts: HintBox[] = [], ui = new PageElement();
+  let queries = 0;
+  const document = {
+    head: new PageElement(), body: ui,
+    getElementById: () => ui,
+    createElement: () => { const e = new PageElement(); made.push(e); return e; },
+    querySelector: (list: string) => { queries++; return list.split(', ').some((q) => open.has(q)) ? {} : null; },
+    querySelectorAll: (list: string) => {
+      queries++;
+      assert.equal(list, HINT_NEIGHBOURS);
+      return parts.map((b) => ({ offsetParent: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, offsetLeft: b.left, offsetTop: b.top, offsetWidth: b.right - b.left, offsetHeight: b.bottom - b.top }));
+    },
+  };
+  // The canvas-free Services exist before there is a page.
+  const { s } = createTestServices();
+  for (const [k, value] of Object.entries({ document, innerWidth: SCREEN_W, innerHeight: SCREEN_H })) Object.defineProperty(g, k, { value, configurable: true, writable: true });
+  const mod = createPhotoChallenge(s);
+  try {
+    await mod.init();
+    s.hud.screen = 'playing';
+    aimCameraAt(s, landmarkById('central_plaza')!, 23);
+    const hint = made.find((e) => e.classes.has('pc-hint'))!;
+    let tick = 0;
+    run({
+      s, hint, open, parts,
+      get queries() { return queries; },
+      frame(n = 1) { for (let i = 0; i < n; i++) mod.frame!.ui!({ frameDt: 1 / 60, alpha: 1, tick: ++tick }); },
+      shown() {
+        if (!hint.classes.has('on')) return null;
+        const bottom = SCREEN_H - (hint.style.bottom ? parseFloat(hint.style.bottom) : HINT_BOTTOM_PX);
+        return { left: (SCREEN_W - HINT_W) / 2, right: (SCREEN_W + HINT_W) / 2, top: bottom - HINT_H, bottom };
+      },
+    });
+  } finally {
+    mod.dispose();
+    for (const [k, d] of before) if (d) Object.defineProperty(g, k, d); else delete g[k];
+  }
+}
+
+test('hint: hides in the first frame of every open map, card, drawer and camera, and returns when it closes', async () => {
+  await withHint(({ open, frame, shown }) => {
+    frame(3);
+    assert.ok(shown(), 'shown while walking');
+    const cards = HINT_YIELDS_TO.split(', ');
+    for (const part of ['.cst-map', '.cq-root', '.cv-root', '.cb-root .cb-card', '.ccx-panel', '.pa-drawer.on', '.pa-photo-active', '.ui.shooting',
+      '.ku-act:not([hidden])', '.cj-root:not([hidden]) .cj-card', '.cs-root:not([hidden])', '.ni-root:not([hidden]) .ni-card:not([hidden])']) assert.ok(cards.includes(part), part);
+    for (const card of cards) {
+      open.add(card);
+      frame();
+      assert.equal(shown(), null, card);
+      frame(60);
+      assert.equal(shown(), null, card + ' stays open');
+      open.clear();
+      frame(3);
+      assert.ok(shown(), card + ' closed');
+    }
+  });
+});
+
+test('hint: leaves in the frame in which the E prompt appears and returns above it with a gap', async () => {
+  await withHint(({ s, parts, frame, shown }) => {
+    frame(3);
+    assert.equal(shown()!.bottom, SCREEN_H - HINT_BOTTOM_PX);
+    // The prompt above two lines of subtitles, as measured in Chromium at 1280 x 720.
+    const prompt: HintBox = { left: 554, top: 578, right: 726, bottom: 616 };
+    s.hud.prompt = { key: 'E', text: '고대 순환 셔틀 탑승' };
+    frame();
+    assert.equal(shown(), null, 'src/ui draws the prompt later in this frame');
+    parts.push(prompt);
+    frame();
+    assert.equal(shown()!.bottom, prompt.top - HINT_GAP_PX);
+    // The answer opens higher, the prompt itself stays.
+    parts.push({ left: 540, top: 530, right: 740, bottom: 566 });
+    frame(20);
+    assert.equal(shown()!.bottom, 530 - HINT_GAP_PX);
+    parts.length = 0;
+    s.hud.prompt = null;
+    frame(2);
+    assert.equal(shown()!.bottom, SCREEN_H - HINT_BOTTOM_PX, 'back at its usual place');
+  });
+});
+
+test('hint: asks the page nothing while no landmark is framed', async () => {
+  await withHint((page) => {
+    page.frame(30);
+    assert.ok(page.queries > 0);
+    page.s.camera.position.set(250, 2, 850);
+    page.s.camera.lookAt(250, 2, 800);
+    page.s.camera.updateMatrixWorld(true);
+    page.frame(30);
+    assert.equal(page.shown(), null);
+    const asked = page.queries;
+    page.s.hud.prompt = { key: 'E', text: '고대 게시판 읽기' };
+    page.open.add('.cq-root');
+    page.frame(300);
+    assert.equal(page.queries, asked);
+  });
+});
+
+test('placeHint: climbs over everything in its way, ignores what stands beside it, and gives up without room', () => {
+  const at = (boxes: HintBox[]): number | null => placeHint(HINT_W, HINT_H, SCREEN_W, SCREEN_H, boxes);
+  assert.equal(at([]), HINT_BOTTOM_PX);
+  assert.equal(at([{ left: 972, top: 458, right: 1257, bottom: 697 }, { left: 22, top: 508, right: 211, bottom: 697 }]), HINT_BOTTOM_PX, 'slips and map');
+  assert.equal(at([{ left: 500, top: 630, right: 700, bottom: 668 }]), HINT_BOTTOM_PX, 'a prompt far enough below');
+  for (let top = 300; top < 700; top++) {
+    const box: HintBox = { left: 554, top, right: 726, bottom: top + 38 }, bottom = at([box])!;
+    const low = SCREEN_H - bottom, high = low - HINT_H;
+    assert.ok(low <= box.top - HINT_GAP_PX || high >= box.bottom + HINT_GAP_PX, 'prompt at ' + top);
+  }
+  assert.equal(at([{ left: 0, top: 0, right: SCREEN_W, bottom: SCREEN_H }]), null);
+});
+
+// ---------------------------------------------------------------------------
+// 7. Wiring patch verification
 // ---------------------------------------------------------------------------
 
 test('src/app/modules.ts wires photoChallenge right after npcInteractions', () => {

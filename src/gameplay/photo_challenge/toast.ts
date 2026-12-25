@@ -24,6 +24,50 @@ export interface ViewfinderHintPayload {
 const TOAST_DURATION_S = 5.4;
 const FLASH_DURATION_S = 0.22;
 
+/** Maps, cards, drawers and cameras that take the screen while hud.screen still says 'playing'. The hint waits until they are gone. */
+export const HINT_YIELDS_TO = [
+  '.pa-photo-active', '.ui.shooting', '.pa-drawer.on', '.ccx-panel', '.cst-map', '.cq-root', '.cv-root', '.cb-root .cb-card',
+  '.ku-act:not([hidden])', '.cj-root:not([hidden]) .cj-card', '.cs-root:not([hidden])', '.ni-root:not([hidden]) .ni-card:not([hidden])',
+  '.pa-radio-toast.on',
+].join(', ');
+
+/** Parts of the interface at the lower edge that the hint climbs over. */
+export const HINT_NEIGHBOURS = [
+  '.hud .echo.on', '.hud .ask.on', '.hud .prompt.on', '.hud .sub.on', '.hud .slip', '.hud .dial', '.hud .street.on', '.hud .onair.on', '.hud .tips.on', '.hud .speed.on',
+].join(', ');
+
+export interface HintBox { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+/** Usual distance of the hint from the lower edge of the window, as in the style sheet below. */
+export const HINT_BOTTOM_PX = 136;
+export const HINT_GAP_PX = 10;
+/** Seconds between two looks at the neighbours while the lines of the HUD stay the same. */
+const HINT_LOOK_S = 0.2;
+
+/**
+ * Lowest free place for the centred hint, as the distance of its lower edge from the bottom of the window. It keeps HINT_GAP_PX above
+ * whatever is in its way. Null when nothing is free in the lower two thirds, where the hint would be in the way itself.
+ */
+export function placeHint(width: number, height: number, screenW: number, screenH: number, boxes: readonly HintBox[]): number | null {
+  const left = (screenW - width) / 2, right = (screenW + width) / 2;
+  const inWay = boxes.filter((b) => b.right > b.left && b.bottom > b.top && b.left < right && b.right > left);
+  let bottom = HINT_BOTTOM_PX;
+  for (;;) {
+    const low = screenH - bottom, high = low - height;
+    if (high < screenH / 3) return null;
+    const hit = inWay.find((b) => b.bottom > high - HINT_GAP_PX && b.top < low + HINT_GAP_PX);
+    if (!hit) return bottom;
+    bottom = Math.max(bottom + 1, Math.ceil(screenH - hit.top + HINT_GAP_PX));
+  }
+}
+
+/** Where a part of the HUD comes to rest. Its own rectangle would still contain the few pixels of the movement with which it opens. */
+function restingBox(e: HTMLElement): HintBox | null {
+  const p = e.offsetParent?.getBoundingClientRect();
+  if (!p) return null;
+  const left = p.left + e.offsetLeft, top = p.top + e.offsetTop;
+  return { left, top, right: left + e.offsetWidth, bottom: top + e.offsetHeight };
+}
+
 export const PHOTO_CHALLENGE_CSS = `
 .pc-root {
   position: fixed;
@@ -58,13 +102,16 @@ export const PHOTO_CHALLENGE_CSS = `
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
   opacity: 0;
-  transition: opacity 140ms ease, transform 140ms ease;
+  visibility: hidden;
 }
 .pc-hint.on {
   opacity: 1;
+  visibility: visible;
   transform: translateX(-50%) translateY(0);
+  transition: opacity 140ms ease, transform 140ms ease;
 }
 .pc-hint-dot {
   width: 8px;
@@ -86,9 +133,13 @@ export const PHOTO_CHALLENGE_CSS = `
   font-size: 11px;
   color: #ffdce2;
 }
+@media (max-width: 480px) {
+  .pc-hint { gap: 6px; padding: 5px 10px; font-size: 11.5px; }
+  .pc-hint kbd { padding: 1px 4px; font-size: 10.5px; }
+}
 .pc-receipt {
   position: fixed;
-  top: 72px;
+  top: max(72px, calc(4.3 * clamp(14px, 9px + 0.47vw, 26px)));
   right: 22px;
   width: min(352px, calc(100vw - 32px));
   background: linear-gradient(180deg, #fffdf8 0%, #f7f0e4 100%);
@@ -225,6 +276,10 @@ export class PhotoChallengeOverlay {
   #flashLeftS = 0;
   #lastToast: StampToastPayload | null = null;
   #lastHintKey = '';
+  /** State of the HUD for which the hint has its place, null when it has none yet. */
+  #hintLines: string | null = null;
+  #hintLookS = 0;
+  #hintBottom = HINT_BOTTOM_PX;
 
   constructor(s: Services, headless = false) {
     this.#s = s;
@@ -381,12 +436,13 @@ export class PhotoChallengeOverlay {
     this.#receipt.classList.add('on');
   }
 
+  /** What the hint says, or null for none. settleHint() decides whether there is room for it. */
   updateHint(hint: ViewfinderHintPayload | null): void {
     if (!this.#hint || !this.#hintText || !this.#hintDot) return;
     if (!hint) {
       if (this.#lastHintKey !== '') {
         this.#lastHintKey = '';
-        this.#hint.classList.remove('on');
+        this.#hideHint();
       }
       return;
     }
@@ -398,7 +454,48 @@ export class PhotoChallengeOverlay {
     this.#hintText.textContent = hint.collected
       ? `안암 12경 · ${hint.landmark.shortName} (${dist}m · 기록됨)`
       : `안암 12경 [${hint.collectedCount}/${PHOTO_CHALLENGE_COUNT}] · ${hint.landmark.shortName} (${dist}m)`;
-    this.#hint.classList.add('on');
+  }
+
+  /**
+   * Runs every frame, and touches the page only while there is a hint to show. This module draws before src/ui: when the lines of the HUD
+   * or the ride change, the hint goes away in that same frame and returns in the next one, when everything has its place.
+   */
+  settleHint(dt: number): void {
+    if (!this.#hint || this.#lastHintKey === '') return;
+    if (document.querySelector(HINT_YIELDS_TO) !== null) {
+      this.#hideHint();
+      return;
+    }
+    const { hud: { prompt, subtitle }, entities } = this.#s;
+    const lines = JSON.stringify([
+      prompt?.key, prompt?.text, subtitle?.speaker, subtitle?.text, entities.get(entities.playerId)?.vehicle,
+      document.querySelector('.hud .echo.on') !== null,
+    ]);
+    if (lines !== this.#hintLines) {
+      this.#hideHint();
+      this.#hintLines = lines;
+      return;
+    }
+    this.#hintLookS -= dt;
+    if (this.#hintLookS > 0) return;
+    this.#hintLookS = HINT_LOOK_S;
+    const boxes: HintBox[] = [];
+    for (const e of document.querySelectorAll<HTMLElement>(HINT_NEIGHBOURS)) {
+      const box = restingBox(e);
+      if (box) boxes.push(box);
+    }
+    const bottom = placeHint(this.#hint.offsetWidth, this.#hint.offsetHeight, innerWidth, innerHeight, boxes);
+    if (bottom !== null && bottom !== this.#hintBottom) {
+      this.#hintBottom = bottom;
+      this.#hint.style.bottom = `${bottom}px`;
+    }
+    this.#hint.classList.toggle('on', bottom !== null);
+  }
+
+  #hideHint(): void {
+    this.#hint?.classList.remove('on');
+    this.#hintLines = null;
+    this.#hintLookS = 0;
   }
 
   frame(dt: number): void {
@@ -419,7 +516,7 @@ export class PhotoChallengeOverlay {
     this.#lastHintKey = '';
     this.#flash?.classList.remove('on');
     this.#receipt?.classList.remove('on');
-    this.#hint?.classList.remove('on');
+    this.#hideHint();
   }
 
   dispose(): void {

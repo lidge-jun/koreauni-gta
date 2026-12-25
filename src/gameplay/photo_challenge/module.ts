@@ -279,27 +279,24 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
         if (disposed) return;
         overlay.frame(frameDt);
 
-        const activePhoto = isPhotoModeDomActive();
-        const showHint = activePhoto || s.hud.screen === 'playing';
-        if (!showHint) {
+        // Photo mode has its own aim badge.
+        if (s.hud.screen !== 'playing' || isPhotoModeDomActive()) {
           hintTimerS = 0;
           overlay.updateHint(null);
           return;
         }
         hintTimerS -= frameDt;
-        if (hintTimerS > 0 && !activePhoto) return;
-        hintTimerS = 0.2;
-        const ev = controller.preview();
-        if (ev.bestMatch) {
-          overlay.updateHint({
-            landmark: ev.bestMatch.landmark,
-            distanceM: ev.bestMatch.distanceM,
-            collected: controller.hasStamp(ev.bestMatch.landmark.id),
+        if (hintTimerS <= 0) {
+          hintTimerS = 0.2;
+          const { bestMatch } = controller.preview();
+          overlay.updateHint(bestMatch && {
+            landmark: bestMatch.landmark,
+            distanceM: bestMatch.distanceM,
+            collected: controller.hasStamp(bestMatch.landmark.id),
             collectedCount: controller.collectedCount,
           });
-        } else {
-          overlay.updateHint(null);
         }
+        overlay.settleHint(frameDt);
       },
     },
     reset() {

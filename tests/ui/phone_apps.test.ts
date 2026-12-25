@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createEntityStore } from '../../src/app/entities.ts';
 import { createEventBus } from '../../src/app/events.ts';
@@ -11,6 +12,7 @@ import type { Services } from '../../src/contracts/loop.ts';
 import type { Vec3 } from '../../src/contracts/math.ts';
 import type { RoadHit, RoadId } from '../../src/contracts/world.ts';
 import { settings } from '../../src/ui/settings.ts';
+import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
 import {
   AnamCarService,
   DISPATCH_COOLDOWN_S,
@@ -848,4 +850,38 @@ test('createModule + PhoneAppsView: guards keys during title/input, handles K/Es
     g.document = savedGlobals.document;
     g.location = savedGlobals.location;
   }
+});
+
+test('layout: ledger, phone buttons, slips and keys share no pixel in the right column at any window size', () => {
+  const ui = readFileSync(new URL('../../src/ui/ui.css', import.meta.url), 'utf8');
+  // The numbers below, as the two style sheets have them. When one of these changes, the comparison has to follow.
+  for (const [where, rule] of [
+    [PHONE_APPS_CSS, 'top: calc(var(--hud-gap) + 2.8 * var(--hud-em));'], [PHONE_APPS_CSS, 'top: calc(var(--hud-gap) + 14.4 * var(--hud-em));'],
+    [PHONE_APPS_CSS, '--hud-em: clamp(14px, calc(9px + 0.47vw), 26px);'], [PHONE_APPS_CSS, '--hud-em: clamp(16px, calc(11px + 0.52vw), 30px);'],
+    [ui, 'font:400 clamp(14px,calc(9px + .47vw),26px)'], [ui, '.ui.large{font-size:clamp(16px,calc(11px + .52vw),30px)}'],
+    [ui, '.hud{--cards:0px;--dock:62px}'], [ui, '@media (max-width:960px){.hud{--dock:66px}}'],
+    [ui, '.tape{--low:calc(var(--gap) + 8em);--high:max(calc(var(--gap) + 2.8em + var(--dock)),calc(var(--cards) + 10px));right:var(--gap);bottom:var(--low);width:19em;height:min(27em,calc(100vh - var(--low) - var(--high)));overflow:hidden;'],
+    [ui, '.hud.riding .tape{--low:calc(var(--gap) + 14.5em)}'], [ui, '--high:max(calc(var(--gap) + 14.4em + var(--dock)),calc(var(--cards) + 10px))}'],
+  ] as const) assert.ok(where.includes(rule), rule);
+  // Rows of 36 or 40 pixels, 5 of padding and 1 of border on both sides.
+  assert.match(PHONE_APPS_CSS, /\n\.pa-dock-btn \{[^}]*min-height: 36px;/);
+  assert.match(PHONE_APPS_CSS, /\.pa-dock-btn \{\s*min-height: 40px;/);
+  for (const [w, h] of [[3840, 2160], [2560, 1440], [1920, 1080], [1366, 768], [1280, 720], [1024, 768], [960, 640]] as const) {
+    for (const large of [false, true]) for (const riding of [false, true]) for (const pursuit of [false, true]) {
+      const name = [w, h, large, riding, pursuit].join(' '), em = large ? Math.min(30, Math.max(16, 11 + 0.0052 * w)) : Math.min(26, Math.max(14, 9 + 0.0047 * w)), gap = 1.5 * em;
+      const dock = gap + (pursuit ? 14.4 : 2.8) * em, dockEnd = dock + (w <= 960 ? 52 : 48);
+      const low = gap + (riding ? 14.5 : 8) * em, high = gap + (pursuit ? 14.4 : 2.8) * em + (w <= 960 ? 66 : 62), tape = h - low - Math.min(27 * em, h - low - high);
+      // The ledger is one line of 1.45em with .4em above and below, the notice ends 13.95em below the margin.
+      assert.ok(dock >= gap + (pursuit ? 13.95 : 2.25) * em + 4, name + ': ledger or notice');
+      assert.ok(tape >= dockEnd + 10, name + ': buttons');
+      assert.ok(h - low > tape, name + ': there is a box');
+      // The keys are four rows, 7.5em, and the instruments with them 13.7em.
+      assert.ok(low >= gap + (riding ? 13.7 : 7.5) * em, name + ': keys');
+    }
+  }
+});
+
+test('layout: the phone buttons make way for cards in their corner and for maps and quizzes', () => {
+  const rule = /#ui:has\(([^)]*)\) \.pa-dock \{\s*opacity: 0;\s*visibility: hidden;\s*pointer-events: none;/.exec(PHONE_APPS_CSS)?.[1]?.split(', ');
+  assert.deepEqual(rule, ['.pc-receipt.on', '.ccx-card', '.verdict.on', '.ccx-panel', '.cst-map', '.cq-root']);
 });
