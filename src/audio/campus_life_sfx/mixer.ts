@@ -31,8 +31,8 @@ import {
 import type { LoopSourceLike, WaterAudioContext } from '../campus_water_sfx/engine.ts';
 import { Glide } from '../campus_water_sfx/glide.ts';
 import {
-  ALL_BEDS, ALL_RECIPES, ALL_SHOT_NAMES, ALL_SHOTS, bakeLoop, CHIME_ATTACK_S, CHIME_LEVEL, CHIME_WAVES, CHIMES, LOOP_RATE, numbers, ONCE,
-  type Baking, type Layer, type LifeBedName, type LifeShotName, type LoopName, type Part,
+  ALL_SHOT_NAMES, ALL_SHOTS, bakeLoop, CHIME_ATTACK_S, CHIME_LEVEL, CHIME_WAVES, CHIMES, EVERY_BED, EVERY_RECIPE, LOOP_RATE, numbers, ONCE,
+  type AnyBedName, type Baking, type Layer, type LifeShotName, type LoopName, type Part,
 } from './synth.ts';
 
 export type LifeAudioContext = WaterAudioContext;
@@ -106,7 +106,10 @@ export class LifeSfxEngine {
   readonly #volume: Glide;
   readonly #gate: Glide;
   readonly #loops = new Map<LoopName, CampusAudioBufferLike>();
-  readonly #beds: Record<LifeBedName, Bed | null> = { stall: null, wind: null, glass: null, canvas: null, train: null, patio: null, fair: null, cat_shelter: null, food_truck: null, delivery_hub: null };
+  readonly #beds: Record<AnyBedName, Bed | null> = {
+    stall: null, wind: null, glass: null, canvas: null, train: null, patio: null, fair: null, cat_shelter: null, food_truck: null, delivery_hub: null,
+    sports_courts: null, night_lanterns: null, coffee_kiosks: null,
+  };
   readonly #shots: Record<LifeShotName, Ringing | null> = { arrival: null, steam: null, clink: null, drum: null, strum: null, bell: null, dock: null, meow: null, purr: null, order: null };
   #chime: Voice | null = null;
   /** The loop that is being computed. One piece of it is done per frame, so that no frame has to wait for a whole loop. */
@@ -148,7 +151,7 @@ export class LifeSfxEngine {
   /** Beds that have nodes now. */
   get beds(): number {
     let n = 0;
-    for (let i = 0; i < ALL_BEDS.length; i++) if (this.#beds[ALL_BEDS[i]!]) n++;
+    for (let i = 0; i < EVERY_BED.length; i++) if (this.#beds[EVERY_BED[i]!]) n++;
     return n;
   }
   get chiming(): boolean { return this.#chime !== null; }
@@ -209,11 +212,11 @@ export class LifeSfxEngine {
   }
 
   /** level, closeness, dense: 0..1. pan: -1..1. A level of 0 lets the bed fade and then takes its nodes away. */
-  setBed(name: LifeBedName, rawLevel: number, pan: number, closeness: number, dense = 0): void {
+  setBed(name: AnyBedName, rawLevel: number, pan: number, closeness: number, dense = 0): void {
     if (this.#disposed) return;
     const now = this.#now();
     const level = safeClamp(rawLevel, 0, 1, 0);
-    const recipe = ALL_RECIPES[name];
+    const recipe = EVERY_RECIPE[name];
     let bed = this.#beds[name];
     if (level <= 0) {
       if (!bed) return;
@@ -238,10 +241,10 @@ export class LifeSfxEngine {
     bed.dense?.to(dense, now, 1);
   }
 
-  #start(name: LifeBedName, pan: number, hz: number, now: number): Bed {
+  #start(name: AnyBedName, pan: number, hz: number, now: number): Bed {
     const ctx = this.#ctx;
     const voice = new Voice();
-    const panner = ALL_RECIPES[name].wide ? null : ctx.createStereoPanner?.() ?? null;
+    const panner = EVERY_RECIPE[name].wide ? null : ctx.createStereoPanner?.() ?? null;
     if (panner) voice.add(panner).connect(this.#mix);
     const tone = voice.add(ctx.createBiquadFilter());
     tone.type = 'lowpass';
@@ -250,10 +253,10 @@ export class LifeSfxEngine {
     const level = voice.add(ctx.createGain());
     const levelGlide = new Glide(level.gain, 0, 0, 1);
     level.connect(tone);
-    const rng = numbers(this.#seed + ALL_BEDS.indexOf(name) * 104729);
+    const rng = numbers(this.#seed + EVERY_BED.indexOf(name) * 104729);
     let dense: Glide | null = null;
     let denseIn: CampusGainNodeLike | null = null;
-    for (const layer of ALL_RECIPES[name].layers) {
+    for (const layer of EVERY_RECIPE[name].layers) {
       let out = level;
       if (layer.dense) {
         if (!denseIn) {
@@ -266,7 +269,7 @@ export class LifeSfxEngine {
       this.#layer(voice, layer, out, rng, now);
     }
     // A Glide leaves out steps that are small next to its range, so the narrow band of a train gets a narrow range.
-    const { far, near } = ALL_RECIPES[name];
+    const { far, near } = EVERY_RECIPE[name];
     const toneGlide = near < 200 ? new Glide(tone.frequency, hz, 20, 200, far) : new Glide(tone.frequency, hz, 200, 18000, 1000);
     return { voice, level: levelGlide, tone: toneGlide, pan: panner && new Glide(panner.pan, pan, -1, 1, 0), dense };
   }
@@ -476,7 +479,7 @@ export class LifeSfxEngine {
 
   /** Takes every source away at once. For a moment in which the gate is closed or nothing is left to hear. */
   silence(): void {
-    for (const name of ALL_BEDS) {
+    for (const name of EVERY_BED) {
       this.#beds[name]?.voice.release();
       this.#beds[name] = null;
     }

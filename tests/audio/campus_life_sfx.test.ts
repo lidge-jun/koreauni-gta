@@ -2193,3 +2193,536 @@ test('86. V3: the module still makes its only AudioContext in one place, and nee
   // Values reach an AudioParam through safe_audio.ts and Glide only.
   assert.doesNotMatch(code, /\.(gain|frequency|Q|pan|playbackRate)\.(value|setValueAtTime|linearRampToValueAtTime|exponentialRampToValueAtTime|setTargetAtTime)\b/);
 });
+
+// ---- 13. fourth version: sports grounds, strings of lanterns and coffee kiosks
+
+import {
+  BEDS_V4, EVERY_BED, EVERY_RECIPE, KIOSK_CLOSES_MIN, KIOSK_OPENS_MIN, KIOSK_RADIUS_M, KIOSK_SITES, KIOSK_SPOTS, kioskStrength, LANTERN_RADIUS_M,
+  LANTERN_SPANS, LANTERN_SPOTS, lanternStrength, LIFE_PLACES_V4, LOOPS_V4, RECIPES_V4, SPORT_CLOSES_MIN, SPORT_OPENS_MIN, SPORT_PROPS, SPORT_RADIUS_M,
+  SPORT_SPOTS, sportStrength, type BedNameV4,
+} from '../../src/audio/campus_life_sfx/index.ts';
+import * as lanterns from '../../src/places/anam_night_lanterns/sites.ts';
+import * as kiosks from '../../src/places/anam_v4_props_b2/sites.ts';
+import * as sports from '../../src/places/campus_sports_craft/sites.ts';
+
+const EVENING = 1320;
+/** The three new kinds of places, with an hour and a night at which they are heard, and a place of each where nothing else is in reach. */
+const PASTIMES: readonly { key: BedNameV4; sites: readonly Spot[]; radius: number; clock: number; night: number; alone: Spot }[] = [
+  { key: 'sports_courts', sites: SPORT_SPOTS, radius: 42, clock: NOON, night: 0, alone: SPORT_SPOTS[0]! },
+  { key: 'night_lanterns', sites: LANTERN_SPOTS, radius: 16, clock: EVENING, night: 1, alone: LANTERN_SPOTS[2]! },
+  { key: 'coffee_kiosks', sites: KIOSK_SPOTS, radius: 16, clock: NOON, night: 0, alone: KIOSK_SPOTS[1]! },
+];
+const [SPORT, LANTERN, KIOSK] = PASTIMES as unknown as readonly [typeof PASTIMES[0], typeof PASTIMES[0], typeof PASTIMES[0]];
+const mood = (w: World, clock: number, night: number, rain = 0): void => { sky(w, clock, rain); w.env.night = night; };
+const v4Of = (w: World): number => BEDS_V4.reduce((n, k) => n + w.stats[k], 0);
+/** What reaches the speakers in some seconds at a distance from the place of a kind that stands alone, after the fade has settled. */
+async function heardAt(p: typeof PASTIMES[0], clock: number, night: number, rain: number, d = 1.5, seconds = 8): Promise<{ peak: number; rms: number; left: number[] }> {
+  let result = { peak: NaN, rms: NaN, left: [] as number[] };
+  await listenTo((w, a, run) => {
+    mood(w, clock, night, rain);
+    w.to(p.alone.x + d, p.alone.z);
+    run(2);
+    a.forget();
+    a.keep = true;
+    run(seconds);
+    result = { peak: a.peak, rms: a.loudness, left: [...a.left] };
+  });
+  return result;
+}
+/** Share of the energy of some samples between two pitches. */
+const shareOf = (x: ArrayLike<number>, from: number, to: number): number => {
+  let part = 0, all = 0;
+  for (let f = 40; f < 11500; f *= 1.03) { const e = strengthAt(x, f) ** 2 * f; all += e; if (f >= from && f < to) part += e; }
+  return part / all;
+};
+/** Loudest sample of every 10 ms. */
+const outline = (x: ArrayLike<number>): number[] => {
+  const step = LOOP_RATE / 100;
+  return Array.from({ length: Math.floor(x.length / step) }, (_, i) => { let top = 0; for (let k = 0; k < step; k++) top = Math.max(top, Math.abs(x[i * step + k]!)); return top; });
+};
+
+test('87. V4: three sports grounds, twelve strings of lanterns and three kiosks come from the modules that own them, and no coordinate is copied', () => {
+  assert.equal(SPORT_PROPS, sports.PROP_SITES);
+  assert.equal(LANTERN_SPANS, lanterns.LANTERN_SPANS);
+  assert.equal(KIOSK_SITES, kiosks.KIOSK_SITES);
+  assert.deepEqual(SPORT_SPOTS.map((q) => q.id), ['nokji_field', 'hwajeong_gym', 'aegineung']);
+  assert.deepEqual(LANTERN_SPOTS, lanterns.LANTERN_SPANS.map(({ id, a, b }) => ({ id, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 })));
+  assert.deepEqual(KIOSK_SPOTS, kiosks.KIOSK_SITES.map(({ id, x, z }) => ({ id, x, z })));
+  assert.deepEqual([LANTERN_SPOTS.length, KIOSK_SPOTS.length, new Set(LANTERN_SPANS.map((q) => q.district)).size], [12, 3, 3]);
+  // The middle of the pitch lies half-way between opposite corner flags.
+  const flag = (id: string): Spot => sports.PROP_SITES.find((q) => q.id === id)!;
+  for (const [a, b] of [['corner_sw', 'corner_ne'], ['corner_se', 'corner_nw']] as const) {
+    assert.ok(Math.hypot((flag(a).x + flag(b).x) / 2 - SPORT_SPOTS[0]!.x, (flag(a).z + flag(b).z) / 2 - SPORT_SPOTS[0]!.z) < 0.1, a);
+  }
+  const code = readdirSync(DIR).map((f) => readFileSync(DIR + f, 'utf8')).join('\n');
+  for (const q of [...sports.PROP_SITES, ...SPORT_SPOTS, ...KIOSK_SPOTS, ...LANTERN_SPOTS]) {
+    assert.ok(!code.includes(q.id), q.id + ' is written down in the module');
+    assert.doesNotMatch(code, new RegExp('x: *' + q.x + '\\b|z: *' + q.z + '\\b|' + q.x + ', *' + q.z + '\\b'), q.id);
+  }
+});
+
+test('88. V4: the pitch is heard up to its long sides, the other grounds at all their props, and two places of one kind are never in reach together', () => {
+  assert.deepEqual([SPORT_RADIUS_M, LANTERN_RADIUS_M, KIOSK_RADIUS_M], [42, 16, 16]);
+  assert.deepEqual(LIFE_PLACES_V4.map((p) => [p.kind, p.spots.length, p.radius]), [['sports_courts', 3, 42], ['night_lanterns', 12, 16], ['coffee_kiosks', 3, 16]]);
+  for (const { spots, radius } of LIFE_PLACES_V4) for (const a of spots) {
+    assert.ok(Number.isFinite(a.x) && Number.isFinite(a.z), a.id);
+    assert.ok(nearAnyPlace(a.x, a.z) && nearAnyPlace(a.x + radius * 0.99, a.z), a.id);
+    for (const b of spots) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2 * radius, a.id + ' ' + b.id);
+  }
+  const [pitch, ...others] = SPORT_SPOTS;
+  for (const ground of others) for (const q of sports.PROP_SITES) if (q.zone === ground.id) assert.ok(Math.hypot(q.x - ground.x, q.z - ground.z) < SPORT_RADIUS_M, q.id);
+  const flag = (id: string): Spot => sports.PROP_SITES.find((q) => q.id === id)!;
+  for (const [a, b] of [['corner_sw', 'corner_nw'], ['corner_se', 'corner_ne']] as const) {
+    assert.ok(Math.hypot((flag(a).x + flag(b).x) / 2 - pitch!.x, (flag(a).z + flag(b).z) / 2 - pitch!.z) < SPORT_RADIUS_M, a + ' ' + b);
+  }
+  assert.equal(nearAnyPlace(AWAY.x, AWAY.z), false);
+});
+
+test('89. V4: the lists of the first three versions stay as they were, and the new beds follow after them', () => {
+  assert.deepEqual([...BEDS_V4], ['sports_courts', 'night_lanterns', 'coffee_kiosks']);
+  assert.deepEqual(EVERY_BED, [...ALL_BEDS, ...BEDS_V4]);
+  for (const b of ALL_BEDS) assert.equal(EVERY_RECIPE[b], ALL_RECIPES[b]);
+  for (const b of BEDS_V4) assert.equal(EVERY_RECIPE[b], RECIPES_V4[b]);
+  assert.equal(LIFE_PLACES.length + LIFE_PLACES_V4.length, 13);
+  assert.equal(new Set([...LOOPS, ...LOOPS_V3, ...LOOPS_V4]).size, 17);
+});
+
+test('90. V4: all 18 new places are loudest at the place, get softer all the way and are 0 from their radius on', () => game((w) => {
+  for (const { key, sites, radius, clock, night } of PASTIMES) for (const q of sites) for (const [ux, uz] of [[1, 0], [0, -1], [-0.6, 0.8]] as const) {
+    mood(w, clock, night);
+    let before = Infinity;
+    for (let d = 0; d < radius; d += 0.5) {
+      w.to(q.x + ux * d, q.z + uz * d);
+      w.step(0);
+      const v = w.stats[key];
+      assert.ok(v > 0 && v < before && v <= 1, key + ' ' + q.id + ' ' + d + ' ' + v);
+      if (d === 0) assert.equal(v, 1, q.id);
+      before = v;
+    }
+    assert.ok(before < 0.02, key + ' fades out');
+    // The pitch begins less than a metre behind the reach of the gym.
+    for (const d of [radius + 0.001, radius + 0.5]) { w.to(q.x + ux * d, q.z + uz * d); w.step(0); assert.equal(w.stats[key], 0, q.id + ' ' + d); }
+  }
+}));
+
+test('91. V4: each new place is heard at the speakers, and out of reach the output is exactly 0, no voice is left and the context rests', () => game((w) => {
+  for (const { key, sites, clock, night } of PASTIMES) for (const q of sites) {
+    mood(w, clock, night);
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    assert.ok(w.stats[key] > 0.9 && w.stats.beds >= 1 && w.audio.output > 0.02, key + ' ' + q.id);
+    w.to(AWAY.x, AWAY.z);
+    w.run(1);
+    assert.deepEqual([w.audio.output, w.stats.beds, v4Of(w), w.audio.alive.length], [0, 0, 0, FIXED], q.id);
+    w.run(2);
+    assert.equal(w.audio.state, 'suspended');
+  }
+  assert.equal(w.made, 1, 'one context for all of them');
+}));
+
+test('92. V4: people play from 08:00 to 20:00 only, and never in the rain', () => {
+  assert.deepEqual([SPORT_OPENS_MIN, SPORT_CLOSES_MIN], [8 * 60, 20 * 60]);
+  for (let m = 0; m < 1440; m++) {
+    const v = sportStrength(m, 0);
+    assert.ok(m > 480 && m < 1200 ? v > 0 && v <= 1 : v === 0, m + ' ' + v);
+    assert.ok(Math.abs(sportStrength(m + 1, 0) - v) <= 0.1 + 1e-9, 'no jump at ' + m);
+    if (m >= 490 && m <= 1190) assert.equal(v, 1, String(m));
+    for (const rain of [0.12, 0.3, 1]) assert.equal(sportStrength(m, rain), 0, m + ' in the rain');
+  }
+  for (let r = 0; r < 0.2; r += 0.01) assert.ok(sportStrength(NOON, r + 0.01) <= sportStrength(NOON, r), 'less with every drop');
+  for (const v of BROKEN) assert.equal(sportStrength(v, 0) + sportStrength(NOON, v), 0);
+});
+
+test('93. V4: lanterns are heard as far as they shine, on dry nights only', () => {
+  for (let n = 0; n <= 1; n += 0.01) {
+    assert.equal(lanternStrength(n, 0), lanterns.glowOf(n), String(n));
+    for (const rain of [0.12, 0.5, 1]) assert.equal(lanternStrength(n, rain), 0);
+  }
+  assert.deepEqual([lanternStrength(0, 0), lanternStrength(lanterns.GLOW_FROM, 0), lanternStrength(lanterns.GLOW_FULL, 0), lanternStrength(1, 0)], [0, 0, 1, 1]);
+  assert.ok(lanternStrength((lanterns.GLOW_FROM + lanterns.GLOW_FULL) / 2, 0) > 0.4);
+  for (const v of BROKEN) assert.equal(lanternStrength(v, 0) + lanternStrength(1, v), 0);
+});
+
+test('94. V4: the kiosks sell from 08:00 to 21:00, in any weather', () => game((w) => {
+  assert.deepEqual([KIOSK_OPENS_MIN, KIOSK_CLOSES_MIN], [8 * 60, 21 * 60]);
+  for (let m = 0; m < 1440; m++) {
+    const v = kioskStrength(m);
+    assert.ok(m > 480 && m < 1260 ? v > 0 && v <= 1 : v === 0, m + ' ' + v);
+    assert.ok(Math.abs(kioskStrength(m + 1) - v) <= 0.1 + 1e-9, 'no jump at ' + m);
+    if (m >= 490 && m <= 1250) assert.equal(v, 1, String(m));
+  }
+  for (const v of BROKEN) assert.equal(kioskStrength(v), 0);
+  w.to(KIOSK.alone.x + 1, KIOSK.alone.z);
+  for (const rain of [0, 0.4, 1]) { mood(w, NOON, 0, rain); w.run(1); assert.ok(w.stats.coffee_kiosks > 0.9, 'rain ' + rain); }
+}));
+
+test('95. V4: in the game each kind keeps its own hours, night and weather, and a closed one has no voice', () => game((w) => {
+  const scenes: readonly [typeof PASTIMES[0], number, number, number, boolean][] = [
+    [SPORT, 479, 0, 0, false], [SPORT, 495, 0, 0, true], [SPORT, 1185, 0.5, 0, true], [SPORT, 1201, 1, 0, false], [SPORT, DEEP_NIGHT, 1, 0, false], [SPORT, NOON, 0, 0.5, false], [SPORT, NOON, 0, 1, false],
+    [LANTERN, NOON, 0, 0, false], [LANTERN, 1100, 0.3, 0, false], [LANTERN, 1200, 0.7, 0, true], [LANTERN, DEEP_NIGHT, 1, 0, true], [LANTERN, EVENING, 1, 0.5, false], [LANTERN, EVENING, 1, 1, false],
+    [KIOSK, 479, 0, 0, false], [KIOSK, 495, 0, 0, true], [KIOSK, 1245, 1, 0, true], [KIOSK, 1261, 1, 0, false], [KIOSK, DEEP_NIGHT, 1, 0, false], [KIOSK, NOON, 0, 1, true],
+  ];
+  for (const [p, clock, night, rain, open] of scenes) {
+    const label = p.key + ' ' + [clock, night, rain].join();
+    mood(w, clock, night, rain);
+    w.to(p.alone.x + 1, p.alone.z);
+    w.run(3);
+    assert.equal(w.stats[p.key] > 0.9, open, label);
+    assert.equal(w.audio.alive.some((n) => n.kind === 'source'), open, label);
+    if (!open) assert.equal(w.stats[p.key] + w.audio.output, 0, label);
+    assert.equal(v4Of(w), w.stats[p.key], 'no other new sound: ' + label);
+    assert.equal(w.stats.beds, open ? 1 : 0, label);
+  }
+}));
+
+test('96. V4: closing time, nightfall and the first rain fade a sound that is heard, and it comes back afterwards', () => game((w) => {
+  const change = (p: typeof PASTIMES[0], end: () => void): void => {
+    mood(w, p.clock, p.night);
+    w.to(p.alone.x + 1, p.alone.z);
+    w.run(3);
+    assert.ok(w.audio.output > 0.02, p.key);
+    end();
+    w.step();
+    assert.ok(w.audio.output > 0, 'no cut: ' + p.key);
+    w.run(1);
+    assert.deepEqual([w.audio.output, w.stats.beds, w.stats[p.key]], [0, 0, 0], p.key);
+    mood(w, p.clock, p.night);
+    w.run(4);
+    assert.ok(w.audio.output > 0.02, 'again: ' + p.key);
+  };
+  change(SPORT, () => { w.env.rain = 0.2; });
+  change(SPORT, () => { w.env.clockMinutes = 1200; });
+  change(LANTERN, () => { w.env.rain = 0.2; });
+  change(LANTERN, () => { w.env.night = 0; });
+  change(KIOSK, () => { w.env.clockMinutes = 1260; });
+  // Up to closing time with a running clock: softer all the way, without a jump.
+  mood(w, 1188, 0);
+  w.env.timeScale = 1;
+  w.to(SPORT.alone.x + 1, SPORT.alone.z);
+  let before = 1;
+  for (let i = 0; i < 260; i++) { w.step(0.05); const v = w.stats.sports_courts; assert.ok(v <= before && before - v < 0.02, w.env.clockMinutes + ' ' + v); before = v; }
+  assert.equal(before, 0);
+}));
+
+test('97. V4: the new loops are the same every time, finite, within -1..1, without a constant part and a seam, and worked out in small pieces', () => {
+  for (const n of LOOPS_V4) {
+    const a = makeLoop(n, 5);
+    assert.deepEqual(a, makeLoop(n, 5));
+    assert.notDeepEqual(a, makeLoop(n, 6));
+    let top = 0, sum = 0, step = 0, pieces = 0;
+    for (let i = 0; i < a.length; i++) { assert.ok(Number.isFinite(a[i])); top = Math.max(top, Math.abs(a[i]!)); sum += a[i]!; if (i) step = Math.max(step, Math.abs(a[i]! - a[i - 1]!)); }
+    assert.ok(top > 0.5 && top <= 0.95, n + ' ' + top);
+    assert.ok(Math.abs(sum / a.length) < 0.001, n);
+    assert.ok(Math.abs(a[0]! - a.at(-1)!) <= step, n + ' clicks at the seam');
+    for (const g = bakeLoop(n, 1); !g.next().done;) pieces++;
+    assert.ok(pieces >= 4, n + ' ' + pieces);
+  }
+});
+
+test('98. V4: a ball is a low thud that dies away quickly, again and again, with pauses', () => {
+  const x = makeLoop('bounce', 5);
+  assert.ok(shareOf(x, 40, 350) > 0.8, 'low: ' + shareOf(x, 40, 350));
+  const loud = outline(x);
+  const thuds = loud.flatMap((v, i) => (v > 0.15 && v >= Math.max(...loud.slice(Math.max(0, i - 8), i + 9)) ? [i] : []));
+  assert.ok(thuds.length >= 8 && thuds.length <= 40, 'thuds: ' + thuds.length);
+  for (const i of thuds) if (i + 20 < loud.length && !thuds.some((k) => k > i && k < i + 25)) assert.ok(loud[i + 20]! < loud[i]! * 0.12, 'dies away at ' + i);
+  assert.ok(loud.filter((v) => v < 0.02).length > loud.length * 0.4, 'pauses');
+});
+
+test('99. V4: beside the court a whistle near 2 kHz and cheers come now and then, far away and softer than the ball', () => {
+  const x = makeLoop('sideline', 5);
+  const second = (from: number, to: number): Float32Array => x.slice(from * LOOP_RATE, to * LOOP_RATE);
+  assert.ok(shareOf(second(1.15, 1.8), 1800, 2300) > 0.9, 'whistle');
+  assert.ok(shareOf(second(9.1, 9.7), 1800, 2300) > 0.9, 'whistle');
+  assert.ok(shareOf(second(4.4, 6), 100, 1500) > 0.9, 'cheers');
+  const loud = outline(x);
+  assert.ok(loud.filter((v) => v < 0.02).length > loud.length * 0.4, 'now and then');
+  // Neither ends at once: the stand answers.
+  assert.ok(rms(second(1.8, 2)) > 0.01 && rms(second(3, 4)) < 0.002);
+  const [ball, , side] = RECIPES_V4.sports_courts.layers;
+  assert.ok(ball!.loop === 'bounce' && side!.loop === 'sideline' && side!.gain < ball!.gain * 0.4 && side!.filter.type === 'lowpass' && side!.filter.hz <= 3000);
+});
+
+test('100. V4: lanterns rustle in groups over the low air of the lane, bells ring in the key of the campus, and nothing hisses', async () => {
+  const paper = makeLoop('paper', 5), bells = makeLoop('windbell', 5);
+  const loud = outline(paper), top = Math.max(...loud);
+  assert.ok(loud.filter((v) => v > top * 0.25).length > loud.length * 0.1 && loud.filter((v) => v < top * 0.05).length > loud.length * 0.15, 'groups with pauses');
+  const strongest = Array.from({ length: 160 }, (_, i) => 900 + i * 10).reduce((a, b) => (strengthAt(bells, b) > strengthAt(bells, a) ? b : a));
+  assert.ok(PENTATONIC_HZ.some((hz) => Math.abs(2 * hz - strongest) <= 10), String(strongest));
+  assert.ok(RECIPES_V4.night_lanterns.layers.every((l) => l.filter.hz <= 3000 && l.filter.type !== 'highpass'));
+  const { left } = await heardAt(LANTERN, EVENING, 1, 0);
+  assert.ok(shareOf(left, 40, 1000) > 0.5, 'low and middle: ' + shareOf(left, 40, 1000));
+  assert.ok(shareOf(left, 3500, 11500) < 0.02, 'no hiss: ' + shareOf(left, 3500, 11500));
+});
+
+test('101. V4: steam swells and sinks with pauses in between, and cups are short, clear touches', () => {
+  const steam = outline(makeLoop('espresso', 5)), top = Math.max(...steam);
+  const hissing = steam.map((v) => v > top * 0.1);
+  assert.ok(hissing.filter(Boolean).length > steam.length * 0.15 && hissing.filter(Boolean).length < steam.length * 0.4, 'now and then');
+  const begin = hissing.indexOf(true), full = steam.findIndex((v) => v > top * 0.6);
+  assert.ok(full - begin >= 8, 'it swells: ' + (full - begin) * 10 + ' ms');
+  const cups = makeLoop('cups', 5), clinks = outline(cups);
+  assert.ok(clinks.filter((v) => v > 0.1).length < clinks.length * 0.15, 'short');
+  assert.ok(clinks.filter((v, i) => v > 0.2 && !(clinks[i - 1]! > 0.2)).length >= 4, 'several');
+  assert.ok(shareOf(cups, 1600, 6500) > 0.95, 'clay: ' + shareOf(cups, 1600, 6500));
+  const [wand, china] = RECIPES_V4.coffee_kiosks.layers;
+  assert.ok(wand!.loop === 'espresso' && wand!.filter.type === 'bandpass' && china!.loop === 'cups' && china!.gain < wand!.gain);
+});
+
+test('102. V4: no new bed can pass 0.95, no filter rings and no sweep reaches 0 Hz', () => {
+  for (const name of BEDS_V4) {
+    const r = RECIPES_V4[name];
+    const worst = r.level * r.layers.reduce((n, l) => n + 0.95 * l.gain * (1 + (l.sway?.[1] ?? 0)), 0);
+    assert.ok(worst > 0 && worst <= 0.95, name + ' ' + worst);
+    for (const l of r.layers) {
+      assert.ok(l.filter.q <= 1 && (l.sway?.[1] ?? 0) < 1 && (l.rate ?? 1) >= 0.5 && (l.rate ?? 1) <= 2, name);
+      assert.ok((l.sweep ?? []).reduce((n, [, depth]) => n + depth, 0) < l.filter.hz * 0.6, name);
+    }
+    assert.ok(r.far < r.near);
+  }
+});
+
+test('103. V4, offline: each kind of place is heard, soft, finite, without clipping and the same every time', async () => {
+  for (const p of PASTIMES) {
+    const a = await heardAt(p, p.clock, p.night, 0, 1.5, 15);
+    assert.ok(a.peak > 0.03 && a.peak < 0.4, p.key + ' peak ' + a.peak);
+    assert.ok(a.rms > 0.004 && a.rms < 0.04, p.key + ' rms ' + a.rms);
+    assert.ok(a.left.every((v) => Number.isFinite(v) && Math.abs(v) <= 1), p.key);
+    const b = await heardAt(p, p.clock, p.night, 0, 1.5, 4);
+    assert.deepEqual(b.left, a.left.slice(0, b.left.length), p.key);
+  }
+});
+
+test('104. V4, offline: the samples get softer with the distance, lose their treble on the way and are exactly 0 beyond the radius', async () => {
+  for (const p of PASTIMES) {
+    const [near, middle, far, out] = [await heardAt(p, p.clock, p.night, 0, p.radius * 0.05), await heardAt(p, p.clock, p.night, 0, p.radius * 0.5), await heardAt(p, p.clock, p.night, 0, p.radius * 0.75), await heardAt(p, p.clock, p.night, 0, p.radius * 1.01)];
+    assert.ok(near!.rms > middle!.rms * 1.5 && middle!.rms > far!.rms * 1.8 && far!.rms > 0, p.key + ' ' + [near, middle, far].map((q) => q!.rms).join());
+    assert.equal(out!.peak, 0, p.key);
+    assert.ok(pitchOf(near!.left) > pitchOf(far!.left) * 1.1, p.key + ' treble');
+  }
+});
+
+test('105. V4, offline: out of hours, by day and in the rain every sample is exactly 0', async () => {
+  const silent: readonly [typeof PASTIMES[0], number, number, number][] = [
+    [SPORT, 420, 0, 0], [SPORT, 1230, 1, 0], [SPORT, DEEP_NIGHT, 1, 0], [SPORT, NOON, 0, 0.3], [SPORT, NOON, 0, 1],
+    [LANTERN, NOON, 0, 0], [LANTERN, 1080, 0.29, 0], [LANTERN, EVENING, 1, 0.3], [LANTERN, EVENING, 1, 1],
+    [KIOSK, 420, 0, 0], [KIOSK, 1290, 1, 0], [KIOSK, DEEP_NIGHT, 1, 0],
+  ];
+  for (const [p, clock, night, rain] of silent) assert.equal((await heardAt(p, clock, night, rain, 1.5, 4)).peak, 0, p.key + ' ' + [clock, night, rain].join());
+  const [dry, wet] = [await heardAt(KIOSK, NOON, 0, 0), await heardAt(KIOSK, NOON, 0, 1)];
+  assert.ok(Math.abs(wet.rms / dry.rms - 1) < 0.02, 'rain does not close a kiosk');
+});
+
+test('106. V4, offline: dusk brings the lanterns up slowly', async () => {
+  const dusk = (lanterns.GLOW_FROM + lanterns.GLOW_FULL) / 2;
+  const [half, full] = [await heardAt(LANTERN, 1130, dusk, 0), await heardAt(LANTERN, EVENING, 1, 0)];
+  assert.ok(Math.abs(half.rms / full.rms - lanterns.glowOf(dusk)) < 0.05, String(half.rms / full.rms));
+});
+
+test('107. V4, offline: all thirteen beds, the bus and all ten single sounds at once at full level stay below 0.95', () => {
+  const a = new Speakers();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 7);
+  e.setVolumes(1, 1);
+  e.setOpen(true);
+  for (let k = 0; k < 450; k++) {
+    e.beginFrame();
+    for (const b of EVERY_BED) e.setBed(b, 1, 0, 1, 1);
+    for (const n of ALL_SHOT_NAMES) { e.follow(n, 1, 0); e.shot(n, k % ALL_SHOTS[n].length, 1, 0); }
+    e.chime(k % 2, 1, 0);
+    a.pass(1 / 30);
+  }
+  assert.equal(e.beds, 13);
+  assert.ok(a.peak > 0.2 && a.peak <= 0.95, String(a.peak));
+  e.dispose();
+});
+
+test('108. V4: the new places are heard from their side, and turn with the camera', () => game((w) => {
+  for (const { alone: q, clock, night } of PASTIMES) {
+    mood(w, clock, night);
+    w.camera.matrixWorld.elements[0] = 1;
+    w.to(q.x - 6, q.z);
+    w.run(3);
+    assert.ok(w.audio.pans.length === 1 && w.audio.pans[0]! > 0.5, q.id);
+    w.to(q.x + 6, q.z);
+    w.run(0.3);
+    assert.ok(w.audio.pans[0]! < -0.5, q.id);
+    w.camera.matrixWorld.elements[0] = -1;
+    w.run(0.3);
+    assert.ok(w.audio.pans[0]! > 0.5, q.id);
+    w.to(AWAY.x, AWAY.z);
+    w.run(1);
+  }
+}));
+
+test('109. V4: pause, menu, room, sliders at 0, car and radio work on the new places as on the old ones', () => game((w) => {
+  settings.set('master', 1);
+  settings.set('ambience', 1);
+  for (const { alone: q, clock, night } of PASTIMES) {
+    mood(w, clock, night);
+    w.to(q.x + 1, q.z);
+    w.run(3);
+    const loops = (): number => { w.run(1.5); return Math.max(...w.audio.alive.filter((n) => n.kind === 'source' && n.loop).map((n) => w.audio.path(n))); };
+    const free = loops();
+    assert.ok(free > 0.02, q.id);
+    for (const key of ['master', 'ambience'] as const) {
+      settings.set(key, 0.5);
+      assert.ok(Math.abs(loops() / free - 0.25) < 0.1, 'squared slider: ' + loops() / free);
+      settings.set(key, 1);
+    }
+    w.me.vehicle = 9;
+    assert.ok(loops() < free * 0.8);
+    w.me.vehicle = null;
+    radioState.set({ station: 1, onPhone: true });
+    assert.ok(loops() < free * 0.5);
+    radioState.set({ station: 0, onPhone: false });
+    for (const screen of ['paused', 'title', 'map']) { w.hud.screen = screen; silentWithin(w, screen); assert.equal(v4Of(w), 0); w.hud.screen = 'playing'; w.run(3); assert.ok(w.audio.output > 0); }
+    w.ground.surface = 'indoor';
+    silentWithin(w, 'indoor');
+    w.ground.surface = 'stone';
+    w.run(3);
+    for (const key of ['master', 'ambience'] as const) { settings.set(key, 0); silentWithin(w, key); settings.set(key, 1); w.run(3); }
+    assert.ok(w.audio.output > 0);
+  }
+}));
+
+test('110. V4: without Web Audio, with a device that fails and in bare Node the new places never throw', async () => {
+  for (const options of [{ createContext: () => null }, { createContext: () => { throw new Error('no device'); } }, { createContext: undefined }]) await game((w) => {
+    for (const { key, sites, clock, night } of PASTIMES) for (const q of sites) {
+      mood(w, clock, night);
+      w.to(q.x + 1, q.z);
+      w.run(3, 0.1);
+      assert.ok(w.stats[key] > 0.9, q.id);
+    }
+    assert.deepEqual([w.stats.state, w.stats.beds, w.audio.nodes.length], ['headless', 0, 0]);
+    w.module.reset!(1);
+    w.run(1);
+  }, options);
+});
+
+test('111. V4: a context that the browser holds back gets no node, no buffer and no value from the new places', () => game(async (w) => {
+  w.audio.held = true;
+  for (const { alone: q, clock, night } of PASTIMES) { mood(w, clock, night); w.to(q.x + 1, q.z); w.run(5); }
+  await Promise.resolve();
+  assert.equal(w.audio.nodes.length + w.audio.buffers + w.audio.writes, 0);
+  w.audio.held = false;
+  w.run(4);
+  assert.ok(w.audio.output > 0.02, 'starts as soon as it may');
+}));
+
+test('112. V4: 20 000 random frames at the new places with NaN, Infinity and negative numbers keep every AudioParam finite and in range', () => game((w) => {
+  const rng = numbers(8642);
+  const pick = <T>(q: readonly T[]): T => q[Math.floor(rng() * q.length)]!;
+  const odd = (v: number): number => (rng() < 0.03 ? pick([NaN, Infinity, -Infinity, -1e300, 1e300, -5, 1e9]) : v);
+  const env = w.env as unknown as Record<string, number>;
+  const seen: Record<BedNameV4, number> = { sports_courts: 0, night_lanterns: 0, coffee_kiosks: 0 };
+  let p = SPORT, q: Spot = p.alone, most = 0;
+  for (let i = 0; i < 20000; i++) {
+    if (i % 500 === 0) { p = PASTIMES[(i / 500) % 3]!; q = pick(p.sites); mood(w, rng() < 0.7 ? p.clock : rng() * 1440, rng() < 0.7 ? p.night : rng(), rng() < 0.7 ? 0 : rng()); }
+    if (i % 50 === 0) { w.to(q.x + rng() * 24 - 12, q.z + rng() * 24 - 12); w.hud.screen = rng() < 0.95 ? 'playing' : 'paused'; }
+    const keep = { me: { ...w.me.position }, env: { ...w.env } };
+    w.me.position.x = odd(w.me.position.x);
+    w.me.position.z = odd(w.me.position.z);
+    for (const k of ['night', 'rain', 'wetness', 'clockMinutes', 'timeScale']) env[k] = odd(env[k]!);
+    w.camera.matrixWorld.elements[0] = odd(1);
+    w.audio.pass(1 / 30);
+    w.module.frame!.ui!({ frameDt: odd(1 / 30), alpha: 0, tick: i });
+    for (const k of BEDS_V4) { assert.ok(w.stats[k] >= 0 && w.stats[k] <= 1, k); if (w.stats[k] > 0) seen[k]++; }
+    most = Math.max(most, w.audio.alive.length);
+    Object.assign(w.me.position, keep.me);
+    Object.assign(w.env, keep.env);
+  }
+  assert.ok(Object.values(seen).every((n) => n > 1000), JSON.stringify(seen));
+  for (const v of w.audio.params) assert.ok(Number.isFinite(v.value), v.name);
+  assert.ok(most < 130, 'nodes do not pile up: ' + most);
+  const a = new FakeAudio();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 1);
+  for (const v of BROKEN) for (const k of BEDS_V4) { e.beginFrame(); e.setBed(k, v, v, v, v); }
+  assert.equal(e.beds, 0);
+  assert.equal(a.alive.length, FIXED);
+  e.dispose();
+}));
+
+test('113. V4: once a new place is heard, no frame makes a node or a buffer or writes a value, and it costs no more memory than an old one', () => game((w) => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const e = { frameDt: 1e-6, alpha: 0, tick: 0 };
+  const ui = w.module.frame!.ui!;
+  const bytes = (q: Spot, clock: number, night: number): number => {
+    mood(w, clock, night);
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    for (let i = 0; i < 20000; i++) ui(e);
+    let least = Infinity;
+    for (let k = 0; k < 5; k++) {
+      gc();
+      const before = process.memoryUsage().heapUsed;
+      for (let i = 0; i < 1000; i++) ui(e);
+      least = Math.min(least, (process.memoryUsage().heapUsed - before) / 1000);
+    }
+    return least;
+  };
+  const old = bytes(PHOTO, NOON, 0);
+  for (const { key, alone: q, clock, night } of PASTIMES) {
+    mood(w, clock, night);
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    // Thuds, whistles, bells and steam are part of the loops, so this holds for all of the 90 seconds.
+    const before = [w.audio.nodes.length, w.audio.buffers, w.audio.writes, w.audio.alive.length];
+    w.run(90);
+    assert.deepEqual([w.audio.nodes.length, w.audio.buffers, w.audio.writes, w.audio.alive.length], before, key);
+    const n = bytes(q, clock, night);
+    assert.ok(n < 2000 && n < old + 200, key + ' ' + n + ' bytes per frame, before ' + old);
+  }
+}));
+
+test('114. V4: loops are worked out one at a time, only where they are needed, and only once', () => game((w) => {
+  const visit = (p: typeof PASTIMES[0]): number => {
+    const before = w.audio.buffers;
+    mood(w, p.clock, p.night);
+    w.to(p.alone.x + 1, p.alone.z);
+    for (let i = 0; i < 150; i++) { const n = w.audio.buffers; w.step(); assert.ok(w.audio.buffers - n <= 1); }
+    return w.audio.buffers - before;
+  };
+  assert.equal(visit(SPORT), 2, 'bounce and sideline');
+  assert.equal(visit(LANTERN), 4, 'brown, pink, paper and windbell');
+  assert.equal(visit(KIOSK), 2, 'espresso and cups');
+  assert.equal(visit(SPORT) + visit(LANTERN) + visit(KIOSK), 0, 'each is made once');
+  assert.ok(w.audio.bytes < 7_000_000, 'memory: ' + w.audio.bytes);
+}));
+
+test('115. V4: dispose() and reset() in the middle of every new sound leave nothing behind, and can be repeated', () => withPage(async (_, on) => {
+  for (const { key, alone: q, clock, night } of PASTIMES) {
+    const w = world();
+    await w.module.init();
+    mood(w, clock, night);
+    w.to(q.x + 1, q.z);
+    w.run(3);
+    const stats = w.stats;
+    assert.ok(stats[key] > 0.9 && w.audio.alive.length > FIXED, key);
+    w.module.reset!(1);
+    w.module.reset!(1);
+    assert.deepEqual([w.audio.alive.length, stats[key]], [FIXED, 0], 'reset() ends it');
+    w.run(3);
+    assert.ok(w.audio.output > 0, 'and it comes back');
+    for (let i = 0; i < 3; i++) w.module.dispose();
+    assert.deepEqual([w.audio.alive.length, w.audio.closes, stats[key], stats.beds, stats.state], [0, 1, 0, 0, 'disposed'], key);
+    assert.ok(!('campusLifeSfxStats' in w.scene.userData));
+    assert.equal([...on.values()].reduce((n, h) => n + h.size, 0), 0);
+    for (const n of w.audio.nodes) {
+      assert.ok(n.outs.size === 0 && n.onended === null);
+      if (n.kind === 'source') assert.equal(n.buffer, null);
+      if (n.kind === 'source' || n.kind === 'oscillator') assert.ok(n.stopped >= 0);
+    }
+    const made = w.audio.nodes.length;
+    w.run(2);
+    assert.equal(w.audio.nodes.length, made, 'a disposed module does nothing');
+    w.audio.state = 'suspended';
+    await w.module.init();
+    w.run(3);
+    assert.ok(w.audio.output > 0, 'and it can start again');
+    w.module.dispose();
+    assert.equal(w.audio.alive.length, 0);
+  }
+}));

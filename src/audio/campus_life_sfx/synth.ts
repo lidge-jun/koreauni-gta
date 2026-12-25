@@ -22,12 +22,14 @@ const samples = (n: number): Samples => new Float32Array(new ArrayBuffer(n * 4))
 export const LOOPS = ['pink', 'brown', 'hiss', 'crackle', 'broth', 'glass', 'canvas', 'murmur'] as const;
 /** The engine of a scooter, the call of a cat and its purr. */
 export const LOOPS_V3 = ['idle', 'meow', 'purr'] as const;
+/** Balls on a court, whistle and cheers beside it, paper lanterns, wind bells, the steam wand of a kiosk and its cups. */
+export const LOOPS_V4 = ['bounce', 'sideline', 'paper', 'windbell', 'espresso', 'cups'] as const;
 /** 'string' is one plucked guitar string. */
-export type LoopName = (typeof LOOPS)[number] | (typeof LOOPS_V3)[number] | 'string';
+export type LoopName = (typeof LOOPS)[number] | (typeof LOOPS_V3)[number] | (typeof LOOPS_V4)[number] | 'string';
 /** These are played once from the beginning and never repeated. */
 export const ONCE: readonly LoopName[] = ['string', 'meow', 'purr'];
 /** The place in this list goes into the seed. */
-const SEEDED: readonly LoopName[] = [...LOOPS, ...LOOPS_V3];
+const SEEDED: readonly LoopName[] = [...LOOPS, ...LOOPS_V3, ...LOOPS_V4];
 
 function toPeak(x: Samples, peak: number): Samples {
   let sum = 0;
@@ -279,6 +281,183 @@ function* purr(n: number, rng: Rng): Baking {
   return toPeak(x, 0.9);
 }
 
+// ---- sports grounds, lantern strings and coffee kiosks. The pauses between their sounds are part of the loop, so that nothing has to be
+// made while somebody listens. Whatever is still ringing at the end runs on at the beginning.
+
+interface Strike {
+  readonly hz: number;
+  /** The pitch starts this many times higher and drops quickly. */ readonly bend: number;
+  /** Seconds until it has faded to 37 % */ readonly fade: number;
+  readonly attack: number;
+  readonly loud: number;
+}
+/** One struck tone, added to a loop. at: seconds. */
+function strike(x: Samples, at: number, s: Strike): void {
+  const start = Math.floor(at * LOOP_RATE);
+  const length = Math.min(x.length, Math.ceil(s.fade * 8 * LOOP_RATE));
+  let phase = 0;
+  for (let i = 0; i < length; i++) {
+    const t = i / LOOP_RATE;
+    phase += (TAU * s.hz * (1 + (s.bend - 1) * Math.exp(-t / 0.014))) / LOOP_RATE;
+    const k = (start + i) % x.length;
+    x[k] = x[k]! + Math.sin(phase) * s.loud * Math.min(1, t / s.attack) * Math.exp(-t / s.fade);
+  }
+}
+/** One soft puff of noise between two low-pass filters, added to a loop. dull, thin: 0..1 per sample, the upper and the lower end. */
+function puff(x: Samples, at: number, seconds: number, dull: number, thin: number, loud: number, rng: Rng): void {
+  const start = Math.floor(at * LOOP_RATE);
+  const length = Math.floor(seconds * LOOP_RATE);
+  let upper = 0;
+  let lower = 0;
+  for (let i = 0; i < length; i++) {
+    upper += (rng() * 2 - 1 - upper) * dull;
+    lower += (upper - lower) * thin;
+    const k = (start + i) % x.length;
+    x[k] = x[k]! + (upper - lower) * loud * Math.sin((Math.PI * i) / length) ** 2;
+  }
+}
+
+/** A ball on a hard court: dribbles, and now and then a ball that is left to bounce out. */
+function* bounce(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE - 0.5;
+  const thud = (at: number, loud: number): void => {
+    strike(x, at, { hz: 122 + 20 * rng(), bend: 1.7, fade: 0.042, attack: 0.003, loud });
+    puff(x, at, 0.034, 0.2, 0.02, loud * 2, rng);
+  };
+  let at = 0.1 + 0.3 * rng();
+  let phrase = 0;
+  while (at < end) {
+    const dropped = phrase++ % 3 === 1;
+    let gap = 0.42 + 0.12 * rng();
+    let loud = 0.75 + 0.25 * rng();
+    for (let left = dropped ? 7 : 3 + Math.floor(rng() * 3); left > 0 && at < end; left--) {
+      thud(at, loud * (dropped ? 1 : 0.8 + 0.2 * rng()));
+      at += gap * (dropped ? 1 : 0.94 + 0.12 * rng());
+      if (dropped) {
+        gap *= 0.78;
+        loud *= 0.74;
+      }
+      yield;
+    }
+    at += 0.5 + 0.9 * rng();
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Echoes from the stand: seconds, and share. They make whistle and cheers sound far away. */
+const ECHOES = [[0, 1], [0.13, 0.34], [0.29, 0.16]] as const;
+/** The whistle of the referee: seconds after the start of the loop, length, Hz. Two short calls, and one longer one. */
+const WHISTLES = [[1.2, 0.16, 2080], [1.48, 0.3, 2080], [9.1, 0.55, 1980]] as const;
+/** When the cheers begin in the loop, and how long one of them lasts, seconds. */
+const CHEERS_AT = [4.3, 11.2] as const;
+const CHEER_S = 1.9;
+const CHEER_VOICES = 7;
+function* sideline(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const add = (from: Samples, at: number, loud: number): void => {
+    for (const [late, share] of ECHOES) {
+      const start = Math.floor((at + late) * LOOP_RATE);
+      for (let i = 0; i < from.length; i++) x[(start + i) % n] = x[(start + i) % n]! + from[i]! * loud * share;
+    }
+  };
+  for (const [at, seconds, hz] of WHISTLES) {
+    const tone = samples(Math.floor(seconds * LOOP_RATE));
+    let phase = 0;
+    for (let i = 0; i < tone.length; i++) {
+      const t = i / LOOP_RATE;
+      // The pea in the whistle makes it warble.
+      const pea = Math.sin(TAU * 27 * t);
+      phase += (TAU * (hz + 38 * pea)) / LOOP_RATE;
+      tone[i] = Math.sin(phase) * (0.82 + 0.18 * pea) * Math.min(1, t / 0.035, (seconds - t) / 0.07);
+    }
+    add(tone, at, 0.42);
+    yield;
+  }
+  for (const at of CHEERS_AT) {
+    const crowd = samples(Math.floor(CHEER_S * LOOP_RATE));
+    for (let k = 0; k < CHEER_VOICES; k++) {
+      const length = Math.floor((0.62 + 0.2 * rng()) * crowd.length);
+      syllable(crowd, Math.floor(rng() * (crowd.length - length)), length, (k % 2 ? 240 : 150) * (0.88 + 0.3 * rng()), VOWELS[k % 3 ? 0 : 3], 0.6 + 0.4 * rng());
+      yield;
+    }
+    add(toPeak(crowd, 0.9), at, 1);
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Paper lanterns that brush against their cable when the wind takes them: groups of short, dull rustles. */
+function* paper(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.2 * rng(); at < end; at += 0.45 + 0.8 * rng()) {
+    const near = 0.45 + 0.55 * rng();
+    for (let left = 4 + Math.floor(rng() * 5); left > 0; left--) {
+      puff(x, at, 0.07 + 0.11 * rng(), 0.3, 0.06, near * (0.4 + 0.6 * rng()), rng);
+      at += 0.05 + 0.08 * rng();
+    }
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Small bells below the eaves, in the key of the campus bells. One to three touches, and long pauses. */
+function* windbell(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.4 + 0.6 * rng(); at < end - 0.6; at += 1.5 + 1.6 * rng()) {
+    let loud = 0.6 + 0.4 * rng();
+    for (let left = 1 + Math.floor(rng() * 3); left > 0; left--) {
+      const hz = 2 * PENTATONIC_HZ[Math.floor(rng() * 3)]!;
+      strike(x, at, { hz, bend: 1, fade: 0.34, attack: 0.006, loud });
+      strike(x, at, { hz: hz * 2.32, bend: 1, fade: 0.09, attack: 0.004, loud: loud * 0.1 });
+      loud *= 0.7;
+      at += 0.16 + 0.22 * rng();
+      yield;
+    }
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Steam that swells while milk is foamed: seconds after the start of the loop, length, strength. */
+const FOAMING = [[0.7, 2.1, 1], [7.4, 1.5, 0.8]] as const;
+function* espresso(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  for (const [at, seconds, loud] of FOAMING) {
+    const start = Math.floor(at * LOOP_RATE);
+    const length = Math.floor(seconds * LOOP_RATE);
+    let flutter = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / LOOP_RATE;
+      flutter += (rng() * 2 - 1 - flutter) * 0.002;
+      const swell = Math.min(1, t / 0.4, (seconds - t) / 0.45);
+      const k = (start + i) % n;
+      x[k] = x[k]! + (rng() * 2 - 1) * loud * swell * swell * (3 - 2 * swell) * safeClamp(0.8 + 6 * flutter, 0.4, 1, 0.8);
+      if (i % GRAIN_SLICE === GRAIN_SLICE - 1) yield;
+    }
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Cups that are put down on their saucers. Glazed clay rings high, not in whole multiples, and very briefly. */
+function* cups(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.3 + 0.4 * rng(); at < end - 0.4; at += 0.9 + 1.3 * rng()) {
+    const hz = 1750 + 900 * rng();
+    let loud = 0.6 + 0.4 * rng();
+    for (let left = 1 + Math.floor(rng() * 3); left > 0; left--) {
+      for (const [ratio, share, fade] of [[1, 0.6, 0.032], [1.52, 0.28, 0.02], [2.41, 0.12, 0.011]] as const) strike(x, at, { hz: hz * ratio, bend: 1, fade, attack: 0.002, loud: loud * share });
+      loud *= 0.55;
+      at += 0.07 + 0.08 * rng();
+    }
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
 /** Pitch of 'string' at its own speed, Hz. The string is a whole number of samples long, so it is not exactly the 220 Hz it is asked for. */
 export const STRING_HZ = LOOP_RATE / 109.5;
 
@@ -293,6 +472,12 @@ const MAKERS: Readonly<Record<Exclude<LoopName, 'pink'>, { readonly seconds: num
   idle: { seconds: 4, make: idle },
   meow: { seconds: MEOW_S, make: meow },
   purr: { seconds: PURR_S, make: purr },
+  bounce: { seconds: 8, make: bounce },
+  sideline: { seconds: 14, make: sideline },
+  paper: { seconds: 5, make: paper },
+  windbell: { seconds: 9, make: windbell },
+  espresso: { seconds: 13, make: espresso },
+  cups: { seconds: 7, make: cups },
   string: { seconds: 2, make: function* (n, rng) { return toPeak(string(220, n / LOOP_RATE, 0.3, LOOP_RATE, 1 + Math.floor(rng() * 1e6)), 0.9); } },
 };
 
@@ -414,6 +599,35 @@ export const RECIPES_V3: Readonly<Record<BedNameV3, Recipe>> = {
   ] },
 };
 export const ALL_RECIPES: Readonly<Record<LifeBedName, Recipe>> = { ...RECIPES, ...RECIPES_V3 };
+
+/** The beds of the fourth version, again apart from the lists above. */
+export const BEDS_V4 = ['sports_courts', 'night_lanterns', 'coffee_kiosks'] as const;
+export type BedNameV4 = (typeof BEDS_V4)[number];
+export type AnyBedName = LifeBedName | BedNameV4;
+export const EVERY_BED: readonly AnyBedName[] = [...ALL_BEDS, ...BEDS_V4];
+
+/** The loops of one bed have different lengths and speeds, so that together they hardly ever repeat. */
+export const RECIPES_V4: Readonly<Record<BedNameV4, Recipe>> = {
+  // A ball close by, another one on the far side, and now and then the whistle and the cheers of the stand.
+  sports_courts: { level: 0.5, far: 700, near: 4200, layers: [
+    { loop: 'bounce', gain: 0.5, filter: { type: 'lowpass', hz: 900, q: 0.5 }, sway: [0.037, 0.25] },
+    { loop: 'bounce', gain: 0.2, rate: 0.83, filter: { type: 'lowpass', hz: 420, q: 0.5 }, sway: [0.029, 0.5] },
+    { loop: 'sideline', gain: 0.15, filter: { type: 'lowpass', hz: 2400, q: 0.5 }, sway: [0.021, 0.4] },
+  ] },
+  // The air of a lane at night, paper lanterns that sway in it, and a small bell somewhere.
+  night_lanterns: { level: 0.4, far: 600, near: 3600, layers: [
+    { loop: 'brown', gain: 0.24, rate: 1.19, filter: { type: 'bandpass', hz: 210, q: 0.5 }, sway: [0.053, 0.3] },
+    { loop: 'pink', gain: 0.2, rate: 0.9, filter: { type: 'bandpass', hz: 560, q: 0.6 }, sway: [0.081, 0.35], sweep: [[0.047, 130], [0.113, 50]] },
+    { loop: 'paper', gain: 0.4, filter: { type: 'bandpass', hz: 950, q: 0.5 }, sway: [0.067, 0.35] },
+    { loop: 'windbell', gain: 0.1, filter: { type: 'lowpass', hz: 3000, q: 0.5 }, sway: [0.043, 0.3] },
+  ] },
+  // The steam wand, and cups behind the counter.
+  coffee_kiosks: { level: 0.4, far: 1400, near: 7500, layers: [
+    { loop: 'espresso', gain: 0.3, filter: { type: 'bandpass', hz: 2700, q: 0.7 }, sway: [0.031, 0.25] },
+    { loop: 'cups', gain: 0.2, filter: { type: 'lowpass', hz: 5200, q: 0.5 }, sway: [0.059, 0.35] },
+  ] },
+};
+export const EVERY_RECIPE: Readonly<Record<AnyBedName, Recipe>> = { ...ALL_RECIPES, ...RECIPES_V4 };
 
 // ---- the chime of a shelter
 

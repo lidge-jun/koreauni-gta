@@ -1,8 +1,8 @@
 /**
- * Where the food stalls, bus shelters, viewpoints, subway exits, café terraces, club tents, bike stations, cat shelters, food trucks and
- * pickup places of the campus are heard, and when. Pure functions without Web Audio.
+ * Where the food stalls, bus shelters, viewpoints, subway exits, café terraces, club tents, bike stations, cat shelters, food trucks,
+ * pickup places, sports grounds, lantern strings and coffee kiosks of the campus are heard, and when. Pure functions without Web Audio.
  *
- * No coordinate is written down here. The ten lists come from the modules that draw them. Everything that runs once per frame
+ * No coordinate is written down here. The thirteen lists come from the modules that draw them. Everything that runs once per frame
  * returns plain numbers or writes into an object of the caller, so it leaves no garbage behind.
  */
 
@@ -10,15 +10,19 @@ import { DELIVERY_ORDERS, PICKUP_HUBS, wantedAt } from '../../gameplay/anam_deli
 import { SHELTER_SITES } from '../../places/anam_bus_shelters/sites.ts';
 import { PATIO_SITES } from '../../places/anam_cafe_patios/sites.ts';
 import { STALL_SITES } from '../../places/anam_food_stalls/sites.ts';
+import { glowOf, LANTERN_SPANS } from '../../places/anam_night_lanterns/sites.ts';
 import { EXIT_SITES } from '../../places/anam_subway_craft/sites.ts';
+import { KIOSK_SITES } from '../../places/anam_v4_props_b2/sites.ts';
 import { BIKE_STATIONS } from '../../places/campus_bike_stations/sites.ts';
 import { SHELTER_SITES as CAT_SITES } from '../../places/campus_cat_shelters/sites.ts';
 import { BOOTH_SITES } from '../../places/campus_club_fair/sites.ts';
 import { smooth01 } from '../../places/campus_skies/sites.ts';
+import { PROP_SITES as SPORT_PROPS } from '../../places/campus_sports_craft/sites.ts';
 import { VIEW_SITES } from '../../places/campus_viewpoints/sites.ts';
 import { TRUCK_SITES } from '../../places/ku_signature_props/sites.ts';
 
 export { BIKE_STATIONS, BOOTH_SITES, CAT_SITES, EXIT_SITES, PATIO_SITES, PICKUP_HUBS, SHELTER_SITES, STALL_SITES, TRUCK_SITES, VIEW_SITES };
+export { KIOSK_SITES, LANTERN_SPANS, SPORT_PROPS };
 
 // ---- space
 
@@ -37,6 +41,10 @@ export const BIKE_RADIUS_M = 16;
 export const CAT_RADIUS_M = 16;
 export const TRUCK_RADIUS_M = 22;
 export const HUB_RADIUS_M = 24;
+/** A sports ground from its middle, a string of lanterns across a lane, and a coffee kiosk. */
+export const SPORT_RADIUS_M = 42;
+export const LANTERN_RADIUS_M = 16;
+export const KIOSK_RADIUS_M = 16;
 
 export interface Spot { readonly id: string; readonly x: number; readonly z: number }
 
@@ -93,10 +101,31 @@ export const LIFE_PLACES: readonly LifePlace[] = [
   { kind: 'food_truck', spots: TRUCK_SPOTS, radius: TRUCK_RADIUS_M },
   { kind: 'delivery_hub', spots: HUB_SPOTS, radius: HUB_RADIUS_M },
 ];
+
+// ---- the places of the fourth version. Their list stands apart, so that the one above stays as it is.
+
+/** The middle of the area that the equipment of one sports ground covers. On the football pitch the four corner flags set its size. */
+const middleOf = (zone: string): Spot => {
+  const props = SPORT_PROPS.filter((p) => p.zone === zone);
+  const half = (v: readonly number[]): number => (Math.min(...v) + Math.max(...v)) / 2;
+  return spot(zone, half(props.map((p) => p.x)), half(props.map((p) => p.z)));
+};
+/** One spot for each sports ground, in the order of campus_sports_craft. */
+export const SPORT_SPOTS: readonly Spot[] = [...new Set(SPORT_PROPS.map((p) => p.zone))].map(middleOf);
+/** Below the middle of every string of lanterns. */
+export const LANTERN_SPOTS: readonly Spot[] = LANTERN_SPANS.map((q) => spot(q.id, (q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2));
+export const KIOSK_SPOTS: readonly Spot[] = KIOSK_SITES.map((q) => spot(q.id, q.x, q.z));
+export const LIFE_PLACES_V4: readonly LifePlace[] = [
+  { kind: 'sports_courts', spots: SPORT_SPOTS, radius: SPORT_RADIUS_M },
+  { kind: 'night_lanterns', spots: LANTERN_SPOTS, radius: LANTERN_RADIUS_M },
+  { kind: 'coffee_kiosks', spots: KIOSK_SPOTS, radius: KIOSK_RADIUS_M },
+];
+
+const EVERY_PLACE: readonly LifePlace[] = [...LIFE_PLACES, ...LIFE_PLACES_V4];
 /** True while any of these places is in reach. */
 export function nearAnyPlace(x: number, z: number): boolean {
-  for (let i = 0; i < LIFE_PLACES.length; i++) {
-    const p = LIFE_PLACES[i]!;
+  for (let i = 0; i < EVERY_PLACE.length; i++) {
+    const p = EVERY_PLACE[i]!;
     if (nearest(p.spots, x, z, p.radius) >= 0) return true;
   }
   return false;
@@ -207,6 +236,25 @@ export const HUB_OPENS_MIN = 60 * HOURS.findIndex((h) => hubsBusy(h) && !hubsBus
 export const HUB_CLOSES_MIN = 60 * HOURS.findIndex((h) => !hubsBusy(h) && hubsBusy(h - 1));
 /** Food is ordered in any weather. */
 export const hubStrength = (clockMinutes: number): number => whileOpen(clockMinutes, HUB_OPENS_MIN, HUB_CLOSES_MIN);
+
+// ---- sports grounds, lantern strings and coffee kiosks, each 0..1
+
+/** Exactly 0 from the rain on that is heard on roofs. The first drops already send people away. */
+export const DRY_UNTIL_RAIN = 0.02;
+const onlyDry = (rain: number): number => (Number.isFinite(rain) ? 1 - smooth01(DRY_UNTIL_RAIN, CANOPY_RAIN_START, rain) : 0);
+
+/** People play from 08:00 to 20:00 while it is dry. */
+export const SPORT_OPENS_MIN = 480;
+export const SPORT_CLOSES_MIN = 1200;
+export const sportStrength = (clockMinutes: number, rain: number): number => whileOpen(clockMinutes, SPORT_OPENS_MIN, SPORT_CLOSES_MIN) * onlyDry(rain);
+
+/** The lanterns are heard as far as they shine, on dry nights. */
+export const lanternStrength = (night: number, rain: number): number => glowOf(night) * onlyDry(rain);
+
+/** The kiosks sell coffee from 08:00 to 21:00, below their awning in any weather. */
+export const KIOSK_OPENS_MIN = 480;
+export const KIOSK_CLOSES_MIN = 1260;
+export const kioskStrength = (clockMinutes: number): number => whileOpen(clockMinutes, KIOSK_OPENS_MIN, KIOSK_CLOSES_MIN);
 
 // ---- one train
 
