@@ -420,8 +420,8 @@ test('10. every other spot that answers E stays 3.5 m away from the edge of a st
   for (const d of DOG_SPECS) for (const [x, z] of [d.home, ...d.patrol]) farFrom(d.id, x, z, 1.8);
 });
 
-test('11. all 33 street events keep every one of their spots, and the three that make music start 15 m away', () => {
-  assert.equal(EVENTS.length, 33);
+test('11. all 40 street events keep every one of their spots, and the three that make music start 15 m away', () => {
+  assert.equal(EVENTS.length, 40);
   for (const e of EVENTS) for (const [name, q] of Object.entries(e.spots)) farFrom(e.id + '.' + name, q.x, q.z, MIN_SPOT_CLEARANCE_M);
   for (const id of ['cs-busking', 'cp-minju-night-cheer', 'cp-inchon-strings']) {
     const e = EVENTS.find((q) => q.id === id)!, at = e.spots[e.at];

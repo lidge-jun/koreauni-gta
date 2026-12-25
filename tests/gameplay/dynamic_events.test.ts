@@ -29,6 +29,10 @@ import { JOB_SPOTS, PRESS_SITES } from '../../src/gameplay/campus_jobs/catalog.t
 import { QUIZ_SPOTS } from '../../src/gameplay/campus_quiz/index.ts';
 import { STOPS } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { SPORT_SPOTS } from '../../src/gameplay/campus_sports/catalog.ts';
+import { MARKED_PLACES } from '../../src/gameplay/anam_delivery_express/index.ts';
+import { SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { COURSES } from '../../src/gameplay/campus_running_club/catalog.ts';
+import { TIGER_BADGES } from '../../src/gameplay/tiger_badges/catalog.ts';
 import { checkContent } from '../../src/gameplay/content.ts';
 import type { Content } from '../../src/gameplay/content.ts';
 import { checkCatalog, EVENT_COUNT, failsOf, inSeason, MOST_ACTIVE, pointsAt, TRIGGER_M, within, ZONES } from '../../src/gameplay/dynamic_events/catalog.ts';
@@ -46,6 +50,16 @@ import { allInteractionPoints } from '../../src/gameplay/world_interactions/cata
 import { createInput } from '../../src/input/keyboard.ts';
 import { createModule as physicsModule } from '../../src/physics/module.ts';
 import { SHELTER_SITES } from '../../src/places/anam_bus_shelters/sites.ts';
+import { PATIO_SITES } from '../../src/places/anam_cafe_patios/sites.ts';
+import { FLEET_SITES } from '../../src/places/anam_parked_fleet/sites.ts';
+import { EXIT_SITES } from '../../src/places/anam_subway_craft/sites.ts';
+import { PROP_SITES as V4_SITES } from '../../src/places/anam_v4_props_b2/sites.ts';
+import { BIKE_STATIONS } from '../../src/places/campus_bike_stations/sites.ts';
+import { BUSKING_SITES } from '../../src/places/campus_busking/sites.ts';
+import { SHELTER_SITES as CAT_SITES } from '../../src/places/campus_cat_shelters/sites.ts';
+import { BOOTH_SITES } from '../../src/places/campus_club_fair/sites.ts';
+import { HISTORY_SITES } from '../../src/places/campus_history_walk/sites.ts';
+import { PROP_SITES as SIGNATURE_SITES } from '../../src/places/ku_signature_props/sites.ts';
 import { STALL_SITES } from '../../src/places/anam_food_stalls/sites.ts';
 import { site as centralPlaza } from '../../src/places/campus/generated/central_plaza.ts';
 import { toGame } from '../../src/places/campus/landmark.ts';
@@ -75,9 +89,9 @@ function kerb(x: number, z: number): { edge: number; middle: number; width: numb
 const spots = (d: EventDef): [string, EventSpot][] => Object.entries(d.spots);
 const nextTo = (x: number, z: number, r: number): string | null => { for (let i = 0; i < 16; i++) for (const k of [0, r]) { const b = world.buildingAt(x + Math.sin(i / 16 * Math.PI * 2) * k, z + Math.cos(i / 16 * Math.PI * 2) * k); if (b) return b.name ?? b.id; } return null; };
 
-test('there are 33 events: 7 on Chamsari-gil, 6 around the gate and the junction, 6 behind the law school, 6 at the hospital and 8 on campus', () => {
+test('there are 40 events: 8 on Chamsari-gil, 7 around the gate and the junction, 7 behind the law school, 7 at the hospital and 11 on campus', () => {
   assert.equal(events.length, EVENT_COUNT); assert.deepEqual(events.map((d) => d.no), Array.from({ length: EVENT_COUNT }, (_, i) => i + 1));
-  assert.deepEqual(Object.fromEntries(Object.keys(ZONES).map((z) => [z, events.filter((d) => d.zone === z).length])), { chamsari: 7, godae: 6, beophu: 6, hospital: 6, campus: 8 });
+  assert.deepEqual(Object.fromEntries(Object.keys(ZONES).map((z) => [z, events.filter((d) => d.zone === z).length])), { chamsari: 8, godae: 7, beophu: 7, hospital: 7, campus: 11 });
   for (const d of events) assert.ok(d.steps.length > 0 && d.success.length > 0 && failsOf(d).every((r) => d.fail[r]), d.id);
 });
 test('every spot of all events lies on open ground outside buildings, people off the carriageway and vehicles clear of its middle', () => {
@@ -93,22 +107,50 @@ test('every spot of all events lies on open ground outside buildings, people off
 });
 test('the first 27 events are what they were before the campus got its own six', () => {
   assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 27))).digest('hex'), 'b96b64defa2eb3f14794465b62f8c8cc7f4e7612c801ca0d800529ada8470d15');
-  assert.deepEqual(events.slice(27).map((d) => [d.no, d.id, d.zone]), [[28, 'cp-coffee-cart', 'campus'], [29, 'cp-midterm-notes', 'campus'], [30, 'cp-inchon-strings', 'campus'], [31, 'cp-hana-club-flyer', 'campus'], [32, 'cp-aegineung-cat', 'campus'], [33, 'cp-minju-night-cheer', 'campus']]);
+  assert.deepEqual(events.slice(27, 33).map((d) => [d.no, d.id, d.zone]), [[28, 'cp-coffee-cart', 'campus'], [29, 'cp-midterm-notes', 'campus'], [30, 'cp-inchon-strings', 'campus'], [31, 'cp-hana-club-flyer', 'campus'], [32, 'cp-aegineung-cat', 'campus'], [33, 'cp-minju-night-cheer', 'campus']]);
 });
 test('the new campus events keep 3.5 m from whatever else stands or answers E on campus, and room to walk past', () => {
   type Mark = readonly [id: string, x: number, z: number]; const mark = (group: string, l: readonly { id: string; x: number; z: number }[]): Mark[] => l.map((q) => [group + ' ' + q.id, q.x, q.z]), bad: string[] = [];
   const near: Mark[] = [...mark('board', BOARD_SITES), ...BOARD_SITES.map((q): Mark => ['reader of ' + q.id, q.x + Math.sin(q.yaw) * 2, q.z + Math.cos(q.yaw) * 2]), ...mark('clock', CLOCK_SITES), ...mark('viewpoint', VIEW_SITES), ...mark('stall', STALL_SITES), ...mark('shelter', SHELTER_SITES), ...mark('monument', allCampusMonumentSites()), ['cheer stage', CHEER_SPOT[0], CHEER_SPOT[1]],
     ...[...QUIZ_SPOTS, ...STOPS, ...JOB_SPOTS, ...PRESS_SITES, ...allInteractionPoints(), ...allHabitatSpots()].map((q): Mark => [q.id, q.at[0], q.at[1]]), ...SPORT_SPOTS.map((q): Mark => [q.kind, q.at[0], q.at[1]]), ...DOG_SPECS.flatMap((q) => [q.home, ...q.patrol].map((p): Mark => [q.id, p[0], p[1]])), ...events.slice(0, 27).flatMap((d) => spots(d).map(([n, q]): Mark => [d.id + '.' + n, q.x, q.z]))];
   assert.ok(near.length > 300, near.length + ' marks'); assert.ok(near.every(([, x, z]) => Number.isFinite(x) && Number.isFinite(z)));
-  for (const d of events.slice(27)) for (const [n, q] of spots(d)) {
+  for (const d of events.slice(27, 33)) for (const [n, q] of spots(d)) {
     assert.equal(q.on, 'walk'); for (const [id, x, z] of near) { const m = Math.hypot(x - q.x, z - q.z); if (m < 3.5) bad.push(d.id + '.' + n + ' is ' + m.toFixed(2) + ' m from ' + id); } if (kerb(q.x, q.z).edge < 0.8) bad.push(d.id + '.' + n + ' stands at the kerb');
     const c = d.cast.find((k) => k.at === n && k.pace); if (c) { const to = d.spots[c.pace!], m = Math.hypot(to.x - q.x, to.z - q.z); for (let i = 0; i <= m; i += 0.4) { const x = q.x + (to.x - q.x) * i / m, z = q.z + (to.z - q.z) * i / m, g = world.ground(x, z); if (!g || g.placeId !== null || g.surface === 'water' || g.surface === 'stairs' || nextTo(x, z, 0.45) || kerb(x, z).edge < 0) bad.push(d.id + '.' + c.id + ' cannot walk at ' + x.toFixed(1) + ', ' + z.toFixed(1)); } }
   }
-  const starts = events.map((d) => ({ d, q: d.spots[d.at] })); for (const a of starts.slice(27)) for (const b of starts) if (a !== b && Math.hypot(a.q.x - b.q.x, a.q.z - b.q.z) < APART_M) bad.push(a.d.id + ' starts beside ' + b.d.id); assert.deepEqual(bad, []);
+  const starts = events.map((d) => ({ d, q: d.spots[d.at] })); for (const a of starts.slice(27, 33)) for (const b of starts) if (a !== b && Math.hypot(a.q.x - b.q.x, a.q.z - b.q.z) < APART_M) bad.push(a.d.id + ' starts beside ' + b.d.id); assert.deepEqual(bad, []);
 });
 test('the campus has something to offer from morning to night, and the cat waits for rain only', () => {
-  const open = (minutes: number, weather: Weather): string[] => events.filter((d) => d.no > 27 && inSeason(d.when, { clockMinutes: minutes, weather })).map((d) => d.id);
+  const open = (minutes: number, weather: Weather): string[] => events.filter((d) => d.no > 27 && d.no <= 33 && inSeason(d.when, { clockMinutes: minutes, weather })).map((d) => d.id);
   assert.deepEqual(open(540, 'clear'), ['cp-coffee-cart']); assert.deepEqual(open(720, 'cloudy'), ['cp-coffee-cart', 'cp-midterm-notes', 'cp-hana-club-flyer']); assert.deepEqual(open(1080, 'clear'), ['cp-midterm-notes', 'cp-inchon-strings']); assert.deepEqual(open(1260, 'clear'), ['cp-minju-night-cheer']); for (let h = 0; h < 24; h++) assert.deepEqual(open(h * 60, 'rain'), ['cp-aegineung-cat']);
+});
+test('the first 33 events are what they were before #34 to #40 came, and the seven new ones are spread over all five parts of town', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 33))).digest('hex'), '9786210bf8a4c1bcc04d6ed3353ce9689de5c59f1afc3311c942ad991e25cea2');
+  assert.deepEqual(events.slice(33).map((d) => [d.no, d.id, d.zone, d.steps.map((q) => q.do).join(' ')]), [
+    [34, 'cp-snack-id-cat', 'campus', 'talk follow gather talk'], [35, 'cp-sunset-amp', 'campus', 'talk place rhythm talk'], [36, 'cs-midnight-soup', 'chamsari', 'talk carry'], [37, 'gu-moving-relay', 'beophu', 'haul haul talk'],
+    [38, 'og-shower-escort', 'godae', 'talk escort talk'], [39, 'hp-blood-relay', 'hospital', 'talk carry talk carry'], [40, 'cp-finals-snack', 'campus', 'talk place place talk'],
+  ]);
+  assert.deepEqual(new Set(events.slice(33).map((d) => d.zone)), new Set(Object.keys(ZONES)));
+});
+test('#34 to #40 keep 3.5 m from every neighbour and every older event, 15 m from the busking stages, and start apart from all others', () => {
+  type Mark = readonly [id: string, x: number, z: number]; const mark = (group: string, l: readonly { id: string; x: number; z: number }[]): Mark[] => l.map((q) => [group + ' ' + q.id, q.x, q.z]), pair = (group: string, l: readonly { id: string; at: readonly number[] }[]): Mark[] => l.map((q) => [group + ' ' + q.id, q.at[0], q.at[1]]), bad: string[] = [];
+  const groups: Record<string, Mark[]> = {
+    cat_shelters: mark('cat shelter', CAT_SITES), busking: mark('busking', BUSKING_SITES), history: mark('history', HISTORY_SITES), running: COURSES.flatMap((c) => [c.start, ...c.checkpoints.map((q) => q.at)].map((p): Mark => ['run ' + c.id, p[0], p[1]])), delivery: pair('delivery', MARKED_PLACES), signature: mark('signature', SIGNATURE_SITES), v4: mark('v4', V4_SITES),
+    fair: mark('fair', BOOTH_SITES), bikes: mark('bikes', BIKE_STATIONS), patios: mark('patio', PATIO_SITES), subway: EXIT_SITES.map((q): Mark => ['exit ' + q.id, q.stairs.x, q.stairs.z]), fleet: mark('fleet', FLEET_SITES), traps: SPEED_TRAPS.map((q): Mark => ['trap ' + q.id, q.pole[0], q.pole[1]]), badges: pair('badge', TIGER_BADGES),
+    boards: mark('board', BOARD_SITES), readers: BOARD_SITES.map((q): Mark => ['reader of ' + q.id, q.x + Math.sin(q.yaw) * 2, q.z + Math.cos(q.yaw) * 2]), clocks: mark('clock', CLOCK_SITES), views: mark('viewpoint', VIEW_SITES), stalls: mark('stall', STALL_SITES), shelters: mark('shelter', SHELTER_SITES), monuments: mark('monument', allCampusMonumentSites()), festival: [['cheer stage', CHEER_SPOT[0], CHEER_SPOT[1]]],
+    quiz: pair('quiz', QUIZ_SPOTS), stops: pair('stop', STOPS), jobs: pair('job', JOB_SPOTS), press: pair('press', PRESS_SITES), interactions: pair('interaction', allInteractionPoints()), animals: pair('animal', allHabitatSpots()), sports: SPORT_SPOTS.map((q): Mark => [q.kind, q.at[0], q.at[1]]), dogs: DOG_SPECS.flatMap((q) => [q.home, ...q.patrol].map((p): Mark => [q.id, p[0], p[1]])),
+    map: [all.map.kiosks, all.map.wardrobes, all.map.tigers, all.map.shops, all.map.goods, all.map.homes, all.map.eats, all.map.cats, all.map.rides].flat().map((q): Mark => [q.id, q.at[0], q.at[1]]), offers: [...all.activities, ...all.missions].map((q): Mark => [q.id, q.at[0], q.at[1]]), events: events.slice(0, 33).flatMap((d) => spots(d).map(([n, q]): Mark => [d.id + '.' + n, q.x, q.z])),
+  };
+  for (const [name, l] of Object.entries(groups)) { assert.ok(l.length > 0, name + ' has places'); assert.ok(l.every(([, x, z]) => Number.isFinite(x) && Number.isFinite(z)), name); } const near = Object.values(groups).flat(); assert.ok(near.length > 700, near.length + ' marks');
+  const fresh = events.slice(33); for (const [i, d] of fresh.entries()) for (const [n, q] of spots(d)) {
+    for (const [id, x, z] of near) { const m = Math.hypot(x - q.x, z - q.z); if (m < 3.5) bad.push(d.id + '.' + n + ' is ' + m.toFixed(2) + ' m from ' + id); } for (const e of fresh.slice(i + 1)) for (const [k, p] of spots(e)) if (Math.hypot(p.x - q.x, p.z - q.z) < 3.5) bad.push(d.id + '.' + n + ' is beside ' + e.id + '.' + k);
+    for (const b of BUSKING_SITES) if (Math.hypot(b.x - q.x, b.z - q.z) < 15) bad.push(d.id + '.' + n + ' is in the music of ' + b.id); if (q.on === 'walk' ? kerb(q.x, q.z).edge < 0.8 : d.id !== 'gu-moving-relay') bad.push(d.id + '.' + n + ' stands at the kerb');
+  }
+  const starts = events.map((d) => ({ d, q: d.spots[d.at] })); for (const a of starts.slice(33)) for (const b of starts) if (a !== b && Math.hypot(a.q.x - b.q.x, a.q.z - b.q.z) < APART_M) bad.push(a.d.id + ' starts beside ' + b.d.id); assert.deepEqual(bad, []);
+});
+test('#34 to #40 come at hours and in weather that fit: sunset, night, shower, and blood at any time', () => {
+  const open = (minutes: number, weather: Weather): number[] => events.filter((d) => d.no > 33 && inSeason(d.when, { clockMinutes: minutes, weather })).map((d) => d.no);
+  assert.deepEqual(open(600, 'clear'), [34, 37, 39]); assert.deepEqual(open(1100, 'cloudy'), [34, 35, 37, 39]); assert.deepEqual(open(1300, 'clear'), [36, 39, 40]); assert.deepEqual(open(60, 'clear'), [36, 39, 40]); assert.deepEqual(open(300, 'clear'), [39]); assert.deepEqual(open(720, 'rain'), [38, 39]); assert.deepEqual(open(1300, 'rain'), [36, 38, 39]);
 });
 test('nobody stands inside the furniture of the street, and everybody can be reached on foot', () => {
   const bad: string[] = [], stands = [...STANDS.map((q) => ({ x: q.x, z: q.z, r: Math.min(...sizeOf(q.model).slice(0, 2)) + 0.15, id: q.id })), ...HEROES.filter((q) => q.fixedY === null).map((q) => ({ x: q.x, z: q.z, r: 0.9, id: q.id }))];
@@ -206,6 +248,8 @@ class Person {
     while (this.route.length > 1 && this.gap(this.route[0]) < 1.1) this.route.shift(); const left = this.gap(this.route[0]) + this.route.length * 3; if (left < this.best - 0.3) { this.best = left; this.bestAt = this.n; } this.face(this.route[0]);
     if (this.n - this.bestAt > 80) { this.side = -this.side; this.t.yaw(Math.atan2(-(this.route[0].x - me.x), -(this.route[0].z - me.z)) + this.side * 1.3); this.t.s.input.inject('moveForward', 1, 30); await this.t.step(30); this.route = []; return; } this.t.s.input.inject('moveForward', 1, ticks); if (run) this.t.s.input.inject('sprint', 1, ticks); await this.t.step(ticks);
   }
+  /** Plays with the keys until something is so, or the event is over. */
+  async until(there: () => boolean, most = 60 * 240): Promise<void> { for (const from = this.r.t; this.r.phase !== 'over' && !there(); ) { if ((this.r.t - from) * 60 > most) throw new Error(this.r.def.id + ': stuck at step ' + this.r.index); await this.act(); } }
   /** Answers the prompt of the event, if it is on screen. */
   async use(): Promise<boolean> { const p = this.t.s.hud.prompt; if (!p || p.key !== 'E' || !this.r.stage.actions.some((a) => a.text() === p.text)) return false; await this.t.press('interact'); return true; }
   async play(most = 60 * 240): Promise<void> {
@@ -214,7 +258,7 @@ class Person {
   private async act(): Promise<void> {
     const { r, t } = this, q = r.step!, target = r.stage.target?.at, wait = async (n = 2): Promise<void> => { this.n += n; await t.step(n); }; if (!target) { await wait(); return; }
     switch (q.do) {
-      case 'rhythm': if (r.phase === 'live') { if (!(await this.use())) await this.toward(target, false); } else if (r.stage.gauge?.label === '지금!') { await this.use(); await wait(4); } else await wait(1); return;
+      case 'rhythm': if (r.phase === 'live' || r.stage.gauge === null) { if (!(await this.use())) await this.toward(target, false); } else if (r.stage.gauge?.label === '지금!') { await this.use(); await wait(4); } else await wait(1); return;
       case 'signal': if (r.phase === 'live' || this.gap(target) > 2.5) { if (!(await this.use())) await this.toward(target, false); } else if (r.stage.gauge?.label === '차가 멈췄다!') { await this.use(); await wait(10); } else await wait(1); return;
       case 'chase': if (this.gap(target) < 1.7) { this.face(target); t.s.input.inject('moveForward', 1, 3); t.s.input.inject('sprint', 1, 3); await t.press('shove'); this.n += 4; } else await this.toward(target, true); return;
       case 'tame': if (this.gap(target) > 2.1 && !(await this.use())) await this.toward(target, false); else if (!(await this.use())) await wait(5); return;
@@ -256,6 +300,22 @@ for (const d of events) test(d.no + '. ' + d.id + ' is solved with the keys, on 
   assert.ok(t.d().waits(d.id) > d.cooldownS - 60 || t.d().closed(d) === 'running'); const saved = JSON.parse([...t.storage.values()][0]) as SaveV1; assert.equal(saved.progress[solvedKey(d.id)], 1, 'the save knows it');
   // Then the street is as it was: nobody left, nothing in the way, legs free again.
   const c = outside(d, 90); if (t.s.entities.get(t.s.entities.playerId)!.vehicle !== null) { t.s.input.inject('handbrake', 1, 90); await t.step(90); await t.press('interact'); await t.step(20); } await t.at(c.x, c.z); await t.step(60 * 4); assert.equal(t.d().runs.length, 0); for (const k of Object.values(EntityKind)) for (const e of t.s.entities.all(k)) assert.ok(!e.tags.has('event'), e.archetype + ' was left behind'); assert.equal(t.d().closed(d) === 'cooldown' || t.d().waits(d.id) > 0, true, 'it does not come back at once'); assert.deepEqual(t.errors, []);
+});
+for (const d of events.slice(33)) for (const reason of failsOf(d)) test(d.no + '. ' + d.id + ' is lost with the keys: ' + reason, async () => {
+  const { t, r } = await start(d.id, { progress: { fame: 10 } }), me = new Person(t, r), on = (...kinds: string[]) => (): boolean => r.phase === 'engaged' && kinds.includes(r.step?.do ?? ''), idle = async (): Promise<void> => { for (let i = 0; i < 400 && r.phase !== 'over'; i++) await t.step(30); };
+  switch (reason) {
+    case 'time': await me.until(() => r.phase === 'engaged' && r.step?.limitS !== undefined); assert.notEqual(r.phase, 'over'); await t.step(2); assert.ok(t.s.hud.timer && t.s.hud.objective, 'task and clock are on screen'); await idle(); break;
+    case 'left': await me.until(() => r.phase === 'engaged' && r.index > 0 || r.carrying !== null); await t.at(-140, -100); await t.step(4); break;
+    case 'hurt': { const who = d.steps.flatMap((q) => (q.do === 'talk' ? [q.with] : []))[0]; for (let i = 0; i < 400 && r.phase !== 'over'; i++) { const w = r.where(who); if (me.gap(w) > 1.4) await me.toward(w, false); else { me.face(w); t.s.input.inject('moveForward', 1, 3); await t.press('shove'); await t.step(34); } } break; }
+    case 'downed': await me.until(() => r.phase === 'engaged'); await t.step(30); t.s.events.emit('entity.damaged', { target: me.me.id, source: null, amount: 200, cause: 'fall' }); await t.step(4); break;
+    case 'offbeat': await me.until(() => r.step?.do === 'rhythm' && r.stage.gauge !== null); await idle(); break;
+    case 'broken': await me.until(on('carry')); for (let i = 0; i < 400 && r.phase !== 'over'; i++) { me.face({ x: me.me.position.x + (i % 40 < 20 ? 0.2 : -0.2), z: me.me.position.z + (i % 40 < 20 ? 5 : -5) }); t.s.input.inject('moveForward', 1, 8); t.s.input.inject('sprint', 1, 8); await t.step(8); } break;
+    case 'lost': if (d.steps.some((q) => q.do === 'follow')) { await me.until(on('follow')); for (let i = 0; i < 2000 && r.phase !== 'over'; i++) { const w = r.stage.target!.at; if (me.gap(w) > 1.2) await me.toward(w, true); else { me.face({ x: me.me.position.x - 3, z: me.me.position.z + 5 }); t.s.input.inject('moveForward', 1, 30); t.s.input.inject('sprint', 1, 30); await t.step(30); } } }
+      else { await me.until(on('escort')); for (let i = 0; i < 2000 && r.phase !== 'over'; i++) await me.toward(i % 160 < 80 ? { x: r.start.x + 14, z: r.start.z } : { x: r.start.x - 8, z: r.start.z - 6 }, true); } break;
+    default: assert.fail('nobody tried to lose ' + d.id + ' by ' + reason);
+  }
+  assert.deepEqual(r.outcome, { ok: false, reason }, d.id + ' at step ' + r.index); await t.step(3); assert.ok(t.s.hud.toasts.some((q) => q.body === d.fail[reason][1]), 'says why'); assert.ok(!t.log.some((x) => x.k === 'money.changed' && x.e.delta > 0 && x.e.reason === 'event:' + d.id), 'pays nothing');
+  assert.equal(inspect().progress[solvedKey(d.id)], undefined); assert.equal(r.carrying, null, 'empty hands'); assert.ok(t.d().waits(d.id) > 0, 'it rests'); assert.equal(t.s.hud.objective, null, 'the task is off the screen'); assert.deepEqual(t.errors, []);
 });
 test('nobody steps in: the event packs up behind the player and may come back soon', async () => {
   const { t, d } = await start('cs-drunk-quarrel'), c = outside(d, FORGET_M + 8), before = inspect().hud.money; await t.at(c.x, c.z); await t.step(30); assert.equal(t.d().runs.length, 0); assert.ok(t.d().waits(d.id) > AFTER_IGNORED_S - 3 && t.d().waits(d.id) <= AFTER_IGNORED_S); assert.equal(inspect().hud.money, before);

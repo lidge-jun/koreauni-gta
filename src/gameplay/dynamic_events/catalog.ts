@@ -69,7 +69,7 @@ export interface EventDef {
 }
 export interface Catalog { version: 1; events: readonly EventDef[] }
 
-export const TRIGGER_M = 75, MOST_ACTIVE = 2, EVENT_COUNT = 33;
+export const TRIGGER_M = 75, MOST_ACTIVE = 2, EVENT_COUNT = 40;
 /** Reasons that every event can end for. */
 export const COMMON_FAILS = ['time', 'left', 'hurt', 'downed'] as const;
 /** Reasons that only some steps know. */

@@ -450,7 +450,7 @@ test('15. every coordinate in the missions, activities and all 33 street events 
   assert.ok(MIN_MISSION_CLEARANCE_M === 3 && spots.length > 2000, spots.length + ' points');
   for (const q of spots) for (const s of HISTORY_SITES) { const d = toPanel(s, ...q.at); assert.ok(d >= MIN_MISSION_CLEARANCE_M, s.id + ' is ' + d.toFixed(2) + ' m from ' + q.id); }
   const { events } = JSON.parse(text('public/content/events/world_events.json')) as { events: { id: string; spots: Record<string, { x: number; z: number }> }[] };
-  assert.equal(events.length, 33);
+  assert.equal(events.length, 40);
   for (const e of events) for (const [k, p] of Object.entries(e.spots)) for (const s of HISTORY_SITES) assert.ok(toPanel(s, p.x, p.z) >= MIN_NEIGHBOUR_CLEARANCE_M, s.id + ' is ' + toPanel(s, p.x, p.z).toFixed(2) + ' m from ' + e.id + '.' + k);
 });
 

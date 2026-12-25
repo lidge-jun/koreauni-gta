@@ -664,5 +664,5 @@ test('31. the wiring adds one import and one entry between skylineCraft and camp
   assert.equal(plus[1], minus[0]!.replace('skylineCraft, campusTransit, roadCraft,', 'skylineCraft, anamBusShelters, campusTransit, roadCraft,'));
   assert.notEqual(plus[1], minus[0]);
   const modules = text('src/app/modules.ts');
-  if (modules.includes('anamBusShelters')) { assert.ok(modules.includes(line)); assert.match(modules, /skylineCraft, (?:anamAlleyCraft, )?anamBusShelters, campusTransit, roadCraft,/); } else assert.ok(modules.includes(minus[0]!), 'the patch no longer fits src/app/modules.ts');
+  if (modules.includes('anamBusShelters')) { assert.ok(modules.includes(line)); assert.match(modules, /skylineCraft, (?:anamAlleyCraft, )?(?:anamNightLanterns, )?anamBusShelters, campusTransit, roadCraft,/); } else assert.ok(modules.includes(minus[0]!), 'the patch no longer fits src/app/modules.ts');
 });

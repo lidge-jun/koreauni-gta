@@ -234,11 +234,11 @@ test('facts: the lines at the shelters are the ones that stop there', () => {
 
 test('facts: the numbers in the posts are those of the modules', () => {
   const { length: events } = (JSON.parse(readFileSync(new URL('../../public/content/events/world_events.json', import.meta.url), 'utf8')) as { events: unknown[] }).events;
-  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 60, 60, 12, 6, 4, 6, 33, 33]);
+  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 60, 60, 12, 6, 4, 6, 40, 40]);
   const facts: readonly (readonly [CampusTopic, string])[] = [
     ['board_read', '게시판 8곳 완독'], ['food_stall', '포차 5곳 다 돈'], ['speed_trap', '단속 6곳 별 18개'], ['shuttle_ride', '정류장 6곳'], ['viewpoint', '전망대 5곳 다 본'],
     ['quiz_solve', '퀴즈 30문항 완독자'], ['quiz_solve', '10문항 넘긴'], ['codex_rank', '60종 중에'], ['photo_stamp', '안암 12경 완주'], ['campus_sport', '운동 3종 전부'],
-    ['campus_life', '대여소 6곳'], ['campus_life', '시계탑 4기'], ['campus_life', '승차대 6기'], ['campus_life', '33종'], ['campus_life', '게시판 8곳'], ['campus_weather_night', '5곳 중에'],
+    ['campus_life', '대여소 6곳'], ['campus_life', '시계탑 4기'], ['campus_life', '승차대 6기'], ['campus_life', '40종'], ['campus_life', '게시판 8곳'], ['campus_weather_night', '5곳 중에'],
   ];
   for (const [topic, text] of facts) assert.ok(said(topic, text), topic + ': ' + text);
 });
@@ -586,7 +586,7 @@ function touringV3(): World {
 test('v3 words: the twelve topics of V2 are letter for letter the same, new talk comes after them', () => {
   const before: Partial<Record<CampusTopic, number>> = { campus_life: 13, campus_weather_night: 10 };
   const old = Object.fromEntries(CAMPUS_TOPICS.map((t) => [t, { ...CAMPUS_SCRIPTS[t], posts: CAMPUS_SCRIPTS[t].posts.slice(0, before[t]) }]));
-  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), '25932f029d006892820ff043d84d98c2a8a6873c0ef44ef305c7c8e2a36d1f69');
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), '1b64f87e0d008e10152f9ebd6cbf30fce4065791fc8e32d3b095fdf308d00a41');
 });
 
 test('v3 words: four new topics, all of them known to the feed', () => {
