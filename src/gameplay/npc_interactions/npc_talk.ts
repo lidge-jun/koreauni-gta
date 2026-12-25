@@ -13,6 +13,7 @@ import {
   buildGreeting,
   speakerNameOf,
 } from './dialogue.ts';
+import { deedsOf, readDeeds } from './dialogue_campus.ts';
 import { mergeProgressIntoSave } from './regular.ts';
 import {
   MAX_NPC_AFFINITY,
@@ -119,6 +120,8 @@ export class NpcTalkManager {
 
   private lastIncident: { x: number; z: number; remainingS: number } | null = null;
   private saveLoaded = false;
+  /** Campus lines told since the game began. */
+  private readonly heard = new Set<string>();
 
   constructor(s: Services, rng: () => number, bubbles: BubbleEmitter, landmarks: LandmarkProvider) {
     this.s = s;
@@ -178,12 +181,16 @@ export class NpcTalkManager {
       this.loadFromProgress(this.game.g.progress);
       return;
     }
-    const res = this.s.save.read();
-    if (res.status === 'ok') {
-      this.loadFromProgress(res.save.progress);
-    } else {
-      for (const r of ROLES) this.affinities[r] = 0;
+    try {
+      const res = this.s.save.read();
+      if (res.status === 'ok') {
+        this.loadFromProgress(res.save.progress);
+        return;
+      }
+    } catch {
+      // A save out of reach is treated like a damaged one.
     }
+    for (const r of ROLES) this.affinities[r] = 0;
   }
 
   loadFromProgress(progress: Readonly<Record<string, number>>): void {
@@ -211,7 +218,11 @@ export class NpcTalkManager {
       Object.assign(this.game.g.progress, patch);
       this.game.save();
     } else {
-      mergeProgressIntoSave(this.s.save, patch, this.s.environment.clockMinutes);
+      try {
+        mergeProgressIntoSave(this.s.save, patch, this.s.environment.clockMinutes);
+      } catch {
+        // The talk goes on. The affinity stays in memory and is written with the next change.
+      }
     }
   }
 
@@ -322,6 +333,9 @@ export class NpcTalkManager {
       warningLevel: this.currentWarningLevel(),
       affinity: this.affinityOf(role),
       recentIncident: this.hasRecentIncidentNear(pos.x, pos.z),
+      // Read once for each talk. The running game is newer than its save and costs no parsing.
+      deeds: this.game ? deedsOf(this.game.g.progress) : readDeeds(this.s.save),
+      heard: this.heard,
     };
   }
 
@@ -692,6 +706,7 @@ export class NpcTalkManager {
     this.lastIncident = null;
     this.cooldownS = 0;
     this.saveLoaded = false;
+    this.heard.clear();
   }
 
   dispose(): void {

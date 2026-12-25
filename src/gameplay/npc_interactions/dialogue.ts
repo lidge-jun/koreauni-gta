@@ -1,4 +1,5 @@
 import type { Role } from '../../actors/npc_roles.ts';
+import { openingOf, storyOf } from './dialogue_campus.ts';
 import type {
   CampusZone,
   DialogueContext,
@@ -444,6 +445,10 @@ export function buildGreeting(ctx: DialogueContext, rng: () => number): string {
     }
   }
 
+  // 3. Somebody who recognises the player, or has news of the campus.
+  const opening = ctx.deeds ? openingOf(ctx, rng) : null;
+  if (opening !== null) return opening;
+
   const base = pickDet(ROLE_TIME_GREETINGS[ctx.role][ctx.timeBand], rng);
   const weatherNote = ctx.weather === 'rain' ? ` ${WEATHER_REMARKS.rain[ctx.role]}` : '';
   const affinityPrefix =
@@ -472,7 +477,10 @@ export function buildGreeting(ctx: DialogueContext, rng: () => number): string {
 
 /** Choice [1]: 인사하기 / 안부 묻기 — role-specific tip, campus rumor, or hidden spot hint. */
 export function buildGreetReply(ctx: DialogueContext, rng: () => number): string {
-  const tip = pickDet(ROLE_TIPS[ctx.role], rng);
+  const tips = ROLE_TIPS[ctx.role];
+  const tip = ctx.deeds ? storyOf(ctx, tips, rng) : pickDet(tips, rng);
+  // News names its own place and weather.
+  if (!tips.includes(tip)) return tip;
   const zoneNote = ZONE_FLAVOR[ctx.zone];
   if (ctx.affinity >= 4) {
     return `우리 사이엔 특별히 알려 드릴게요! ${tip}`;

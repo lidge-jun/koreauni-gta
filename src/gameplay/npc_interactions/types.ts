@@ -3,6 +3,7 @@ import type { Weather } from '../../contracts/environment.ts';
 import type { Vec3 } from '../../contracts/math.ts';
 import { ROLES } from '../../actors/npc_roles.ts';
 import type { Role } from '../../actors/npc_roles.ts';
+import type { CampusDeeds } from './dialogue_campus.ts';
 
 /** SaveV1.progress keys (every stored value is a non-negative finite integer). */
 export const NPC_AFFINITY_SAVE_KEY = 'npc.affinity';
@@ -42,6 +43,10 @@ export interface DialogueContext {
   readonly warningLevel: number;
   readonly affinity: number;
   readonly recentIncident: boolean;
+  /** What the player has done on the campus, read once when the talk began. Without it people say only what they said before. */
+  readonly deeds?: CampusDeeds;
+  /** Campus lines told so far. The dialogue adds to it, so that nobody repeats a line too soon. */
+  readonly heard?: Set<string>;
 }
 
 export interface NearbyLandmarkHint {
