@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import { PerspectiveCamera, Scene } from 'three/webgpu';
+import { createEntityStore } from '../../src/app/entities.ts';
+import { createEnvironment } from '../../src/app/environment.ts';
+import { createEventBus } from '../../src/app/events.ts';
+import { createLoop } from '../../src/app/loop.ts';
+import type { Loop } from '../../src/app/loop.ts';
+import { createRandom } from '../../src/app/random.ts';
+import { EntityKind } from '../../src/contracts/entity.ts';
+import { emptyHud } from '../../src/contracts/hud.ts';
+import type { HudState } from '../../src/contracts/hud.ts';
+import type { GameModule, Services } from '../../src/contracts/loop.ts';
+import type { SaveV1 } from '../../src/contracts/save.ts';
+import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
+import { createPhotoChallenge } from '../../src/gameplay/photo_challenge/module.ts';
+import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
+import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
+import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
+
+// ---- A small page
+
+type Fn = (...args: unknown[]) => void;
+
+class El {
+  readonly tagName: string;
+  className = '';
+  readonly dataset: Record<string, string> = {};
+  readonly style: Record<string, string> = {};
+  hidden = false;
+  disabled = false;
+  type = '';
+  value = '';
+  offsetWidth = 0;
+  parentNode: El | null = null;
+  children: El[] = [];
+  readonly attrs = new Map<string, string>();
+  readonly listeners = new Map<string, Set<Fn>>();
+  #own = '';
+  readonly classList = {
+    contains: (n: string): boolean => this.className.split(' ').includes(n),
+    add: (n: string): void => { this.classList.toggle(n, true); },
+    remove: (n: string): void => { this.classList.toggle(n, false); },
+    toggle: (n: string, on = !this.classList.contains(n)): boolean => {
+      const rest = this.className.split(' ').filter((c) => c !== '' && c !== n);
+      this.className = (on ? [...rest, n] : rest).join(' ');
+      return on;
+    },
+  };
+  constructor(tag: string) { this.tagName = tag.toUpperCase(); }
+  get textContent(): string { return this.#own + this.children.map((c) => c.textContent).join(''); }
+  set textContent(v: string) { this.children = []; this.#own = v; }
+  setAttribute(k: string, v: string): void { if (k === 'class') this.className = v; else this.attrs.set(k, v); }
+  getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
+  append(...nodes: (El | string)[]): void {
+    for (const n of nodes) {
+      const node = typeof n === 'string' ? new El('#text') : n;
+      if (typeof n === 'string') node.textContent = n;
+      node.parentNode = this;
+      this.children.push(node);
+    }
+  }
+  replaceChildren(...nodes: El[]): void { for (const c of this.children) c.parentNode = null; this.children = []; this.append(...nodes); }
+  remove(): void { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this); this.parentNode = null; }
+  addEventListener(t: string, f: Fn): void { this.listeners.set(t, (this.listeners.get(t) ?? new Set()).add(f)); }
+  removeEventListener(t: string, f: Fn): void { this.listeners.get(t)?.delete(f); }
+  /** Like a browser, a disabled button does not answer. */
+  click(): void { if (!this.disabled) for (const f of this.listeners.get('click') ?? []) f({}); }
+  all(): El[] { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelector(q: string): El | null { const want = q.split('.').filter(Boolean); return this.all().find((e) => want.every((c) => e.classList.contains(c))) ?? null; }
+}
+
+const g = globalThis as unknown as Record<string, unknown>;
+const real = { window: g.window, document: g.document, location: g.location };
+let page = { ui: new El('div'), head: new El('head'), win: {} as Record<string, unknown> };
+
+beforeEach(() => {
+  page = { ui: new El('div'), head: new El('head'), win: { addEventListener() {}, removeEventListener() {} } };
+  const view = new El('canvas');
+  g.window = page.win;
+  g.document = {
+    head: page.head, body: new El('body'), pointerLockElement: null,
+    getElementById: (id: string) => (id === 'ui' ? page.ui : id === 'view' ? view : null),
+    createElement: (t: string) => new El(t), createElementNS: (_: string, t: string) => new El(t),
+  };
+  g.location = { search: '?test=1' };
+});
+afterEach(() => {
+  for (const k of ['window', 'document', 'location'] as const) { if (real[k] === undefined) delete g[k]; else g[k] = real[k]; }
+});
+
+// ---- A small game
+
+interface World { s: Services; calls: unknown[][]; reads: () => number; store: (progress: Record<string, number>) => void }
+
+function world(): World {
+  const hud = emptyHud(); hud.screen = 'playing';
+  const entities = createEntityStore(), environment = createEnvironment().port, calls: unknown[][] = [];
+  const { setClock, setWeather } = environment;
+  environment.setClock = (...a) => { calls.push(['clock', ...a]); setClock(...a); };
+  environment.setWeather = (...a) => { calls.push(['weather', ...a]); setWeather(...a); };
+  let saved: SaveV1 | null = null, reads = 0, context = 'foot';
+  const s = {
+    entities, hud, environment,
+    events: createEventBus((where, e) => { throw new Error(where, { cause: e }); }),
+    camera: new PerspectiveCamera(60, 16 / 9, 0.1, 1000), scene: new Scene(), random: createRandom(7).stream,
+    save: { read: () => { reads++; return saved ? { status: 'ok', save: structuredClone(saved) } : { status: 'empty' }; }, write: (v: SaveV1) => { saved = v; }, clear() { saved = null; } },
+    input: { get context() { return context; }, setContext(c: string) { context = c; }, value: () => 0, pressed: () => false, released: () => false },
+    world: { terrainHeight: () => 0, ground: () => null, nearestRoad: () => null, buildingAt: () => null },
+    places: { all: () => [], get: () => null }, physics: { vehicle: () => null, character: () => null },
+  } as unknown as Services;
+  entities.spawn(EntityKind.Player, { authority: 'physics', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 100 });
+  return {
+    s, calls, reads: () => reads,
+    store(progress) {
+      saved = {
+        version: 1, seed: 1, savedAt: '', clockMinutes: 600, player: { position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 100, money: 0, credits: 0, warningPoints: 0 },
+        missions: {}, collectibles: [], unlockedRespawns: [], progress,
+      };
+    },
+  };
+}
+
+interface Phone extends World {
+  mod: GameModule; loop: Loop; phone: PhoneAppsRuntime; view: NonNullable<PhoneAppsRuntime['view']>;
+  one: (cls: string) => El; named: (label: string) => El; frame: (dt?: number) => void;
+}
+
+async function phone(w = world()): Promise<Phone> {
+  const mod = createModule(w.s);
+  await mod.init();
+  const loop = createLoop([mod], { beforeTick() {}, afterTick() {}, onError: (m, phase, e) => { throw new Error(m + ' ' + phase, { cause: e }); } });
+  const runtime = (page.win as { __phoneApps: PhoneAppsRuntime }).__phoneApps;
+  return {
+    ...w, mod, loop, phone: runtime, view: runtime.view!,
+    one: (cls) => { const e = page.ui.querySelector(cls); assert.ok(e, cls + ' is missing'); return e; },
+    named: (label) => { const e = page.ui.all().find((b) => b.tagName === 'BUTTON' && b.textContent.startsWith(label) && b.classList.contains('pa-tab') === (label === '캠퍼스')); assert.ok(e, label + ' is missing'); return e; },
+    frame: (dt = 1 / 60) => { loop.runTicks(1); loop.runFrame(dt, 1); },
+  };
+}
+
+const LOCKS: readonly [string, Partial<HudState>][] = [
+  ['a timer', { timer: { label: '제한 시간', remainingS: 30, warnBelowS: 10 } }],
+  ['a pursuit', { warning: 1 }],
+  ['a task', { objective: '정문으로 가기' }],
+];
+
+// ---- Time and weather
+
+test('time: the four presets set the clock', () => {
+  const { s, calls } = world(), hub = new CampusHub(s);
+  assert.deepEqual(CAMPUS_TIMES.map((t) => [t.label, t.minutes]), [['아침', 510], ['정오', 750], ['노을', 1065], ['야경', 1290]]);
+  for (const { minutes } of CAMPUS_TIMES) { assert.equal(hub.setTime(minutes), true); assert.equal(s.environment.clockMinutes, minutes); }
+  assert.deepEqual(calls, CAMPUS_TIMES.map((t) => ['clock', t.minutes]));
+});
+
+test('weather: the three presets change the sky within 1.5 seconds', () => {
+  const { s, calls } = world(), hub = new CampusHub(s);
+  for (const { id } of CAMPUS_WEATHERS) assert.equal(hub.setWeather(id), true);
+  assert.deepEqual(calls, [['weather', 'clear', 1.5], ['weather', 'cloudy', 1.5], ['weather', 'rain', 1.5]]);
+});
+
+for (const [name, hud] of LOCKS) {
+  test('lock: ' + name + ' keeps time, weather and the hold as they are', () => {
+    const { s, calls } = world(), hub = new CampusHub(s);
+    Object.assign(s.hud, hud);
+    assert.equal(hub.locked, true);
+    assert.equal(hub.setTime(510), false);
+    assert.equal(hub.setWeather('rain'), false);
+    assert.equal(hub.setFrozen(true), false);
+    assert.deepEqual(calls, []);
+    assert.equal(s.environment.timeScale, 1);
+  });
+}
+
+test('hold: stops time and gives back the speed it had', () => {
+  const { s } = world(), hub = new CampusHub(s);
+  s.environment.timeScale = 2.5;
+  assert.equal(hub.setFrozen(true), true);
+  assert.equal(s.environment.timeScale, 0);
+  hub.setFrozen(true);
+  assert.equal(hub.setFrozen(false), false);
+  assert.equal(s.environment.timeScale, 2.5, 'a second press on must not remember the 0');
+});
+
+for (const end of ['reset', 'dispose'] as const) {
+  test('hold: ' + end + ' gives the speed back, also during a mission and from inside photo mode', async () => {
+    for (const photo of [false, true]) {
+      const t = await phone();
+      t.s.environment.timeScale = 2;
+      t.phone.campus.setFrozen(true);
+      if (photo) assert.equal(t.phone.photo.enter(), true);
+      t.s.hud.objective = '정문으로 가기';
+      if (end === 'reset') t.mod.reset!(1); else t.mod.dispose();
+      assert.equal(t.s.environment.timeScale, 2, photo ? 'from photo mode' : 'from play');
+      if (end === 'reset') t.mod.dispose();
+    }
+  });
+}
+
+test('hold: survives a visit to photo mode', async () => {
+  const t = await phone();
+  t.phone.campus.setFrozen(true);
+  t.phone.photo.enter(); t.frame(); t.phone.photo.exit(); t.frame();
+  assert.equal(t.phone.campus.frozen, true);
+  t.phone.campus.setFrozen(false);
+  assert.equal(t.s.environment.timeScale, 1);
+  t.mod.dispose();
+});
+
+test('hold: an activity that sets the speed of time takes over', async () => {
+  const t = await phone();
+  t.phone.campus.setFrozen(true);
+  t.s.environment.timeScale = 0.4;
+  t.frame();
+  assert.equal(t.phone.campus.frozen, false);
+  t.mod.dispose();
+  assert.equal(t.s.environment.timeScale, 0.4, 'the value of the activity is left alone');
+});
+
+test('hold: does not claim a clock that something else has stopped', () => {
+  const { s } = world(), hub = new CampusHub(s);
+  s.environment.timeScale = 0;
+  assert.equal(hub.setFrozen(true), false);
+});
+
+// ---- Progress
+
+const ZERO = {
+  codex: { connected: false, count: 0, total: 36, title: null }, photos: { count: 0, total: 12 },
+  badges: { count: 0, total: 15, nearestZone: null }, records: { barista: 0, study: 0, press: 0, cheer: 0 },
+};
+
+test('progress: everything is 0 when nothing is connected, saved or readable', () => {
+  const { s } = world(), hub = new CampusHub(s);
+  assert.deepEqual(hub.progress(), ZERO);
+  const broken = (): never => { throw new Error('storage is blocked'); };
+  Object.assign(s.save, { read: broken });
+  Object.assign(page.win, { __campusCodex: { snapshot: broken }, __tigerBadges: { count: 3, total: 15, nearest: broken } });
+  assert.deepEqual(hub.progress(), ZERO);
+  Object.assign(s.save, { read: () => ({ status: 'corrupt' }) });
+  delete g.window;
+  assert.deepEqual(hub.progress(), ZERO, 'without a page');
+});
+
+test('progress: records and landmarks come from the saved game', () => {
+  const { s, store } = world();
+  store({ 'jobs.barista': 4, 'jobs.study': 2, 'jobs.press': 1, 'festival.cheer': 3, [photoStampKey(ANAM_12_LANDMARKS[0]!.id)]: 1, [photoStampKey(ANAM_12_LANDMARKS[5]!.id)]: 1, 'photo12.count': 9 });
+  const p = new CampusHub(s).progress();
+  assert.deepEqual(p.records, { barista: 4, study: 2, press: 1, cheer: 3 });
+  assert.deepEqual(p.photos, { count: 2, total: 12 }, 'counted from the stamps');
+});
+
+test('progress: a running photo challenge answers before the saved game', async () => {
+  const { s, store } = world();
+  store({ [photoStampKey(ANAM_12_LANDMARKS[0]!.id)]: 1 });
+  const challenge = createPhotoChallenge(s, { headless: true });
+  await challenge.init();
+  store({});
+  assert.deepEqual(new CampusHub(s).progress().photos, { count: 1, total: 12 });
+  challenge.dispose();
+});
+
+// ---- The tab
+
+test('tab: comes fifth and leaves the four others as they were', async () => {
+  const t = await phone();
+  assert.deepEqual(page.ui.all().filter((e) => e.classList.contains('pa-tab')).map((e) => e.children[1]!.textContent), ['에타', '안암카', '포토', '라디오', '캠퍼스']);
+  t.view.openStandalone();
+  assert.equal(t.view.activeTab, 'everytime');
+  assert.equal(page.ui.querySelector('.pa-campus'), null, 'the page is built when it is needed');
+  t.named('캠퍼스').click();
+  assert.equal(t.view.activeTab, 'campus');
+  assert.equal(t.named('캠퍼스').getAttribute('aria-selected'), 'true');
+  assert.equal(t.one('.pa-drawer').dataset.tab, 'campus');
+  for (const tab of ['everytime', 'anamcar', 'photo', 'radio'] as const) {
+    t.view.selectTab(tab);
+    assert.equal(page.ui.querySelector('.pa-campus'), null);
+    assert.equal(t.one('.pa-drawer').dataset.tab, tab);
+  }
+  t.mod.dispose();
+});
+
+test('tab: buttons work, answer at once, and are never rebuilt', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const sunset = t.named('노을'), rain = t.named('비'), hold = t.named('시간 고정');
+  sunset.click();
+  assert.equal(t.one('.pa-campus-clock').textContent, '17:45');
+  assert.equal(sunset.getAttribute('aria-pressed'), 'true');
+  rain.click();
+  assert.equal(t.one('.pa-campus-sky').textContent, '비');
+  assert.equal(t.named('맑음').getAttribute('aria-pressed'), 'false');
+  hold.click();
+  assert.deepEqual([hold.getAttribute('role'), hold.getAttribute('aria-checked'), t.s.environment.timeScale], ['switch', 'true', 0]);
+  t.frame(1);
+  assert.equal(t.named('노을'), sunset, 'the focused button stays in the page');
+  hold.click();
+  assert.deepEqual([hold.getAttribute('aria-checked'), t.s.environment.timeScale], ['false', 1]);
+  t.mod.dispose();
+});
+
+test('tab: the clock and the sky follow the game', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  t.s.environment.setClock(9 * 60 + 5); t.s.environment.setWeather('cloudy');
+  t.frame();
+  assert.equal(t.one('.pa-campus-clock').textContent, '09:05');
+  assert.equal(t.one('.pa-campus-sky').textContent, '흐림');
+  t.mod.dispose();
+});
+
+test('tab: a lock disables time and weather, says why, and goes away again', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const controls = (): El[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-pick') || e.classList.contains('pa-campus-switch'));
+  assert.equal(controls().length, 8);
+  for (const [name, hud] of LOCKS) {
+    Object.assign(t.s.hud, hud); t.frame();
+    assert.ok(controls().every((b) => b.disabled), name);
+    assert.equal(t.one('.pa-campus-notice').textContent, CAMPUS_LOCK_NOTICE);
+    Object.assign(t.s.hud, { timer: null, warning: 0, objective: null }); t.frame();
+    assert.ok(controls().every((b) => !b.disabled), name);
+    assert.equal(t.one('.pa-campus-notice').textContent, '');
+  }
+  assert.equal(CAMPUS_LOCK_NOTICE, '진행 중인 미션·추격이 끝나면 바꿀 수 있습니다.');
+  t.mod.dispose();
+});
+
+test('tab: shows the progress and names only the area of the nearest badge', async () => {
+  const t = await phone();
+  t.store({ 'jobs.barista': 4, 'jobs.study': 2, 'jobs.press': 1, 'festival.cheer': 3 });
+  const badges = { count: 6, total: 15, nearest: (): unknown => ({ id: 'central_plaza', zone: '중앙광장', name: '호랑이길 호랑이', x: -7531, z: 8642, distanceM: 9753 }) };
+  Object.assign(page.win, { __tigerBadges: badges, __campusCodex: { snapshot: () => ({ count: 9, total: 36, title: '안암 통학러' }), open: () => true } });
+  t.view.openStandalone('campus');
+  const text = t.one('.pa-campus').textContent;
+  for (const part of ['9 / 36', '칭호 안암 통학러', '0 / 12', '6 / 15', '가까운 배지: 중앙광장 방면', '바리스타 4회 · 공부 2회 · 학보사 1회 · 응원 3회']) assert.ok(text.includes(part), part);
+  assert.doesNotMatch(text, /7531|8642|9753|호랑이길 호랑이/);
+  Object.assign(badges, { count: 15, nearest: () => null });
+  t.frame(1);
+  assert.match(t.one('.pa-campus').textContent, /15 \/ 15.*배지를 모두 찾았습니다/);
+  t.mod.dispose();
+});
+
+test('tab: reads the saved game twice a second at most, and only while it is shown', async () => {
+  const t = await phone();
+  t.view.openStandalone('radio');
+  const before = t.reads();
+  for (let i = 0; i < 120; i++) t.frame();
+  assert.equal(t.reads(), before);
+  t.view.selectTab('campus');
+  for (let i = 0; i < 120; i++) t.frame();
+  assert.ok(t.reads() - before >= 3 && t.reads() - before <= 5, String(t.reads() - before));
+  t.mod.dispose();
+});
+
+test('codex button: closes the drawer first, from play and from the phone screen', async () => {
+  for (const screen of ['playing', 'phone'] as const) {
+    const t = await phone();
+    const seen: unknown[] = [];
+    Object.assign(page.win, { __campusCodex: { snapshot: () => ({ count: 0, total: 36, title: '새내기' }), open: () => { seen.push([t.s.hud.screen, t.view.drawerOpen]); return true; } } });
+    t.view.openStandalone('campus');
+    t.s.hud.screen = screen; t.frame();
+    t.named('도감 열기').click();
+    assert.deepEqual(seen, [['playing', false]]);
+    t.mod.dispose();
+  }
+});
+
+test('codex button: is disabled while there is no codex', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  assert.equal(t.named('도감 열기').disabled, true);
+  t.mod.dispose();
+});
+
+test('dispose: removes the page and the style sheet', async () => {
+  const t = await phone(); t.view.openStandalone('campus'); t.mod.dispose();
+  assert.equal(page.ui.children.length, 0);
+  assert.equal(page.head.children.length, 0);
+});
+
+test('style: five equal tabs, the three colours of the campus, and no forced rules', () => {
+  assert.match(PHONE_APPS_CSS, /\.pa-tabs \{[^}]*repeat\(5, minmax\(0, 1fr\)\)/);
+  const block = PHONE_APPS_CSS.slice(PHONE_APPS_CSS.indexOf('/* ---- Campus Tab'), PHONE_APPS_CSS.indexOf('/* ---- Photo Mode Studio Overlay'));
+  for (const color of ['#8b0029', '#f6f1e7', '#1a1715']) assert.ok(block.includes(color), color);
+  assert.doesNotMatch(block, /!important|backdrop-filter/);
+  for (const [, selector] of block.matchAll(/^([^\s/}][^{]*) \{$/gm)) assert.match(selector!, /^\.pa-/);
+});

@@ -414,7 +414,7 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 
 .pa-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
   padding: 5px;
   background: var(--pa-surface-2);
@@ -427,9 +427,9 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   min-height: 36px;
-  padding: 0 6px;
+  padding: 0 2px;
   border-radius: 8px;
   font-size: 0.88em;
   font-weight: 500;
@@ -452,6 +452,16 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 .pa-tab svg {
   width: 15px;
   height: 15px;
+}
+
+/* Five tabs leave no room beside the label, so the count sits on the corner of the icon. */
+.pa-tab .pa-badge {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
 }
 
 .pa-body {
@@ -868,6 +878,209 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   color: var(--pa-muted);
   font-size: 0.9em;
   line-height: 1.5;
+}
+
+/* ---- Campus Tab. The drawer takes the ivory, ink and crimson of the codex and the postcard while it is shown. */
+.pa-drawer[data-tab="campus"] {
+  --pa-bg: #f6f1e7;
+  --pa-surface: #f6f1e7;
+  --pa-surface-2: #ece4d4;
+  --pa-ink: #1a1715;
+  --pa-muted: #5c544c;
+  --pa-border: rgba(26, 23, 21, 0.24);
+  --pa-border-strong: #1a1715;
+  --pa-crimson: #8b0029;
+  color: var(--pa-ink);
+}
+
+.pa-campus {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pa-campus section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pa-campus section + section {
+  padding-top: 12px;
+  border-top: 1px solid var(--pa-ink);
+}
+
+.pa-campus h3 {
+  padding-bottom: 2px;
+  font-size: 1.12em;
+  font-weight: 600;
+}
+
+.pa-campus h4 {
+  font-size: 0.92em;
+  font-weight: 600;
+}
+
+.pa-campus-now,
+.pa-campus-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pa-campus-now {
+  justify-content: flex-start;
+}
+
+.pa-campus-clock {
+  font: 700 2.1em/1.1 "Nanum Coding", monospace;
+  letter-spacing: -0.04em;
+}
+
+.pa-campus-sky {
+  flex: 1;
+  font-weight: 600;
+  color: var(--pa-crimson);
+}
+
+.pa-campus-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
+.pa-campus-switch i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--pa-ink);
+}
+
+.pa-campus-switch[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.pa-campus-switch[aria-checked="true"] i {
+  background: var(--pa-crimson);
+  border-color: var(--pa-crimson);
+  box-shadow: inset 0 0 0 2px var(--pa-bg);
+}
+
+.pa-campus-notice {
+  font-size: 0.86em;
+  color: var(--pa-crimson);
+}
+
+/* The live region stays in the page, so a screen reader hears the notice when it appears. */
+.pa-campus-notice:empty {
+  position: absolute;
+}
+
+.pa-campus-picks {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.pa-campus-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 4px 2px;
+  border: 1px solid rgba(26, 23, 21, 0.4);
+  border-radius: 2px;
+  font-size: 0.9em;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pa-campus-pick small {
+  font: 400 0.88em/1.2 "Nanum Coding", monospace;
+  color: var(--pa-muted);
+}
+
+.pa-campus-pick:hover:not(:disabled) {
+  border-color: var(--pa-crimson);
+  color: var(--pa-crimson);
+}
+
+.pa-campus-pick[aria-pressed="true"],
+.pa-campus-pick[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--pa-ink);
+  border-color: var(--pa-ink);
+  color: var(--pa-bg);
+  font-weight: 600;
+}
+
+.pa-campus-pick[aria-pressed="true"] small {
+  color: var(--pa-bg);
+}
+
+.pa-campus-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pa-campus-row + .pa-campus-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--pa-border);
+}
+
+.pa-campus-line > span {
+  font-size: 0.86em;
+  color: var(--pa-muted);
+}
+
+.pa-campus-line > .pa-campus-count {
+  font: 700 1em/1.2 "Nanum Coding", monospace;
+  color: var(--pa-ink);
+  white-space: nowrap;
+}
+
+.pa-campus-track {
+  height: 7px;
+  border: 1px solid var(--pa-ink);
+}
+
+.pa-campus-track i {
+  display: block;
+  height: 100%;
+  background: var(--pa-crimson);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.pa-campus-note {
+  font-size: 0.86em;
+  color: var(--pa-muted);
+}
+
+.pa-campus-note:empty {
+  display: none;
+}
+
+.pa-campus-open {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 2px;
+  background: var(--pa-crimson);
+  color: var(--pa-bg);
+  font-size: 0.86em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pa-campus-open:hover:not(:disabled) {
+  background: var(--pa-ink);
 }
 
 /* ---- Photo Mode Studio Overlay */

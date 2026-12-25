@@ -1,0 +1,247 @@
+import { cue } from '../../audio/cues.ts';
+import type { Weather } from '../../contracts/environment.ts';
+import type { Services } from '../../contracts/loop.ts';
+import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
+import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
+import { ANAM_12_LANDMARKS, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
+import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
+import { BADGE_TOTAL } from '../../gameplay/tiger_badges/catalog.ts';
+import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
+import { Cell, h } from '../dom.ts';
+import { clock } from '../format.ts';
+
+export const CAMPUS_TIMES: readonly { readonly label: string; readonly minutes: number }[] = [
+  { label: '아침', minutes: 8 * 60 + 30 },
+  { label: '정오', minutes: 12 * 60 + 30 },
+  { label: '노을', minutes: 17 * 60 + 45 },
+  { label: '야경', minutes: 21 * 60 + 30 },
+];
+
+export const CAMPUS_WEATHERS: readonly { readonly id: Weather; readonly label: string }[] = [
+  { id: 'clear', label: '맑음' },
+  { id: 'cloudy', label: '흐림' },
+  { id: 'rain', label: '비' },
+];
+
+export const CAMPUS_LOCK_NOTICE = '진행 중인 미션·추격이 끝나면 바꿀 수 있습니다.';
+export const WEATHER_TRANSITION_S = 1.5;
+/** How often an open tab counts the progress again. */
+export const PROGRESS_INTERVAL_S = 0.5;
+/** A time button stays marked for this many game minutes around its time. */
+const TIME_MARK_MIN = 15;
+
+export interface CampusProgress {
+  readonly codex: { readonly connected: boolean; readonly count: number; readonly total: number; readonly title: string | null };
+  readonly photos: { readonly count: number; readonly total: number };
+  /** nearestZone names the area only. The position stays inside tiger_badges, so there is still something to search for. */
+  readonly badges: { readonly count: number; readonly total: number; readonly nearestZone: string | null };
+  readonly records: { readonly barista: number; readonly study: number; readonly press: number; readonly cheer: number };
+}
+
+const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** The dashboard only looks at other modules. One that is missing or cannot answer counts as nothing, and the tab stays usable. */
+const look = <T>(read: () => T, otherwise: T): T => {
+  try { return read(); } catch { return otherwise; }
+};
+
+/** Time, weather and progress behind the '캠퍼스' tab. It works without a page. */
+export class CampusHub {
+  readonly #s: Services;
+  /** Speed of time before the player stopped it. Null while time is not held. */
+  #heldScale: number | null = null;
+
+  constructor(s: Services) {
+    this.#s = s;
+  }
+
+  get clockMinutes(): number { return this.#s.environment.clockMinutes; }
+  get weather(): Weather { return this.#s.environment.weather; }
+  get frozen(): boolean { return this.#heldScale !== null; }
+
+  /** Missions, timed activities and pursuits set the clock and the sky themselves. */
+  get locked(): boolean {
+    const { hud } = this.#s;
+    return hud.timer !== null || hud.warning > 0 || hud.objective !== null;
+  }
+
+  setTime(minutes: number): boolean {
+    if (this.locked) return false;
+    this.#s.environment.setClock(minutes);
+    return true;
+  }
+
+  setWeather(w: Weather): boolean {
+    if (this.locked) return false;
+    this.#s.environment.setWeather(w, WEATHER_TRANSITION_S);
+    return true;
+  }
+
+  /** Returns whether time is held afterwards. */
+  setFrozen(on: boolean): boolean {
+    if (this.locked || on === this.frozen) return this.frozen;
+    const { environment } = this.#s;
+    if (!on) this.#release();
+    // Somebody else has already stopped the clock, so there is no speed to come back to.
+    else if (environment.timeScale !== 0) {
+      this.#heldScale = environment.timeScale;
+      environment.timeScale = 0;
+    }
+    return this.frozen;
+  }
+
+  /** An activity that sets the speed of time takes it over and leaves its own value behind. */
+  tick(): void {
+    if (this.#heldScale !== null && this.#s.environment.timeScale !== 0) this.#heldScale = null;
+  }
+
+  progress(): CampusProgress {
+    const page = typeof window === 'undefined' ? undefined : window;
+    const saved = look<Readonly<Record<string, number>>>(() => {
+      const r = this.#s.save.read();
+      return r.status === 'ok' ? r.save.progress : {};
+    }, {});
+    const codex = look(() => page?.__campusCodex?.snapshot() ?? null, null);
+    const photos = look(() => photoChallengeOf(this.#s)?.snapshot() ?? null, null);
+    const badges = look(() => {
+      const api = page?.__tigerBadges;
+      return api ? { count: whole(api.count), total: whole(api.total), nearestZone: api.nearest()?.zone ?? null } : null;
+    }, null);
+    return {
+      codex: { connected: codex !== null, count: whole(codex?.count), total: whole(codex?.total) || CODEX_COUNT, title: codex?.title ?? null },
+      photos: photos
+        ? { count: whole(photos.collectedCount), total: whole(photos.totalCount) || ANAM_12_LANDMARKS.length }
+        : { count: ANAM_12_LANDMARKS.filter((l) => whole(saved[photoStampKey(l.id)]) > 0).length, total: ANAM_12_LANDMARKS.length },
+      badges: badges ?? { count: 0, total: BADGE_TOTAL, nearestZone: null },
+      records: { barista: whole(saved[BARISTA_KEY]), study: whole(saved[STUDY_KEY]), press: whole(saved[PRESS_KEY]), cheer: whole(saved[CHEER_KEY]) },
+    };
+  }
+
+  reset(): void { this.#release(); }
+  dispose(): void { this.#release(); }
+
+  #release(): void {
+    const scale = this.#heldScale;
+    this.#heldScale = null;
+    if (scale !== null && this.#s.environment.timeScale === 0) this.#s.environment.timeScale = scale;
+  }
+}
+
+/** Name, count and bar of one collection. */
+class Meter {
+  readonly root: HTMLElement;
+  readonly #count = new Cell(h('span.pa-campus-count', null));
+  readonly #fill = h('i', null);
+  readonly #track: HTMLElement;
+  #drawn = '';
+
+  constructor(name: string, ...below: HTMLElement[]) {
+    this.#track = h('div.pa-campus-track', { role: 'progressbar', 'aria-label': name, 'aria-valuemin': 0 }, this.#fill);
+    this.root = h('div.pa-campus-row', null, h('div.pa-campus-line', null, h('h4', null, name), this.#count.el), this.#track, ...below);
+  }
+
+  set(count: number, total: number): void {
+    const text = count + ' / ' + total;
+    if (text === this.#drawn) return;
+    this.#drawn = text;
+    this.#count.text(text);
+    this.#track.setAttribute('aria-valuemax', String(total));
+    this.#track.setAttribute('aria-valuenow', String(count));
+    this.#fill.style.transform = 'scaleX(' + (total > 0 ? Math.min(1, count / total) : 0) + ')';
+  }
+}
+
+/** Page of the '캠퍼스' tab. Built once and then only updated, so the keyboard focus stays on the button that was pressed. */
+export class CampusPanel {
+  readonly root: HTMLElement;
+  readonly #hub: CampusHub;
+  readonly #clock = new Cell(h('strong.pa-campus-clock', null));
+  readonly #sky = new Cell(h('span.pa-campus-sky', null));
+  readonly #notice = h('p.pa-campus-notice', { role: 'status' });
+  readonly #times: readonly { minutes: number; button: HTMLButtonElement }[];
+  readonly #weathers: readonly { id: Weather; button: HTMLButtonElement }[];
+  readonly #freeze: HTMLButtonElement;
+  readonly #rank = new Cell(h('span', null));
+  readonly #openCodex: HTMLButtonElement;
+  readonly #hint = new Cell(h('p.pa-campus-note', null));
+  readonly #codex: Meter;
+  readonly #photos = new Meter('안암 12경');
+  readonly #badges: Meter;
+  readonly #records = new Cell(h('p.pa-campus-note', null));
+  #controls = '';
+  #countLeftS = 0;
+
+  constructor(hub: CampusHub, openCodex: () => void) {
+    this.#hub = hub;
+    const button = (cls: string, onclick: () => void, ...children: (Node | string)[]): HTMLButtonElement =>
+      h<HTMLButtonElement>(cls, { type: 'button', onclick }, ...children);
+    /** Answers at once, without waiting for the next frame. */
+    const change = (f: () => void) => (): void => { cue('toggle'); f(); this.#drawControls(); };
+
+    this.#times = CAMPUS_TIMES.map(({ label, minutes }) => ({
+      minutes, button: button('button.pa-campus-pick', change(() => { hub.setTime(minutes); }), h('span', null, label), h('small', null, clock(minutes))),
+    }));
+    this.#weathers = CAMPUS_WEATHERS.map(({ id, label }) => ({ id, button: button('button.pa-campus-pick', change(() => { hub.setWeather(id); }), h('span', null, label)) }));
+    this.#freeze = button('button.pa-campus-switch', change(() => { hub.setFrozen(!hub.frozen); }), h('i', { 'aria-hidden': 'true' }), '시간 고정');
+    this.#freeze.setAttribute('role', 'switch');
+    this.#openCodex = button('button.pa-campus-open', openCodex, '도감 열기');
+    this.#codex = new Meter('고대 생활 도감', h('div.pa-campus-line', null, this.#rank.el, this.#openCodex));
+    this.#badges = new Meter('숨은 호랑이 배지', this.#hint.el);
+
+    this.root = h('div.pa-campus', null,
+      h('section', { 'aria-label': '시간과 날씨' },
+        h('div.pa-campus-now', null, this.#clock.el, this.#sky.el, this.#freeze),
+        this.#notice,
+        h('div.pa-campus-picks', { role: 'group', 'aria-label': '시간대' }, ...this.#times.map((t) => t.button)),
+        h('div.pa-campus-picks', { role: 'group', 'aria-label': '날씨' }, ...this.#weathers.map((t) => t.button))),
+      h('section', { 'aria-label': '고대 생활 현황' },
+        h('h3', null, '고대 생활 현황'),
+        this.#codex.root, this.#photos.root, this.#badges.root,
+        h('div.pa-campus-row', null, h('h4', null, '캠퍼스 활동 기록'), this.#records.el)));
+  }
+
+  /** Everything, for the moment the tab is shown. */
+  refresh(): void {
+    this.#drawControls();
+    this.#drawProgress();
+  }
+
+  frame(dt: number): void {
+    this.#drawControls();
+    this.#countLeftS -= dt;
+    if (this.#countLeftS <= 0) this.#drawProgress();
+  }
+
+  #drawControls(): void {
+    const { clockMinutes, weather, locked, frozen } = this.#hub;
+    const at = Math.floor(clockMinutes);
+    const key = [at, weather, locked, frozen].join();
+    if (key === this.#controls) return;
+    this.#controls = key;
+    this.#clock.text(clock(at));
+    this.#sky.text(CAMPUS_WEATHERS.find((w) => w.id === weather)?.label ?? '');
+    this.#notice.textContent = locked ? CAMPUS_LOCK_NOTICE : '';
+    for (const { minutes, button } of this.#times) {
+      button.disabled = locked;
+      button.setAttribute('aria-pressed', String(Math.abs(at - minutes) < TIME_MARK_MIN));
+    }
+    for (const { id, button } of this.#weathers) {
+      button.disabled = locked;
+      button.setAttribute('aria-pressed', String(id === weather));
+    }
+    this.#freeze.disabled = locked;
+    this.#freeze.setAttribute('aria-checked', String(frozen));
+  }
+
+  #drawProgress(): void {
+    this.#countLeftS = PROGRESS_INTERVAL_S;
+    const { codex, photos, badges, records } = this.#hub.progress();
+    this.#codex.set(codex.count, codex.total);
+    this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
+    this.#openCodex.disabled = !codex.connected;
+    this.#photos.set(photos.count, photos.total);
+    this.#badges.set(badges.count, badges.total);
+    this.#hint.text(badges.nearestZone ? '가까운 배지: ' + badges.nearestZone + ' 방면' : badges.count >= badges.total ? '배지를 모두 찾았습니다' : '');
+    this.#records.text('바리스타 ' + records.barista + '회 · 공부 ' + records.study + '회 · 학보사 ' + records.press + '회 · 응원 ' + records.cheer + '회');
+  }
+}

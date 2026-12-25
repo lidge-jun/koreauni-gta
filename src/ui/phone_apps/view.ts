@@ -3,18 +3,20 @@ import { cue } from '../../audio/cues.ts';
 import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
 import { clock, won } from '../format.ts';
 import { ANAMCAR_FLEET, type AnamCarService } from './anamcar.ts';
+import { CampusPanel, type CampusHub } from './campus_hub.ts';
 import type { BoardCategory, EverytimeFeed, FeedPost } from './everytime.ts';
 import { FILTER_PRESETS, POSTCARD, TIME_PRESETS, vignetteStops, type FilterPresetId, type PhotoModeController, type TimePresetId } from './photo_mode.ts';
 import type { RadioWidget } from './radio_widget.ts';
 import { PHONE_APPS_CSS } from './styles.ts';
 
-export type PhoneTab = 'everytime' | 'anamcar' | 'photo' | 'radio';
+export type PhoneTab = 'everytime' | 'anamcar' | 'photo' | 'radio' | 'campus';
 
 const ICON_PATHS = {
   feed: 'M4 5h16v14H4zM8 9h8M8 13h6',
   car: 'M4 13l2-5h12l2 5v5h-2v-1H6v1H4zM7 14h.01M17 14h.01',
   camera: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4zM12 10.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   radio: 'M4 9h16v10H4zM7 9l8-4M8.5 14a2 2 0 1 0 0 .01M14 13h3M14 16h3',
+  campus: 'M3 20h18M5 20V10l7-5 7 5v10M10 20v-6h4v6',
   close: 'M6 6l12 12M18 6L6 18',
 } as const;
 
@@ -61,6 +63,7 @@ export interface ViewDeps {
   photo: PhotoModeController;
   anamcar: AnamCarService;
   radio: RadioWidget;
+  campus: CampusHub;
 }
 
 const ETA_TOAST_DURATION_S = 4.6;
@@ -86,6 +89,8 @@ export class PhoneAppsView {
   #photoSavedLeftS = 0;
   #photoLiveLeftS = 0;
   #lastClock = '';
+  /** Built when the tab is opened for the first time. */
+  #campusPanel: CampusPanel | null = null;
   #dragging = false;
   #lastPointerX = 0;
   #lastPointerY = 0;
@@ -200,6 +205,7 @@ export class PhoneAppsView {
     this.#drawer = el('section', 'pa-drawer');
     this.#drawer.setAttribute('role', 'dialog');
     this.#drawer.setAttribute('aria-label', '안암 스마트폰 앱');
+    this.#drawer.dataset.tab = this.#activeTab;
     const head = el('header', 'pa-drawer-head');
     const titleWrap = el('div', 'pa-drawer-title');
     this.#drawerClock = el('span', 'pa-drawer-clock', '17:10');
@@ -224,6 +230,7 @@ export class PhoneAppsView {
       ['anamcar', '안암카', 'car'],
       ['photo', '포토', 'camera'],
       ['radio', '라디오', 'radio'],
+      ['campus', '캠퍼스', 'campus'],
     ];
     for (const [id, label, iconKey] of tabSpecs) {
       const btn = el('button', 'pa-tab');
@@ -581,6 +588,7 @@ export class PhoneAppsView {
       if (wantDrawer) this.#renderBody();
     } else if (wantDrawer) {
       this.#drawer.classList.toggle('docked-beside', phoneScreenOn);
+      if (this.#activeTab === 'campus') this.#campusPanel?.frame(dt);
     }
 
     const showDock = !photo.active && !this.#drawerOpen && s.hud.screen === 'playing' && !blocked;
@@ -606,6 +614,7 @@ export class PhoneAppsView {
   }
 
   #renderTabs(): void {
+    this.#drawer.dataset.tab = this.#activeTab;
     for (const [id, btn] of this.#tabButtons) {
       btn.setAttribute('aria-selected', String(id === this.#activeTab));
     }
@@ -637,7 +646,8 @@ export class PhoneAppsView {
     if (this.#activeTab === 'everytime') this.#renderEverytime();
     else if (this.#activeTab === 'anamcar') this.#renderAnamCar();
     else if (this.#activeTab === 'photo') this.#renderPhotoTab();
-    else this.#renderRadioTab();
+    else if (this.#activeTab === 'radio') this.#renderRadioTab();
+    else this.#renderCampusTab();
   }
 
   #renderEverytime(): void {
@@ -942,6 +952,18 @@ export class PhoneAppsView {
     list.append(offBtn);
 
     this.#body.append(list);
+  }
+
+  #renderCampusTab(): void {
+    this.#campusPanel ??= new CampusPanel(this.#deps.campus, () => { this.#openCodex(); });
+    this.#campusPanel.refresh();
+    this.#body.append(this.#campusPanel.root);
+  }
+
+  /** The codex opens only over the running game, so the drawer closes first. */
+  #openCodex(): void {
+    this.closeDrawer();
+    cue(window.__campusCodex?.open() ? 'open' : 'error');
   }
 
   #photoToggle(label: string, key: string, onClick: () => void): HTMLButtonElement {
