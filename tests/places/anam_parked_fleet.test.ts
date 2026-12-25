@@ -641,5 +641,5 @@ test('28. the wiring adds one import and one entry between missionBeacons and ui
   assert.equal(plus[1], minus[0]!.replace('missionBeacons, ui,', 'missionBeacons, anamParkedFleet, ui,'));
   assert.ok(plus[1]!.includes('hospitalDistrict, campusTerraces, interiorLife, actors'));
   const modules = text('src/app/modules.ts');
-  if (modules.includes('anamParkedFleet')) { assert.ok(modules.includes(line)); assert.match(modules, /missionBeacons, anamParkedFleet, ui,/); } else assert.ok(modules.includes(minus[0]!), 'the patch no longer fits src/app/modules.ts');
+  if (modules.includes('anamParkedFleet')) { assert.ok(modules.includes(line)); assert.match(modules, /missionBeacons, (?:campusViewpoints, )?anamParkedFleet, ui,/); } else assert.ok(modules.includes(minus[0]!), 'the patch no longer fits src/app/modules.ts');
 });
