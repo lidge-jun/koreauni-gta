@@ -1,0 +1,376 @@
+/**
+ * GameModule 'campus_life_sfx': the griddles of the food stalls, the chime of the bus shelters, the wind at the viewpoints, and rain on
+ * the roofs of shelters and stalls. Everything is computed, no sound file is loaded and nothing is drawn.
+ * Register at the end of the list, right after 'campusWaterSfx', in src/app/modules.ts (patches/w17_campus_life_sfx_wiring.patch).
+ *
+ * The AudioContext is made when something first comes into reach after the first click or key. Nodes are made once it is running, and it
+ * rests while nothing is in reach. The output is 0 on the title, in the pause menu, on the map, in the credits, indoors, in a hidden tab
+ * and with a slider at 0.
+ */
+
+import type { EntityState } from '../../contracts/entity.ts';
+import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+import { settings } from '../../ui/settings.ts';
+import type { AnamFmDjStats } from '../anam_fm_dj/module.ts';
+import { safeClamp } from '../campus_ambience/safe_audio.ts';
+import { falloff, panOf } from '../campus_water_sfx/sites.ts';
+import { radioState } from '../cues.ts';
+import { kindOfEngine } from '../engines.ts';
+import { Rooms } from '../rooms.ts';
+import { LifeSfxEngine, type LifeAudioContext } from './mixer.ts';
+import {
+  aim,
+  bellsNear,
+  CANOPY_RADIUS_M,
+  canopyStrength,
+  chimeGap,
+  cookStrength,
+  distanceTo,
+  downpour,
+  nearest,
+  SETTLE_S,
+  SHELTER_RADIUS_M,
+  SHELTER_SITES,
+  STALL_RADIUS_M,
+  STALL_SITES,
+  VIEW_RADIUS_M,
+  VIEW_SITES,
+  windStrength,
+  type Aim,
+  type Spot,
+} from './sites.ts';
+import { CHIMES, numbers, type BedName } from './synth.ts';
+
+export const MODULE_NAME = 'campus_life_sfx';
+
+/** Kept in scene.userData.campusLifeSfxStats. */
+export interface CampusLifeSfxStats {
+  state: 'waiting' | 'headless' | 'disposed' | AudioContextState;
+  /** The game can be heard here. False means that the output is 0. */
+  open: boolean;
+  /** 0..1 at the ears, before volume and ducking */
+  stall: number;
+  wind: number;
+  /** rain on the glass of a shelter, and on the cloth of a stall */
+  glass: number;
+  canvas: number;
+  /** id of the shelter whose chime is in reach */
+  shelter: string | null;
+  chimes: number;
+  /** Somebody stands still or looks at a view, 0..1. */
+  calm: number;
+  duck: number;
+  beds: number;
+}
+
+export interface CampusLifeSfxOptions {
+  /** Makes the AudioContext; null plays without sound. */
+  readonly createContext?: () => LifeAudioContext | null;
+  /** Does not wait for the first key or click. */
+  readonly startImmediately?: boolean;
+}
+
+const SEED = 20261226;
+/** The context rests after this long without anything to hear, seconds. */
+const IDLE_S = 1;
+const RESUME_EVERY_S = 1;
+/** Pause between two looks at the walls around the player, seconds. */
+const LOOK_S = 0.12;
+
+/** A radio that is heard, somebody who speaks, a closed car and an open ride, as in campus_ambience and campus_water_sfx. */
+const RADIO = { gain: 0.25, hz: 2200 };
+const TALK_GAIN = 0.65;
+const CAR = { gain: 0.55, hz: 2600 };
+const RIDE_GAIN = 0.8;
+const OPEN_HZ = 18000;
+
+/** Standing within this distance for this long counts as standing still, metres and seconds. */
+const STILL_M = 0.4;
+const STILL_S = 1;
+/** The wind of a walker, next to that of somebody who stands still: 1. */
+const WALK_WIND = 0.78;
+/** Caption of campus_viewpoints, on the page while a view is shown. */
+const VIEW_CLASS = 'cv-root';
+
+const defaultContext = (): LifeAudioContext | null => {
+  const Ctor = (globalThis as { AudioContext?: new (o?: AudioContextOptions) => AudioContext }).AudioContext;
+  return typeof Ctor === 'function' ? new Ctor({ latencyHint: 'interactive' }) as unknown as LifeAudioContext : null;
+};
+const settle = (p: Promise<void> | void): void => { void Promise.resolve(p).catch(() => { /* the browser decides when sound may start */ }); };
+const pageHidden = (): boolean => typeof document !== 'undefined' && document.hidden === true;
+const finiteAt = (p: { readonly x: number; readonly y: number; readonly z: number } | null | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+
+export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions = {}): GameModule {
+  const stats: CampusLifeSfxStats = {
+    state: 'waiting', open: false, stall: 0, wind: 0, glass: 0, canvas: 0, shelter: null, chimes: 0, calm: 0, duck: 1, beds: 0,
+  };
+  let live = false;
+  let off: (() => void)[] = [];
+  let ctx: LifeAudioContext | null = null;
+  let engine: LifeSfxEngine | null = null;
+  /** The engine while its context runs. A context that sleeps gets no node and no value. */
+  let out: LifeSfxEngine | null = null;
+  let rooms: Rooms | null = null;
+  let views: { readonly length: number } | null = null;
+  let awake = false;
+  let noSound = false;
+  /** Something is in reach that should be heard now. */
+  let wanted = false;
+
+  let idleS = 0;
+  let resumeS = 0;
+  let lookS = 0;
+  let covered = false;
+  /** Filled anew in every frame. */
+  const right: Aim = { x: 0, z: 0 };
+  const still = { x: 0, z: 0, s: 0 };
+  /** One bus timetable for each shelter. It runs on while nobody is there. */
+  let tables: (() => number)[] = [];
+  const dueS: number[] = [];
+  /** Shelter in reach during the last frame, or -1. */
+  let at = -1;
+
+  const volumes = (): void => { engine?.setVolumes(settings.now.master, settings.now.ambience); };
+
+  // ---- the context
+
+  /** Makes the context, wakes it, and makes the engine once it is running. Costs nothing while the browser holds the sound back. */
+  const run = (dt: number): void => {
+    if (wanted && awake && !ctx && !noSound) {
+      try { ctx = (options.createContext ?? defaultContext)(); } catch { /* the browser has no sound device or no free context */ }
+      if (!ctx) noSound = true;
+    }
+    if (!ctx) return;
+    resumeS = Math.max(0, resumeS - dt);
+    if (wanted) {
+      idleS = 0;
+      if (ctx.state === 'running') {
+        if (!engine) {
+          engine = new LifeSfxEngine(ctx, SEED);
+          volumes();
+        }
+      } else if (resumeS <= 0) {
+        resumeS = RESUME_EVERY_S;
+        settle(ctx.resume?.());
+      }
+      return;
+    }
+    idleS += dt;
+    if (idleS > IDLE_S && ctx.state === 'running') rest();
+  };
+  const rest = (): void => {
+    idleS = 0;
+    engine?.silence();
+    if (ctx?.state === 'running') settle(ctx.suspend?.());
+  };
+
+  // ---- where the player is
+
+  /** True under a roof with walls: every room, stairwell and hall. */
+  const indoors = (p: EntityState['position'], dt: number): boolean => {
+    lookS -= dt;
+    if (lookS > 0) return covered;
+    lookS = LOOK_S;
+    rooms?.update(p, LOOK_S);
+    covered = (rooms?.now ?? null) !== null || s.world?.ground(p.x, p.z, p.y)?.surface === 'indoor';
+    return covered;
+  };
+
+  /** Standing still, or looking at a view of campus_viewpoints. Grows within a second, so that the wind swells. */
+  const calm = (x: number, z: number, dt: number): number => {
+    const moved = !(Math.hypot(x - still.x, z - still.z) <= STILL_M);
+    if (moved) {
+      still.x = x;
+      still.z = z;
+      still.s = 0;
+    } else still.s += dt;
+    const goal = still.s >= STILL_S || (views !== null && views.length > 0) ? 1 : 0;
+    return stats.calm + safeClamp(goal - stats.calm, -dt * 1.5, dt * 1.5, 0);
+  };
+
+  /** Radio, talk and vehicles in front of the campus. */
+  const duck = (ride: Readonly<EntityState> | null): void => {
+    let gain = 1;
+    let hz = OPEN_HZ;
+    const dj = (s.scene?.userData?.anamFmDjStats as AnamFmDjStats | undefined)?.heard === true;
+    const radio = radioState.now;
+    if (dj || (radio.station !== 0 && (radio.onPhone || ride !== null))) {
+      gain *= RADIO.gain;
+      hz = RADIO.hz;
+    }
+    if (ride) {
+      const kind = kindOfEngine(ride.archetype);
+      const car = kind === 'car' || kind === 'diesel';
+      gain *= car ? CAR.gain : RIDE_GAIN;
+      if (car) hz = Math.min(hz, CAR.hz);
+    }
+    if (s.hud.subtitle) gain *= TALK_GAIN;
+    stats.duck = gain;
+    out?.setPlace(gain, hz);
+  };
+
+  // ---- what is heard
+
+  /** One background at the closest spot of a list. Returns its level at the ears. */
+  const bed = (name: BedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0): number => {
+    const i = strength > 0 ? nearest(spots, x, z, radius) : -1;
+    if (i < 0) {
+      out?.setBed(name, 0, 0, 0);
+      return 0;
+    }
+    const q = spots[i]!;
+    const close = falloff(distanceTo(q, x, z), radius);
+    const level = close * strength;
+    out?.setBed(name, level, panOf(q.x - x, q.z - z, right), close, dense);
+    return level;
+  };
+
+  /** Lets the timetables run and rings at the shelter in reach. */
+  const buses = (x: number, z: number, dt: number): void => {
+    const { clockMinutes, timeScale } = s.environment;
+    const here = nearest(SHELTER_SITES, x, z, SHELTER_RADIUS_M);
+    if (here >= 0 && here !== at) dueS[here] = Math.max(dueS[here]!, SETTLE_S);
+    at = here;
+    stats.shelter = here >= 0 ? SHELTER_SITES[here]!.id : null;
+    for (let i = 0; i < dueS.length; i++) {
+      dueS[i] = dueS[i]! - dt;
+      if (dueS[i]! > 0) continue;
+      // The clock was set, or a guest has just arrived: the bells of the campus go first. A sleeping context would ring too late.
+      if (i === here && (bellsNear(clockMinutes, timeScale) || (ctx !== null && ctx.state !== 'running'))) continue;
+      const rng = tables[i]!;
+      const variant = Math.floor(rng() * CHIMES.length);
+      dueS[i] = chimeGap(rng, clockMinutes, timeScale);
+      if (i !== here) continue;
+      const q = SHELTER_SITES[i]!;
+      if (out?.chime(variant, falloff(distanceTo(q, x, z), SHELTER_RADIUS_M), panOf(q.x - x, q.z - z, right))) stats.chimes++;
+    }
+  };
+
+  const nothing = (): void => {
+    stats.stall = stats.wind = stats.glass = stats.canvas = stats.calm = 0;
+    stats.shelter = null;
+    still.s = 0;
+    at = -1;
+  };
+
+  const frame = (frameDt: number): void => {
+    const dt = safeClamp(frameDt, 0, 0.1, 0);
+    const screen = s.hud?.screen;
+    const playing = screen === 'playing' || screen === 'phone' || screen === 'result';
+    const env = s.environment;
+    const me = s.entities?.get(s.entities.playerId) ?? null;
+    const p = finiteAt(me?.position) ? me!.position : finiteAt(s.camera?.position) ? s.camera.position : null;
+    const { master, ambience } = settings.now;
+    let open = playing && p !== null && !!env && Number.isFinite(env.night) && Number.isFinite(env.rain) && Number.isFinite(frameDt) && master > 0 && ambience > 0 && !pageHidden();
+    wanted = false;
+    if (open && p) {
+      const inReach = nearest(STALL_SITES, p.x, p.z, STALL_RADIUS_M) >= 0 || nearest(SHELTER_SITES, p.x, p.z, SHELTER_RADIUS_M) >= 0 || nearest(VIEW_SITES, p.x, p.z, VIEW_RADIUS_M) >= 0;
+      if (!inReach) lookS = 0;
+      else if (indoors(p, dt)) open = false;
+    }
+    stats.open = open;
+    out = ctx?.state === 'running' ? engine : null;
+    out?.setOpen(open);
+    if (open && p) {
+      out?.beginFrame();
+      const ride = me && me.vehicle !== null ? s.entities.get(me.vehicle) ?? null : null;
+      // Neither the tiger nor the office chair has a window, an engine or a radio.
+      const onFoot = ride === null || ride.archetype === 'tiger' || ride.archetype === 'officeChair';
+      duck(onFoot ? null : ride);
+      aim(right, s.camera?.matrixWorld?.elements);
+      stats.calm = calm(p.x, p.z, dt);
+      const patter = canopyStrength(env.rain);
+      const dense = downpour(env.rain);
+      stats.stall = bed('stall', STALL_SITES, STALL_RADIUS_M, cookStrength(env.night, env.rain, onFoot), p.x, p.z);
+      stats.wind = bed('wind', VIEW_SITES, VIEW_RADIUS_M, windStrength(env.rain) * (WALK_WIND + (1 - WALK_WIND) * stats.calm), p.x, p.z);
+      stats.glass = bed('glass', SHELTER_SITES, CANOPY_RADIUS_M, patter, p.x, p.z, dense);
+      stats.canvas = bed('canvas', STALL_SITES, CANOPY_RADIUS_M, patter, p.x, p.z, dense);
+      buses(p.x, p.z, dt);
+      wanted = stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
+    } else nothing();
+    run(dt);
+    stats.beds = engine?.beds ?? 0;
+    stats.state = ctx?.state ?? (noSound ? 'headless' : 'waiting');
+  };
+
+  const clear = (): void => {
+    engine?.silence();
+    rooms?.reset();
+    tables = SHELTER_SITES.map((_, i) => numbers(SEED + i * 7919));
+    // The first bus of the day may be close: any part of a gap may already have passed.
+    for (let i = 0; i < tables.length; i++) dueS[i] = SETTLE_S + tables[i]!() * chimeGap(tables[i]!, Number.NaN, 1);
+    idleS = resumeS = lookS = 0;
+    covered = wanted = false;
+    stats.chimes = 0;
+    nothing();
+  };
+
+  const dispose = (): void => {
+    if (!live) return;
+    live = false;
+    for (const f of off) f();
+    off = [];
+    engine?.dispose();
+    engine = out = null;
+    if (ctx) settle(ctx.close?.());
+    ctx = null;
+    rooms = null;
+    views = null;
+    wanted = false;
+    nothing();
+    stats.open = false;
+    stats.beds = 0;
+    stats.state = 'disposed';
+    if (s.scene?.userData?.campusLifeSfxStats === stats) delete s.scene.userData.campusLifeSfxStats;
+  };
+
+  return {
+    name: MODULE_NAME,
+
+    async init() {
+      dispose();
+      live = true;
+      awake = options.startImmediately ?? false;
+      noSound = false;
+      stats.state = 'waiting';
+      rooms = s.world && s.places ? new Rooms(s) : null;
+      clear();
+      if (s.scene?.userData) s.scene.userData.campusLifeSfxStats = stats;
+      off.push(settings.on(volumes));
+
+      if (typeof globalThis.addEventListener === 'function') {
+        const wake = (): void => {
+          awake = true;
+          // Some browsers only allow this inside the click itself.
+          if (wanted && ctx && ctx.state !== 'running') settle(ctx.resume?.());
+        };
+        for (const type of ['pointerdown', 'keydown'] as const) {
+          globalThis.addEventListener(type, wake, true);
+          off.push(() => { globalThis.removeEventListener(type, wake, true); });
+        }
+      }
+      if (typeof document !== 'undefined') {
+        // This list follows the page by itself, so a frame only reads its length.
+        if (typeof document.getElementsByClassName === 'function') views = document.getElementsByClassName(VIEW_CLASS);
+        if (typeof document.addEventListener === 'function') {
+          // Frames stop in a hidden tab, so the sound has to stop here. The next frame after it starts again.
+          const onVisibility = (): void => {
+            if (document.hidden) {
+              engine?.setOpen(false);
+              rest();
+            }
+            resumeS = 0;
+          };
+          document.addEventListener('visibilitychange', onVisibility);
+          off.push(() => { document.removeEventListener('visibilitychange', onVisibility); });
+        }
+      }
+    },
+
+    frame: { ui({ frameDt }) { if (live) frame(frameDt); } },
+    reset() { if (live) clear(); },
+    dispose,
+  };
+}
+
+export const createModule: ModuleFactory = (s): GameModule => createCampusLifeSfx(s);
