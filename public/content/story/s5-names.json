@@ -23,7 +23,7 @@
  "medal": { "by": "var:sorry", "better": "low", "gold": 0, "unit": "명" },
  "vars": { "found": 0, "sorry": 0 },
  "cast": {
-  "a": { "type": "resident", "name": "안경 쓴 회사원", "at": [-396,204], "brave": true },
+  "a": { "type": "resident", "name": "안경 쓴 회사원", "at": [-396,202], "brave": true },
   "b": { "type": "studentC", "name": "악보 든 사람", "at": [-376,90], "brave": true },
   "c": { "type": "shopkeeper", "name": "빵 봉투 든 사람", "at": [-300,205], "brave": true },
   "d": { "type": "studentA", "name": "지나가는 1학년", "at": [-366,205], "brave": true },

@@ -3,7 +3,7 @@
  "id": "story.s1-shout",
  "title": "자기소개는 크게",
  "chapter": "1학기 봄 · 아무도 길을 모른다",
- "at": [-240,40],
+ "at": [-238,37],
  "prompt": "자기소개 줄에 서기",
  "when": { "done": "story.s1-lunch" },
  "intro": [["한결 선배", "여기선 자기소개를 외쳐서 해. 옆 동네까지 들리게."],["나", "이름이 뭔지 까먹으면요?"],["한결 선배", "더 크게 외쳐. 다들 그렇게 해."]],
@@ -25,13 +25,13 @@
  "vars": { "nick": 0, "zn": 0 },
  "cast": {
   "han": { "type": "studentC", "name": "한결 선배", "at": [-241,38], "brave": true },
-  "a": { "type": "studentA", "name": "동기 1", "at": [-236,45], "brave": true },
-  "b": { "type": "studentB", "name": "동기 2", "at": [-245,36], "brave": true },
+  "a": { "type": "studentA", "name": "동기 1", "at": [-236,39], "brave": true },
+  "b": { "type": "studentB", "name": "동기 2", "at": [-245,33], "brave": true },
   "gu": { "type": "assistant", "name": "구 조교", "at": [-234,34], "later": true, "brave": true },
   "za": { "type": "studentA", "name": "지나가는 학생", "at": [-242,22], "brave": true },
   "zb": { "type": "resident", "name": "귀 밝은 교수님", "at": [-245,73], "brave": true },
   "zc": { "type": "studentD", "name": "이어폰 낀 학생", "at": [-249,6], "brave": true },
-  "zd": { "type": "studentC", "name": "한결 선배", "at": [-236,42], "brave": true }
+  "zd": { "type": "studentC", "name": "한결 선배", "at": [-234,41], "brave": true }
  },
  "rules": [{"type": "gauge", "id": "voice", "label": "목소리", "start": 35, "good": "high", "perSecond": -0.6, "empty": [{"fail": "quiet"}]}],
  "steps": [

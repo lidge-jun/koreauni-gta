@@ -3,7 +3,7 @@
  "id": "story.s1-night",
  "title": "첫 밤샘은 아무 이유 없이",
  "chapter": "1학기 봄 · 아무도 길을 모른다",
- "at": [-234,45],
+ "at": [-231,44],
  "prompt": "한결 선배와 밤 산책 나서기",
  "when": { "done": "story.s1-shout" },
  "vars": { "n": 0, "k": 0, "w": 0 },

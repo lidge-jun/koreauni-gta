@@ -21,7 +21,7 @@
  },
  "medal": { "by": "time", "better": "low", "gold": 70, "unit": "초" },
  "vars": { "a": 0, "b": 0, "excuse": 0 },
- "places": { "pa": [-300,205], "pb": [-396,204] },
+ "places": { "pa": [-300,205], "pb": [-396,202] },
  "cast": { "a": {"type": "studentB", "name": "과 선배", "at": "@pa", "brave": true}, "b": {"type": "studentC", "name": "한결 선배", "at": "@pb", "brave": true} },
  "rules": [
   { "type": "gauge", "id": "pa", "label": "과 선배", "start": 74, "good": "high", "perSecond": -1.7, "empty": [{"fail": "left"}] },

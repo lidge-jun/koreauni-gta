@@ -3,7 +3,7 @@
  "id": "story.s7-suit",
  "title": "정장은 구겨지지 않는다",
  "chapter": "7학기 가을 · 지원 동기",
- "at": [-24,-268],
+ "at": [-24,-266],
  "prompt": "면접장으로 출발하기",
  "when": { "done": "story.s6-tiger" },
  "intro": [["휴대폰", "[면접 안내] 주식회사 그럭저럭. 10시 정각, 경영대 광장."],["나", "지원 동기… 지원 동기… 왜 지원했더라?"],["한결 선배", "어, 너도? 나도 거기 썼어. 처음 써 봤어, 자소서."]],
@@ -13,7 +13,7 @@
  "reward": { "money": 9000, "credits": 1, "flags": ["interview"] },
  "medal": { "by": "gauge:suit", "better": "high", "gold": 80, "unit": "%" },
  "vars": { "n": 0, "help": 0 },
- "places": { "hall": [36,-222], "start": [-24,-268] },
+ "places": { "hall": [36,-222], "start": [-24,-266] },
  "cast": { "han": {"type": "studentC", "name": "한결 선배", "at": [-21,-264], "brave": true}, "boss": {"type": "resident", "name": "면접관", "at": [40,-226], "brave": true} },
  "rules": [
   {

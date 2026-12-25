@@ -514,14 +514,14 @@ test('17. stats() telemetry accurately reports active zones, draw calls, lights,
   mod.dispose();
 });
 
-test('18. interiorLife is wired into src/app/modules.ts immediately after hospitalDistrict', () => {
+test('18. interiorLife is wired into src/app/modules.ts after hospitalDistrict and campusTerraces', () => {
   const modulesText = readFileSync(new URL('src/app/modules.ts', ROOT_URL), 'utf8');
   assert.ok(
     modulesText.includes("import { createModule as interiorLife } from '../places/interior_life/module.ts';"),
     'src/app/modules.ts must import interiorLife from ../places/interior_life/module.ts',
   );
   assert.ok(
-    modulesText.includes('hospitalDistrict, interiorLife, actors'),
-    'src/app/modules.ts must place interiorLife immediately after hospitalDistrict in MODULES',
+    modulesText.includes('hospitalDistrict, campusTerraces, interiorLife, actors'),
+    'src/app/modules.ts must place interiorLife right after campusTerraces in MODULES',
   );
 });

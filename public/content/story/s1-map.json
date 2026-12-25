@@ -25,8 +25,8 @@
  "cast": {
   "han": { "type": "studentC", "name": "한결 선배", "at": [-534.4,228.9], "brave": true },
   "f1": { "type": "studentA", "name": "씩씩한 신입생", "at": [-531,233], "brave": true },
-  "f2": { "type": "studentB", "name": "메모하는 신입생", "at": [-531,234], "brave": true },
-  "f3": { "type": "studentD", "name": "배고픈 신입생", "at": [-531,234], "brave": true }
+  "f2": { "type": "studentB", "name": "메모하는 신입생", "at": [-532,234], "brave": true },
+  "f3": { "type": "studentD", "name": "배고픈 신입생", "at": [-530,233], "brave": true }
  },
  "rules": [{"type": "followers", "who": ["f1", "f2", "f3"], "count": "n", "gap": 1.4, "speed": 5, "stray": 26}],
  "on": [{"when": {"all": [{"after": 10},{"var": {"name": "n", "is": 0}}]}, "do": [{"follow": {"who": ["f1", "f2", "f3"], "gap": 1.4, "speed": 5.4}}]}],

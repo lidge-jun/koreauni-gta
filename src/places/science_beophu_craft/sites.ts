@@ -124,7 +124,18 @@ function science(kind: CraftKind, i: number, host: string | null, x: number, z: 
   return { id: `${kind}_${number(i)}`, kind, district: 'science', host, x, z, yaw, scaleX: 1, scaleY: 1, cell: 0, tint: WHITE, ...more };
 }
 
-export const TOTEM_SITES: readonly CraftSite[] = TOTEM_ROWS.map(([cell, x, z, yaw], i) => science('totem', i, null, x, z, yaw, { cell }));
+/**
+ * Totems that stand elsewhere than in TOTEM_ROWS, by id.
+ * totem_003 (이과대학) stood 3 m in front of the entrance steps of 아산이학관 (26628702), within their width. It moved 3.86 m along
+ * the facade, past the steps and the name stone beside them, and keeps its distance to the wall and to the road.
+ */
+const TOTEM_MOVES: Readonly<Record<string, readonly [x: number, z: number]>> = { totem_003: [-757.455, 354.372] };
+
+export const TOTEM_SITES: readonly CraftSite[] = TOTEM_ROWS.map(([cell, x, z, yaw], i) => {
+  const site = science('totem', i, null, x, z, yaw, { cell });
+  const to = TOTEM_MOVES[site.id];
+  return to ? { ...site, x: to[0], z: to[1] } : site;
+});
 
 export const SOLAR_SITES: readonly CraftSite[] = SOLAR_ROOFS.flatMap((r) => r.at.map(([x, z]) => ({ r, x, z }))).map(({ r, x, z }, i) =>
   science('solar', i, r.building, x, z, r.yaw),

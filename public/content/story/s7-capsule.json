@@ -17,7 +17,7 @@
  "cast": {
   "su": { "type": "studentB", "name": "모수진", "at": [-80,-97], "brave": true },
   "g1": { "type": "assistant", "name": "잔디 관리인", "at": [-214,40], "brave": true, "patrol": [[-222,34],[-206,52]], "speed": 1 },
-  "g2": { "type": "resident", "name": "사진 찍는 할아버지", "at": [-240,66], "brave": true, "patrol": [[-246,60],[-234,76]], "speed": 0.8 }
+  "g2": { "type": "resident", "name": "사진 찍는 할아버지", "at": [-240,66], "brave": true, "patrol": [[-244,62],[-234,76]], "speed": 0.8 }
  },
  "steps": [
   {

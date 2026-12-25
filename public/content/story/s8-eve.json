@@ -32,8 +32,8 @@
   "su": { "type": "studentB", "name": "모수진", "at": [-109,-56], "brave": true },
   "gu": { "type": "assistant", "name": "구 조교", "at": [-111,-59], "brave": true },
   "bok": { "type": "shopkeeper", "name": "복자 이모", "at": [-114,-52], "brave": true },
-  "n1": { "type": "assistant", "name": "신입 야간 조교", "at": [-290,112], "brave": true, "patrol": [[-298,106],[-282,120]], "speed": 1.1 },
-  "n2": { "type": "assistant", "name": "신입 야간 조교", "at": [-262,86], "brave": true, "patrol": [[-268,80],[-256,94]], "speed": 1 }
+  "n1": { "type": "assistant", "name": "신입 야간 조교", "at": [-290,112], "brave": true, "patrol": [[-296,108],[-282,120]], "speed": 1.1 },
+  "n2": { "type": "assistant", "name": "신입 야간 조교", "at": [-262,86], "brave": true, "patrol": [[-266,87],[-256,94]], "speed": 1 }
  },
  "rules": [{"type": "followers", "who": ["han", "su", "gu", "bok"], "count": "n", "gap": 1.4, "speed": 5.4, "stray": 40, "lost": [{"fail": "lost"}]}],
  "steps": [

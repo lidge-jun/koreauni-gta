@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  AdditiveBlending,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -41,9 +42,11 @@ import {
   computeNightActivation,
   createModule,
   createNightCampus,
+  createNightCampusMaterials,
   sampleGroundY,
   stageLocalToWorld,
 } from '../../src/places/night_campus/index.ts';
+import { FAIRY_HALO_PROFILE, STREETLAMP_HALO_PROFILE } from '../../src/places/night_campus/materials.ts';
 
 const ROOT_URL = new URL('../../', import.meta.url);
 
@@ -690,4 +693,47 @@ test('17. src/app/modules.ts wires nightCampus right after campusMonuments', () 
     /campusMonuments, (?:campusBoards, )?nightCampus,/.test(modulesText),
     'src/app/modules.ts must register nightCampus after campusMonuments in MODULES',
   );
+});
+
+test('18. halos stay small, faint and additive, so they never read as milky orbs', async () => {
+  const h = createHarness(getRealWorld());
+  h.env.night = 1.0;
+  h.env.rain = 1.0; // Rain raises the opacity, so this is the strongest a halo ever gets.
+  const mod = createNightCampus(h.services);
+  await mod.init();
+  const sys = mod.system!;
+
+  const { materials } = sys as unknown as { materials: ReturnType<typeof createNightCampusMaterials> };
+  const layers = [
+    { name: 'night_campus.streetlamp_halos', bundle: materials.streetlampHalos, profile: STREETLAMP_HALO_PROFILE, maxAlpha: 0.18, min: 1.6, max: 2.2, views: [[0, 0], [-140, -110], [-275, -120]] },
+    { name: 'night_campus.fairy_glow_halos', bundle: materials.fairyHalos, profile: FAIRY_HALO_PROFILE, maxAlpha: 0.15, min: 1.5, max: 2.0, views: [[-412, 420], [MINJU_STAGE_SITE.x, MINJU_STAGE_SITE.z]] },
+  ] as const;
+
+  const m = new Matrix4();
+  for (const { name, bundle, profile, maxAlpha, min, max, views } of layers) {
+    const mesh = sys.root.getObjectByName(name) as InstancedMesh;
+    assert.equal(mesh.material, bundle.material);
+    assert.equal(bundle.material.blending, AdditiveBlending, `${name} must add light`);
+    assert.equal(bundle.material.depthWrite, false);
+    assert.ok(profile.falloff >= 5.5 && profile.falloff <= 6.5, `${name} falloff ${profile.falloff}`);
+
+    for (const [x, z] of views) {
+      h.camera.position.set(x, 14, z);
+      mod.frame!.animate!({ frameDt: 1 / 60, alpha: 1, tick: 1 });
+      assert.ok(mesh.count > 0, `${name} must be drawn near ${x}, ${z}`);
+      const alpha = bundle.opacityUniform.value * profile.peakAlpha;
+      assert.ok(alpha > 0.05 && alpha <= maxAlpha, `${name} peak alpha ${alpha}`);
+      for (let k = 0; k < mesh.count; k++) {
+        mesh.getMatrixAt(k, m);
+        const width = Math.hypot(m.elements[0]!, m.elements[1]!, m.elements[2]!);
+        assert.ok(width >= min - 1e-4 && width <= max + 1e-4, `${name}[${k}] is ${width.toFixed(2)} m wide`);
+      }
+    }
+  }
+  mod.dispose();
+});
+
+test('19. the 30 halo ids stay as campus_skies refers to them', () => {
+  const ids = (prefix: string, n: number): string[] => Array.from({ length: n }, (_, i) => `halo_${prefix}_0${i + 1}`);
+  assert.deepEqual(STREETLAMP_HALO_SITES.map((s) => s.id), [...ids('gate', 6), ...ids('cp', 8), ...ids('mh', 8), ...ids('ic', 8)]);
 });

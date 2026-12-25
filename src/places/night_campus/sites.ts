@@ -83,7 +83,7 @@ export interface StreetlampHaloSpec {
   readonly z: number;
   /** Height of the warm glow sprite above ground (metres). */
   readonly height: number;
-  /** Diameter of the soft radial glow sprite (metres). */
+  /** Width of the soft radial glow sprite (metres), 1.6 to 2.2 to match the size of a lamp head or lantern. */
   readonly radius: number;
   /** Subtle warm colour temperature variant (0 = warm amber, 1 = golden honey). */
   readonly warmth: number;
@@ -313,42 +313,42 @@ export const MINJU_STAGE_SITE: MinjuStageSpec = {
  */
 export const STREETLAMP_HALO_SITES: readonly StreetlampHaloSpec[] = [
   // 정문 (Main Gate) — 6 halos
-  { id: 'halo_gate_01', axis: 'main_gate', x: -8.5, z: 10.5, height: 3.9, radius: 4.4, warmth: 0.2 },
-  { id: 'halo_gate_02', axis: 'main_gate', x: 10.5, z: -8.5, height: 3.9, radius: 4.4, warmth: 0.3 },
-  { id: 'halo_gate_03', axis: 'main_gate', x: -14.8, z: 23.3, height: 3.4, radius: 3.8, warmth: 0.15 },
-  { id: 'halo_gate_04', axis: 'main_gate', x: -17.4, z: 27.7, height: 3.4, radius: 3.8, warmth: 0.25 },
-  { id: 'halo_gate_05', axis: 'main_gate', x: 16.0, z: -22.0, height: 4.0, radius: 4.2, warmth: 0.4 },
-  { id: 'halo_gate_06', axis: 'main_gate', x: -24.0, z: 16.0, height: 4.0, radius: 4.2, warmth: 0.35 },
+  { id: 'halo_gate_01', axis: 'main_gate', x: -8.5, z: 10.5, height: 3.9, radius: 2.05, warmth: 0.2 },
+  { id: 'halo_gate_02', axis: 'main_gate', x: 10.5, z: -8.5, height: 3.9, radius: 2.05, warmth: 0.3 },
+  { id: 'halo_gate_03', axis: 'main_gate', x: -14.8, z: 23.3, height: 3.4, radius: 1.6, warmth: 0.15 },
+  { id: 'halo_gate_04', axis: 'main_gate', x: -17.4, z: 27.7, height: 3.4, radius: 1.6, warmth: 0.25 },
+  { id: 'halo_gate_05', axis: 'main_gate', x: 16.0, z: -22.0, height: 4.0, radius: 1.9, warmth: 0.4 },
+  { id: 'halo_gate_06', axis: 'main_gate', x: -24.0, z: 16.0, height: 4.0, radius: 1.9, warmth: 0.35 },
 
   // 중앙광장 (Central Plaza perimeter pedestrian walkways) — 8 halos
-  { id: 'halo_cp_01', axis: 'central_plaza', x: -38.1, z: 33.2, height: 3.5, radius: 4.0, warmth: 0.2 },
-  { id: 'halo_cp_02', axis: 'central_plaza', x: -38.9, z: 28.1, height: 3.5, radius: 4.0, warmth: 0.3 },
-  { id: 'halo_cp_03', axis: 'central_plaza', x: -56.0, z: 36.0, height: 4.1, radius: 4.5, warmth: 0.45 },
-  { id: 'halo_cp_04', axis: 'central_plaza', x: 24.0, z: -48.0, height: 4.1, radius: 4.4, warmth: 0.25 },
-  { id: 'halo_cp_05', axis: 'central_plaza', x: 28.0, z: -82.0, height: 4.1, radius: 4.4, warmth: 0.35 },
-  { id: 'halo_cp_06', axis: 'central_plaza', x: -26.0, z: -142.0, height: 4.0, radius: 4.3, warmth: 0.2 },
-  { id: 'halo_cp_07', axis: 'central_plaza', x: -44.0, z: -142.0, height: 4.0, radius: 4.3, warmth: 0.4 },
-  { id: 'halo_cp_08', axis: 'central_plaza', x: -96.0, z: -82.0, height: 4.1, radius: 4.5, warmth: 0.3 },
+  { id: 'halo_cp_01', axis: 'central_plaza', x: -38.1, z: 33.2, height: 3.5, radius: 1.75, warmth: 0.2 },
+  { id: 'halo_cp_02', axis: 'central_plaza', x: -38.9, z: 28.1, height: 3.5, radius: 1.75, warmth: 0.3 },
+  { id: 'halo_cp_03', axis: 'central_plaza', x: -56.0, z: 36.0, height: 4.1, radius: 2.1, warmth: 0.45 },
+  { id: 'halo_cp_04', axis: 'central_plaza', x: 24.0, z: -48.0, height: 4.1, radius: 2.05, warmth: 0.25 },
+  { id: 'halo_cp_05', axis: 'central_plaza', x: 28.0, z: -82.0, height: 4.1, radius: 2.05, warmth: 0.35 },
+  { id: 'halo_cp_06', axis: 'central_plaza', x: -26.0, z: -142.0, height: 4.0, radius: 2.0, warmth: 0.2 },
+  { id: 'halo_cp_07', axis: 'central_plaza', x: -44.0, z: -142.0, height: 4.0, radius: 2.0, warmth: 0.4 },
+  { id: 'halo_cp_08', axis: 'central_plaza', x: -96.0, z: -82.0, height: 4.1, radius: 2.1, warmth: 0.3 },
 
   // 본관 (Main Hall approach & lawn promenade) — 8 halos
-  { id: 'halo_mh_01', axis: 'main_hall', x: -86.0, z: -118.0, height: 4.0, radius: 4.4, warmth: 0.25 },
-  { id: 'halo_mh_02', axis: 'main_hall', x: -120.0, z: -95.0, height: 3.6, radius: 4.1, warmth: 0.15 },
-  { id: 'halo_mh_03', axis: 'main_hall', x: -115.0, z: -100.0, height: 3.6, radius: 4.1, warmth: 0.35 },
-  { id: 'halo_mh_04', axis: 'main_hall', x: -135.0, z: -115.0, height: 3.7, radius: 4.2, warmth: 0.2 },
-  { id: 'halo_mh_05', axis: 'main_hall', x: -130.0, z: -120.0, height: 3.7, radius: 4.2, warmth: 0.3 },
-  { id: 'halo_mh_06', axis: 'main_hall', x: -145.0, z: -124.0, height: 4.1, radius: 4.6, warmth: 0.45 },
-  { id: 'halo_mh_07', axis: 'main_hall', x: -158.0, z: -104.0, height: 4.0, radius: 4.3, warmth: 0.25 },
-  { id: 'halo_mh_08', axis: 'main_hall', x: -166.0, z: -108.0, height: 4.0, radius: 4.3, warmth: 0.4 },
+  { id: 'halo_mh_01', axis: 'main_hall', x: -86.0, z: -118.0, height: 4.0, radius: 2.05, warmth: 0.25 },
+  { id: 'halo_mh_02', axis: 'main_hall', x: -120.0, z: -95.0, height: 3.6, radius: 1.85, warmth: 0.15 },
+  { id: 'halo_mh_03', axis: 'main_hall', x: -115.0, z: -100.0, height: 3.6, radius: 1.85, warmth: 0.35 },
+  { id: 'halo_mh_04', axis: 'main_hall', x: -135.0, z: -115.0, height: 3.7, radius: 1.9, warmth: 0.2 },
+  { id: 'halo_mh_05', axis: 'main_hall', x: -130.0, z: -120.0, height: 3.7, radius: 1.9, warmth: 0.3 },
+  { id: 'halo_mh_06', axis: 'main_hall', x: -145.0, z: -124.0, height: 4.1, radius: 2.2, warmth: 0.45 },
+  { id: 'halo_mh_07', axis: 'main_hall', x: -158.0, z: -104.0, height: 4.0, radius: 2.0, warmth: 0.25 },
+  { id: 'halo_mh_08', axis: 'main_hall', x: -166.0, z: -108.0, height: 4.0, radius: 2.0, warmth: 0.4 },
 
   // 인촌기념관 (Inchon Memorial Hall & 다람쥐길 promenade) — 8 halos
-  { id: 'halo_ic_01', axis: 'inchon_hall', x: -194.0, z: -134.0, height: 4.0, radius: 4.2, warmth: 0.2 },
-  { id: 'halo_ic_02', axis: 'inchon_hall', x: -214.0, z: -126.0, height: 4.0, radius: 4.3, warmth: 0.35 },
-  { id: 'halo_ic_03', axis: 'inchon_hall', x: -232.0, z: -122.0, height: 4.0, radius: 4.3, warmth: 0.25 },
-  { id: 'halo_ic_04', axis: 'inchon_hall', x: -247.8, z: -119.1, height: 3.5, radius: 4.0, warmth: 0.15 },
-  { id: 'halo_ic_05', axis: 'inchon_hall', x: -245.1, z: -123.6, height: 3.5, radius: 4.0, warmth: 0.3 },
-  { id: 'halo_ic_06', axis: 'inchon_hall', x: -262.0, z: -110.0, height: 4.1, radius: 4.4, warmth: 0.4 },
-  { id: 'halo_ic_07', axis: 'inchon_hall', x: -281.9, z: -111.3, height: 3.6, radius: 4.1, warmth: 0.2 },
-  { id: 'halo_ic_08', axis: 'inchon_hall', x: -286.0, z: -134.0, height: 4.1, radius: 4.6, warmth: 0.35 },
+  { id: 'halo_ic_01', axis: 'inchon_hall', x: -194.0, z: -134.0, height: 4.0, radius: 1.9, warmth: 0.2 },
+  { id: 'halo_ic_02', axis: 'inchon_hall', x: -214.0, z: -126.0, height: 4.0, radius: 2.0, warmth: 0.35 },
+  { id: 'halo_ic_03', axis: 'inchon_hall', x: -232.0, z: -122.0, height: 4.0, radius: 2.0, warmth: 0.25 },
+  { id: 'halo_ic_04', axis: 'inchon_hall', x: -247.8, z: -119.1, height: 3.5, radius: 1.75, warmth: 0.15 },
+  { id: 'halo_ic_05', axis: 'inchon_hall', x: -245.1, z: -123.6, height: 3.5, radius: 1.75, warmth: 0.3 },
+  { id: 'halo_ic_06', axis: 'inchon_hall', x: -262.0, z: -110.0, height: 4.1, radius: 2.05, warmth: 0.4 },
+  { id: 'halo_ic_07', axis: 'inchon_hall', x: -281.9, z: -111.3, height: 3.6, radius: 1.85, warmth: 0.2 },
+  { id: 'halo_ic_08', axis: 'inchon_hall', x: -286.0, z: -134.0, height: 4.1, radius: 2.2, warmth: 0.35 },
 ];
 
 /**

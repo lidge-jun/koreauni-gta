@@ -3,6 +3,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import type { BufferGeometry } from 'three/webgpu';
+import { planBuilding } from '../../src/city/buildings/plan.ts';
+import { planPorch } from '../../src/city/buildings/porch.ts';
+import { cityData, CityIndex } from '../../src/city/core/data.ts';
+import { beforeDoor } from '../../src/city/props/furniture.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { BuildingId, WorldQuery } from '../../src/contracts/world.ts';
 import { allInteractionPoints } from '../../src/gameplay/world_interactions/catalog.ts';
@@ -692,4 +696,19 @@ test('23. the wiring adds one import and one entry right after campusFlora', () 
   assert.equal(removed.length, 1);
   assert.equal(added[0], `+${importLine}`);
   assert.equal(added[1]!.slice(1).replace('campusFlora, scienceBeophuCraft,', 'campusFlora,'), removed[0]!.slice(1));
+});
+
+test('24. the totem of 아산이학관 stands beside the entrance steps and leaves the way to the door free', () => {
+  const ix = new CityIndex(cityData(world, []));
+  // The steps are planned here by the code of the city that draws them.
+  const plan = planBuilding(ix, ix.byId.get('26628702' as BuildingId)!);
+  const { f } = plan.campus!.front;
+  const porch = planPorch(ix, plan, plan.campus!, plan.campus!.front)!;
+  assert.ok(porch.steps.length > 0);
+  const totem = TOTEM_SITES.find((s) => TOTEM_NAMES[s.cell]!.ko === '이과대학')!;
+  for (const [x, z] of PRINTS.get(totem.id)!) assert.equal(beforeDoor(ix, x, z, 0), false, `${totem.id} blocks an entrance`);
+  const aside = Math.min(...PRINTS.get(totem.id)!.map(([x, z]) => Math.abs((x - f.x) * f.rx + (z - f.z) * f.rz - porch.u)));
+  const cheek = porch.width / 2 + 0.65; // Outer face of the low walls beside the steps, see buildPorch.
+  assert.ok(aside >= cheek + 1, `${totem.id} is ${(aside - cheek).toFixed(2)} m beside the steps`);
+  assert.ok(driveClearance(totem) >= 2, `${totem.id} moved towards the road`);
 });

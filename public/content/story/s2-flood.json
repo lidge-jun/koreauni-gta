@@ -27,7 +27,7 @@
  "cast": {
   "han": { "type": "studentC", "name": "한결 선배", "at": [-57,-48], "brave": true },
   "gu": { "type": "assistant", "name": "구 조교", "at": [-95,-88], "later": true, "brave": true },
-  "f1": { "type": "studentD", "name": "새내기", "at": [-72,-34], "later": true, "brave": true }
+  "f1": { "type": "studentD", "name": "새내기", "at": [-72,-37], "later": true, "brave": true }
  },
  "rules": [{"type": "gauge", "id": "board", "label": "물막이판", "start": 100, "good": "high", "empty": [{"fail": "wash"}]}],
  "steps": [

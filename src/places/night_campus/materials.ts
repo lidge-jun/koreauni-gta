@@ -26,6 +26,17 @@ export interface AmbientPanelMaterialBundle {
   readonly opacityUniform: FloatUniform;
 }
 
+/** Radial shape of a soft halo: alpha = peakAlpha * exp(-falloff * r^2), with r = 1 at the edge of the sprite. */
+export interface SoftHaloProfile {
+  readonly falloff: number;
+  /** Alpha at the centre of the sprite at full night in dry weather. Rain raises it by up to 15 %. */
+  readonly peakAlpha: number;
+}
+
+/** Tight, faint glows, so that the lanterns, fireflies and signs behind them stay readable. */
+export const STREETLAMP_HALO_PROFILE: SoftHaloProfile = { falloff: 6.0, peakAlpha: 0.15 };
+export const FAIRY_HALO_PROFILE: SoftHaloProfile = { falloff: 6.4, peakAlpha: 0.12 };
+
 export interface SoftHaloMaterialBundle {
   readonly material: MeshBasicNodeMaterial;
   readonly opacityUniform: FloatUniform;
@@ -85,7 +96,7 @@ function createAmbientPanelMaterial(name: string): AmbientPanelMaterialBundle {
   return { material: m, intensityUniform, opacityUniform };
 }
 
-function createSoftHaloMaterial(name: string, falloff: number, peakAlpha: number): SoftHaloMaterialBundle {
+function createSoftHaloMaterial(name: string, { falloff, peakAlpha }: SoftHaloProfile): SoftHaloMaterialBundle {
   const opacityUniform = uniform(0);
   const intensityUniform = uniform(0);
 
@@ -122,8 +133,8 @@ export function createNightCampusMaterials(): NightCampusMaterials {
   const stringBulbs = createGlowBulbMaterial('night_campus.string_bulbs_material');
   const stageBulbs = createGlowBulbMaterial('night_campus.stage_festoon_bulbs_material');
   const stagePanels = createAmbientPanelMaterial('night_campus.stage_ambient_panels_material');
-  const streetlampHalos = createSoftHaloMaterial('night_campus.streetlamp_halos_material', 3.4, 0.42);
-  const fairyHalos = createSoftHaloMaterial('night_campus.fairy_glow_halos_material', 4.0, 0.30);
+  const streetlampHalos = createSoftHaloMaterial('night_campus.streetlamp_halos_material', STREETLAMP_HALO_PROFILE);
+  const fairyHalos = createSoftHaloMaterial('night_campus.fairy_glow_halos_material', FAIRY_HALO_PROFILE);
 
   return {
     wire,
