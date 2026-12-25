@@ -15,6 +15,8 @@ import { areaSurface, DEFAULT_SURFACE, roadSurface, SURFACE_PARAMS } from './sur
 const STEP_UP = 0.5;
 /** Floors with a ceiling this high count as outdoors and answer queries without a height. */
 const OPEN_AIR = 1000;
+/** Margin of a box that only rejects points early, metres. Covers the rounding of Float32Array boxes. */
+const BOX_PAD = 0.01;
 
 export interface UndergroundOutline { readonly id: string; readonly name: string | null; readonly levels: number; readonly ring: Ring }
 /** WorldQuery plus data that the shared contract does not carry yet. */
@@ -31,6 +33,8 @@ const boxOf = (rings: readonly Ring[], out: Float32Array, pad = 0): void => {
   });
 };
 const ringArea = (r: Ring): number => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+/** True when the point lies outside box i of a flat table. */
+const outsideBox = (x: number, z: number, boxes: Float32Array, i: number): boolean => { const o = i * 4; return x < boxes[o] || z < boxes[o + 1] || x > boxes[o + 2] || z > boxes[o + 3]; };
 
 /** Builds the whole query object from world.json and nav.bin. Works in the browser and in Node. */
 export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
@@ -38,7 +42,7 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
   const bounds = { minX: x0, minZ: z0, maxX: x0 + (nx - 1) * step, maxZ: z0 + (nz - 1) * step };
   const inBounds = (x: number, z: number): boolean => x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ;
 
-  // Height and normal on the triangles of a Rapier height field.
+  // Height on the triangles of a Rapier height field.
   const cell = { a: 0, b: 0, c: 0, d: 0, fx: 0, fz: 0 };
   const locate = (x: number, z: number): void => {
     const gx = Math.max(0, Math.min(nx - 1, (x - x0) / step)), gz = Math.max(0, Math.min(nz - 1, (z - z0) / step));
@@ -49,12 +53,6 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
     locate(x, z);
     const { a, b, c, d, fx, fz } = cell;
     return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
-  };
-  const terrainNormal = (x: number, z: number): Vec3 => {
-    locate(x, z);
-    const { a, b, c, d, fx, fz } = cell, lower = fx + fz <= 1;
-    const sx = (lower ? b - a : d - c) / step, sz = (lower ? c - a : d - b) / step, m = Math.hypot(sx, 1, sz);
-    return { x: -sx / m, y: 1 / m, z: -sz / m };
   };
 
   const placeIds = new Set(PLACE_BUILDING_IDS), poisOf = new Map<string, string[]>();
@@ -88,9 +86,12 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
     }
   }
   const segments = Float64Array.from(segXZ), roadBoxes = new Float32Array(segRoad.length * 4);
+  // What surfaceAt reads per segment: padded box, squared half width, surface.
+  const roadReach = new Float32Array(segRoad.length * 4), segHalfSq = Float64Array.from(segHalf, (w) => w * w), segSurface = segRoad.map((r) => roadSurface(roads[r].kind));
   for (let i = 0; i < segRoad.length; i++) {
     const [ax, az, bx, bz] = segments.subarray(i * 4, i * 4 + 4), w = segHalf[i];
     roadBoxes.set([Math.min(ax, bx) - w, Math.min(az, bz) - w, Math.max(ax, bx) + w, Math.max(az, bz) + w], i * 4);
+    roadReach.set([Math.min(ax, bx) - w - BOX_PAD, Math.min(az, bz) - w - BOX_PAD, Math.max(ax, bx) + w + BOX_PAD, Math.max(az, bz) + w + BOX_PAD], i * 4);
   }
   const roadGrid = new BoxGrid(bounds, 16, roadBoxes);
 
@@ -103,7 +104,26 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
     .filter((a): a is { ring: Ring; size: number; surface: Surface } => a.surface !== null).sort((p, q) => p.size - q.size);
   const areaBoxes = new Float32Array(ground.length * 4); boxOf(ground.map((a) => a.ring), areaBoxes);
   const areaGrid = new BoxGrid(bounds, 32, areaBoxes);
+  // One mark per entry of areaGrid. Where no edge of the outline comes near the cell, the whole cell is inside or outside.
+  const EDGE = 0, OUTSIDE = 1, INSIDE = 2, areaCover = new Uint8Array(areaGrid.to(bounds.maxX, bounds.maxZ));
+  for (let j = 0; j < areaGrid.nz; j++) for (let i = 0; i < areaGrid.nx; i++) {
+    const size = areaGrid.cell, a = areaGrid.x0 + i * size - BOX_PAD, b = areaGrid.z0 + j * size - BOX_PAD, c = a + size + 2 * BOX_PAD, d = b + size + 2 * BOX_PAD, x = (a + c) / 2, z = (b + d) / 2;
+    for (let k = areaGrid.from(x, z), end = areaGrid.to(x, z); k < end; k++) {
+      const { ring } = ground[areaGrid.item(k)];
+      const near = ring.some((p, n) => { const q = ring[(n + 1) % ring.length]; return !(Math.max(p[0], q[0]) < a || Math.max(p[1], q[1]) < b || Math.min(p[0], q[0]) > c || Math.min(p[1], q[1]) > d); });
+      areaCover[k] = near ? EDGE : insideRing(x, z, ring) ? INSIDE : OUTSIDE;
+    }
+  }
   const holes: TerrainHole[] = file.holes.map((x) => ({ id: x.id, ring: x.ring }));
+  const holeReach = new Float32Array(holes.length * 4); boxOf(holes.map((o) => o.ring), holeReach, BOX_PAD);
+  const holeGrid = new BoxGrid(bounds, 32, holeReach);
+  const inHole = (x: number, z: number): boolean => {
+    for (let k = holeGrid.from(x, z), end = holeGrid.to(x, z); k < end; k++) {
+      const i = holeGrid.item(k);
+      if (!outsideBox(x, z, holeReach, i) && insideRing(x, z, holes[i].ring)) return true;
+    }
+    return false;
+  };
   const points: PointInfo[] = file.points.map((p) => ({ kind: p.kind, name: p.name, ref: p.ref, position: { x: p.p[0], y: terrainHeight(p.p[0], p.p[1]), z: p.p[1] } }));
 
   /** Carriageways cover walkways, walkways cover areas. */
@@ -111,24 +131,35 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
     let walkway: Surface | null = null;
     for (let k = roadGrid.from(x, z), end = roadGrid.to(x, z); k < end; k++) {
       const i = roadGrid.item(k), o = i * 4;
-      if (!segDrive[i] && walkway === 'stairs') continue;
+      if (outsideBox(x, z, roadReach, i) || (!segDrive[i] && walkway === 'stairs')) continue;
       const t = project(x, z, segments[o], segments[o + 1], segments[o + 2], segments[o + 3]);
       const dx = segments[o] + (segments[o + 2] - segments[o]) * t - x, dz = segments[o + 1] + (segments[o + 3] - segments[o + 1]) * t - z;
-      if (dx * dx + dz * dz > segHalf[i] * segHalf[i]) continue;
-      const s = roadSurface(roads[segRoad[i]].kind);
+      if (dx * dx + dz * dz > segHalfSq[i]) continue;
+      const s = segSurface[i];
       if (segDrive[i]) return s;
       if (walkway === null || s === 'stairs' || walkway === 'dirt') walkway = s;
     }
     if (walkway) return walkway;
-    let best = -1;
+    // A cell lists its areas from small to large, so the first hit is the top one.
     for (let k = areaGrid.from(x, z), end = areaGrid.to(x, z); k < end; k++) {
-      const i = areaGrid.item(k);
-      if ((best < 0 || i < best) && insideRing(x, z, ground[i].ring)) best = i;
+      const cover = areaCover[k];
+      if (cover === OUTSIDE) continue;
+      const area = ground[areaGrid.item(k)];
+      if (cover === INSIDE || insideRing(x, z, area.ring)) return area.surface;
     }
-    return best < 0 ? DEFAULT_SURFACE : ground[best].surface;
+    return DEFAULT_SURFACE;
   };
 
-  const floors: { placeId: string; floor: FloorSpec; box: Float32Array }[] = [];
+  // The grid holds positions in floors, in the order of registration. The first query after a change rebuilds it.
+  const floors: { readonly placeId: string; readonly floor: FloorSpec; readonly box: Float32Array }[] = [];
+  let floorGrid: BoxGrid | null = null, floorDirty = false;
+  const indexFloors = (): BoxGrid => {
+    const boxes = new Float32Array(floors.length * 4);
+    // A NaN side rejects nothing in ground(), so such a box covers every cell in that direction.
+    floors.forEach(({ box }, i) => { for (let k = 0; k < 4; k++) boxes[i * 4 + k] = Number.isNaN(box[k]) ? (k < 2 ? -Infinity : Infinity) : box[k]; });
+    floorDirty = false;
+    return floorGrid = new BoxGrid(bounds, 16, boxes);
+  };
   const buildingAt = (x: number, z: number): BuildingInfo | null => {
     if (!inBounds(x, z)) return null;
     for (let k = buildingGrid.from(x, z), end = buildingGrid.to(x, z); k < end; k++) {
@@ -136,6 +167,14 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
       if (insideRing(x, z, b.ring) && !b.holes.some((r) => insideRing(x, z, r))) return b;
     }
     return null;
+  };
+  /** Whether a building near the point has a city roof between two heights. Most queries at street level can skip the outlines. */
+  const roofBetween = (x: number, z: number, above: number, limit: number): boolean => {
+    for (let k = buildingGrid.from(x, z), end = buildingGrid.to(x, z); k < end; k++) {
+      const b = buildings[buildingGrid.item(k)];
+      if (b.roofY <= limit && b.roofY > above && b.owner === 'city') return true;
+    }
+    return false;
   };
   const router = new Router(nav);
 
@@ -146,23 +185,31 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
     ground(x, z, fromY) {
       if (!inBounds(x, z)) return null;
       const limit = fromY === undefined ? Infinity : fromY + STEP_UP;
-      let y = -Infinity, surface: Surface | null = null, placeId: string | null = null, onTerrain = false;
-      if (!holes.some((o) => insideRing(x, z, o.ring))) {
+      let y = -Infinity, surface: Surface | null = null, placeId: string | null = null, onTerrain = false, sx = 0, sz = 0;
+      if (!inHole(x, z)) {
         const g = terrainHeight(x, z);
-        if (g <= limit) { y = g; onTerrain = true; }
+        if (g <= limit) {
+          // The slope comes from the cell that terrainHeight has just found.
+          const { a, b, c, d, fx, fz } = cell, lower = fx + fz <= 1;
+          y = g; onTerrain = true; sx = (lower ? b - a : d - c) / step; sz = (lower ? c - a : d - b) / step;
+        }
       }
-      for (const f of floors) {
-        if (f.floor.y <= y || f.floor.y > limit) continue;
-        if (fromY === undefined ? f.floor.ceilingY < OPEN_AIR : fromY >= f.floor.ceilingY) continue;
-        if (x < f.box[0] || z < f.box[1] || x > f.box[2] || z > f.box[3] || !insideRing(x, z, f.floor.ring)) continue;
-        y = f.floor.y; surface = f.floor.surface; placeId = f.placeId; onTerrain = false;
+      if (floors.length > 0) {
+        const grid = floorDirty || floorGrid === null ? indexFloors() : floorGrid;
+        for (let k = grid.from(x, z), end = grid.to(x, z); k < end; k++) {
+          const f = floors[grid.item(k)];
+          if (f.floor.y <= y || f.floor.y > limit) continue;
+          if (fromY === undefined ? f.floor.ceilingY < OPEN_AIR : fromY >= f.floor.ceilingY) continue;
+          if (outsideBox(x, z, f.box, 0) || !insideRing(x, z, f.floor.ring)) continue;
+          y = f.floor.y; surface = f.floor.surface; placeId = f.placeId; onTerrain = false;
+        }
       }
       // Roofs can be stood on, but only a query from roof height finds them. Place modules register their own.
-      if (fromY !== undefined && limit > y) {
+      if (fromY !== undefined && limit > y && roofBetween(x, z, y, limit)) {
         const b = buildingAt(x, z);
         if (b && b.owner === 'city' && b.roofY <= limit && b.roofY > y) return { y: b.roofY, normal: { x: 0, y: 1, z: 0 }, surface: 'stone', placeId: null };
       }
-      if (onTerrain) return { y, normal: terrainNormal(x, z), surface: surfaceAt(x, z), placeId: null };
+      if (onTerrain) { const m = Math.hypot(sx, 1, sz); return { y, normal: { x: -sx / m, y: 1 / m, z: -sz / m }, surface: surfaceAt(x, z), placeId: null }; }
       return surface === null ? null : { y, normal: { x: 0, y: 1, z: 0 }, surface, placeId };
     },
     surfaceParams: (s): SurfaceParams => SURFACE_PARAMS[s],
@@ -211,8 +258,8 @@ export function createWorld(file: WorldFile, navBuffer: ArrayBuffer): World {
       if (floor.ring.length < 3 || !(floor.ceilingY > floor.y)) throw new Error(`registerFloor ${placeId}/${floor.id}: needs a ring and a ceiling above the floor`);
       if (floors.some((f) => f.placeId === placeId && f.floor.id === floor.id)) throw new Error(`registerFloor: ${placeId}/${floor.id} is already registered`);
       const box = new Float32Array(4); boxOf([floor.ring], box, 0.01);
-      const entry = { placeId, floor, box }; floors.push(entry);
-      return () => { const i = floors.indexOf(entry); if (i >= 0) floors.splice(i, 1); };
+      const entry = { placeId, floor, box }; floors.push(entry); floorDirty = true;
+      return () => { const i = floors.indexOf(entry); if (i >= 0) { floors.splice(i, 1); floorDirty = true; } };
     },
   };
 }
