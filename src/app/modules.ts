@@ -52,6 +52,7 @@ import { createModule as campusSports } from '../gameplay/campus_sports/module.t
 import { createModule as worldInteractions } from '../gameplay/world_interactions/module.ts';
 import { createModule as npcInteractions } from '../gameplay/npc_interactions/module.ts';
 import { createModule as photoChallenge } from '../gameplay/photo_challenge/module.ts';
+import { createModule as tigerBadges } from '../gameplay/tiger_badges/module.ts';
 import { createModule as campusCodex } from '../gameplay/campus_codex/module.ts';
 import { createModule as campusJobs } from '../gameplay/campus_jobs/module.ts';
 import { createModule as ui } from '../ui/module.ts';
@@ -60,4 +61,4 @@ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, photoChallenge, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, photoChallenge, tigerBadges, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj];

@@ -976,5 +976,5 @@ test('wiring: src/app/modules.ts registers campusCodex right after photoChalleng
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const modules = readFileSync(root + 'src/app/modules.ts', 'utf8');
   assert.match(modules, /^import \{ createModule as campusCodex \} from '\.\.\/gameplay\/campus_codex\/module\.ts';$/m);
-  assert.match(modules, /^export const MODULES.*photoChallenge, campusCodex, /m);
+  assert.match(modules, /^export const MODULES.*photoChallenge, (?:tigerBadges, )?campusCodex, /m);
 });
