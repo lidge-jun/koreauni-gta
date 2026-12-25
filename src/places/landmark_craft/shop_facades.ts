@@ -18,12 +18,14 @@
  *   7. shop_roof_tanks      (Korean cylindrical stainless-steel rooftop water tank)
  */
 import {
+  Box3,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardNodeMaterial,
   Quaternion,
+  Sphere,
   Vector3,
 } from 'three/webgpu';
 import type { BufferGeometry, Material, Node, Texture } from 'three/webgpu';
@@ -117,6 +119,36 @@ const MAX_AC_UNITS = 360;
 const MAX_SIGN_BRACKETS = 260;
 const MAX_ROOF_PARAPETS = 340;
 const MAX_ROOF_TANKS = 220;
+
+const SHOP_ZONE_CELL_SIZE = 120;
+const SHOP_STREAM_MOVE_THRESHOLD = 16;
+const SHOP_STREAM_MOVE_THRESHOLD_SQ = SHOP_STREAM_MOVE_THRESHOLD * SHOP_STREAM_MOVE_THRESHOLD;
+export const SHOP_DETAIL_VISIBILITY_RADIUS = 260;
+export const SHOP_ROOF_VISIBILITY_RADIUS = 340;
+
+interface ShopZoneSlice {
+  readonly start: number;
+  readonly count: number;
+  readonly minX: number;
+  readonly minY: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly maxZ: number;
+}
+
+interface ManagedShopLayer {
+  readonly mesh: InstancedMesh;
+  readonly zones: readonly ShopZoneSlice[];
+  readonly srcMatrices: Float32Array;
+  readonly srcTints: Float32Array | null;
+  readonly tintAttr: InstancedBufferAttribute | null;
+  readonly boundingBox: Box3;
+  readonly boundingSphere: Sphere;
+  readonly activeMask: Uint32Array;
+  readonly nextMask: Uint32Array;
+  readonly maxDistance: number;
+}
 
 /**
  * 1st-floor sloped commercial awning (unit width = 1.0 along X, wall at z = 0, protrudes +Z = 0..0.82m).
@@ -249,8 +281,11 @@ function classifyDistrict(cx: number, cz: number): CommercialDistrict | null {
 export class ShopFacadesCraft {
   readonly placements: ShopFacadePlacement[] = [];
   readonly meshes: InstancedMesh[] = [];
+  private readonly layers: ManagedShopLayer[] = [];
   private readonly geometries: BufferGeometry[] = [];
   private readonly materials: Material[] = [];
+  private lastStreamX = Infinity;
+  private lastStreamZ = Infinity;
 
   constructor(
     root: Group,
@@ -602,6 +637,7 @@ export class ShopFacadesCraft {
     const pos = new Vector3();
     const scale = new Vector3();
     const up = new Vector3(0, 1, 0);
+    const tmpBox = new Box3();
 
     const addInstanced = (
       name: string,
@@ -609,50 +645,240 @@ export class ShopFacadesCraft {
       mat: Material,
       items: readonly ShopFacadePlacement[],
       castShadow: boolean,
+      maxDistance: number,
+      withTint = false,
     ): void => {
       if (items.length === 0) {
         geo.dispose();
         return;
       }
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      const geoBox = geo.boundingBox ?? new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
       this.geometries.push(geo);
-      const mesh = new InstancedMesh(geo, mat, items.length);
+
+      // Partition items into spatial district cells so updateStream culls distant commercial zones cleanly.
+      const grouped = new Map<string, ShopFacadePlacement[]>();
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i]!;
+        const cx = Math.floor(p.centerX / SHOP_ZONE_CELL_SIZE);
+        const cz = Math.floor(p.centerZ / SHOP_ZONE_CELL_SIZE);
+        const key = `${p.district}:${cx}:${cz}`;
+        let list = grouped.get(key);
+        if (!list) {
+          list = [];
+          grouped.set(key, list);
+        }
+        list.push(p);
+      }
+
+      const total = items.length;
+      const srcMatrices = new Float32Array(total * 16);
+      const srcTints = withTint ? new Float32Array(total * 3) : null;
+      const zones: ShopZoneSlice[] = [];
+
+      let cursor = 0;
+      let allMinX = Infinity, allMinY = Infinity, allMinZ = Infinity;
+      let allMaxX = -Infinity, allMaxY = -Infinity, allMaxZ = -Infinity;
+
+      for (const list of grouped.values()) {
+        const start = cursor;
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+        for (let j = 0; j < list.length; j++) {
+          const p = list[j]!;
+          pos.set(p.x, p.y, p.z);
+          quat.setFromAxisAngle(up, p.yaw);
+          scale.set(p.scaleX, p.scaleY, p.scaleZ);
+          mat4.compose(pos, quat, scale);
+          srcMatrices.set(mat4.elements, cursor * 16);
+
+          if (srcTints) {
+            const rgb = AWNING_PALETTE[p.tintIndex % AWNING_PALETTE.length]!;
+            srcTints[cursor * 3] = rgb[0];
+            srcTints[cursor * 3 + 1] = rgb[1];
+            srcTints[cursor * 3 + 2] = rgb[2];
+          }
+
+          tmpBox.copy(geoBox).applyMatrix4(mat4);
+          if (tmpBox.min.x < minX) minX = tmpBox.min.x;
+          if (tmpBox.min.y < minY) minY = tmpBox.min.y;
+          if (tmpBox.min.z < minZ) minZ = tmpBox.min.z;
+          if (tmpBox.max.x > maxX) maxX = tmpBox.max.x;
+          if (tmpBox.max.y > maxY) maxY = tmpBox.max.y;
+          if (tmpBox.max.z > maxZ) maxZ = tmpBox.max.z;
+          cursor++;
+        }
+
+        if (minX < allMinX) allMinX = minX;
+        if (minY < allMinY) allMinY = minY;
+        if (minZ < allMinZ) allMinZ = minZ;
+        if (maxX > allMaxX) allMaxX = maxX;
+        if (maxY > allMaxY) allMaxY = maxY;
+        if (maxZ > allMaxZ) allMaxZ = maxZ;
+
+        zones.push({ start, count: list.length, minX, minY, minZ, maxX, maxY, maxZ });
+      }
+
+      let tintAttr: InstancedBufferAttribute | null = null;
+      if (srcTints) {
+        tintAttr = new InstancedBufferAttribute(new Float32Array(srcTints), 3);
+        geo.setAttribute('aTint', tintAttr);
+      }
+
+      const mesh = new InstancedMesh(geo, mat, total);
       mesh.name = name;
       mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      for (let i = 0; i < items.length; i++) {
-        const p = items[i]!;
-        pos.set(p.x, p.y, p.z);
-        quat.setFromAxisAngle(up, p.yaw);
-        scale.set(p.scaleX, p.scaleY, p.scaleZ);
-        mat4.compose(pos, quat, scale);
-        mesh.setMatrixAt(i, mat4);
-      }
+      mesh.frustumCulled = true;
+      mesh.matrixAutoUpdate = false;
+      (mesh.instanceMatrix.array as Float32Array).set(srcMatrices);
       mesh.instanceMatrix.needsUpdate = true;
-      mesh.count = items.length;
+      mesh.count = total;
+
+      const boundingBox = new Box3(
+        new Vector3(allMinX, allMinY, allMinZ),
+        new Vector3(allMaxX, allMaxY, allMaxZ),
+      );
+      const boundingSphere = boundingBox.getBoundingSphere(new Sphere());
+      mesh.boundingBox = boundingBox;
+      mesh.boundingSphere = boundingSphere;
+
+      const maskWords = Math.max(1, Math.ceil(zones.length / 32));
+      const activeMask = new Uint32Array(maskWords);
+      for (let zi = 0; zi < zones.length; zi++) {
+        activeMask[zi >>> 5]! |= 1 << (zi & 31);
+      }
+      const nextMask = new Uint32Array(maskWords);
+
       root.add(mesh);
       this.meshes.push(mesh);
+      this.layers.push({
+        mesh,
+        zones,
+        srcMatrices,
+        srcTints,
+        tintAttr,
+        boundingBox,
+        boundingSphere,
+        activeMask,
+        nextMask,
+        maxDistance,
+      });
     };
 
     if (awnings.length > 0) {
-      const awningGeo = buildAwningGeometry();
-      const tintArr = new Float32Array(awnings.length * 3);
-      for (let i = 0; i < awnings.length; i++) {
-        const rgb = AWNING_PALETTE[awnings[i]!.tintIndex % AWNING_PALETTE.length]!;
-        tintArr[i * 3] = rgb[0];
-        tintArr[i * 3 + 1] = rgb[1];
-        tintArr[i * 3 + 2] = rgb[2];
-      }
-      awningGeo.setAttribute('aTint', new InstancedBufferAttribute(tintArr, 3));
-      addInstanced('landmark_craft shop_awnings', awningGeo, awningMat, awnings, false);
-      addInstanced('landmark_craft shop_awning_lights', buildAwningLightGeometry(), sharedNightMat, awnings, false);
+      addInstanced(
+        'landmark_craft shop_awnings',
+        buildAwningGeometry(),
+        awningMat,
+        awnings,
+        false,
+        SHOP_DETAIL_VISIBILITY_RADIUS,
+        true,
+      );
+      addInstanced(
+        'landmark_craft shop_awning_lights',
+        buildAwningLightGeometry(),
+        sharedNightMat,
+        awnings,
+        false,
+        SHOP_DETAIL_VISIBILITY_RADIUS,
+      );
     }
 
-    addInstanced('landmark_craft shop_window_railings', buildWindowRailingGeometry(), metalMat, railings, false);
-    addInstanced('landmark_craft shop_ac_units', buildAcUnitGeometry(), metalMat, acUnits, false);
-    addInstanced('landmark_craft shop_sign_brackets', buildSignBracketGeometry(), metalMat, signBrackets, false);
-    addInstanced('landmark_craft shop_roof_parapets', buildRoofParapetGeometry(), metalMat, roofParapets, false);
-    addInstanced('landmark_craft shop_roof_tanks', buildRoofTankGeometry(), metalMat, roofTanks, false);
+    addInstanced('landmark_craft shop_window_railings', buildWindowRailingGeometry(), metalMat, railings, false, SHOP_DETAIL_VISIBILITY_RADIUS);
+    addInstanced('landmark_craft shop_ac_units', buildAcUnitGeometry(), metalMat, acUnits, false, SHOP_DETAIL_VISIBILITY_RADIUS);
+    addInstanced('landmark_craft shop_sign_brackets', buildSignBracketGeometry(), metalMat, signBrackets, false, SHOP_DETAIL_VISIBILITY_RADIUS);
+    addInstanced('landmark_craft shop_roof_parapets', buildRoofParapetGeometry(), metalMat, roofParapets, false, SHOP_ROOF_VISIBILITY_RADIUS);
+    addInstanced('landmark_craft shop_roof_tanks', buildRoofTankGeometry(), metalMat, roofTanks, false, SHOP_ROOF_VISIBILITY_RADIUS);
+  }
+
+  /**
+   * Camera-distance commercial zone visibility optimization. Compacts only active spatial zones
+   * into each InstancedMesh and updates boundingBox/boundingSphere in-place for frustum culling.
+   */
+  updateStream(camX: number, camZ: number, force = false): void {
+    if (this.layers.length === 0) return;
+    const dxMove = camX - this.lastStreamX;
+    const dzMove = camZ - this.lastStreamZ;
+    if (!force && dxMove * dxMove + dzMove * dzMove < SHOP_STREAM_MOVE_THRESHOLD_SQ) return;
+
+    this.lastStreamX = camX;
+    this.lastStreamZ = camZ;
+
+    for (let li = 0; li < this.layers.length; li++) {
+      const layer = this.layers[li]!;
+      const maxD2 = layer.maxDistance * layer.maxDistance;
+      const zones = layer.zones;
+      const nextMask = layer.nextMask;
+      nextMask.fill(0);
+
+      for (let zi = 0; zi < zones.length; zi++) {
+        const z = zones[zi]!;
+        const dx = camX < z.minX ? z.minX - camX : camX > z.maxX ? camX - z.maxX : 0;
+        const dz = camZ < z.minZ ? z.minZ - camZ : camZ > z.maxZ ? camZ - z.maxZ : 0;
+        if (dx * dx + dz * dz <= maxD2) {
+          nextMask[zi >>> 5]! |= 1 << (zi & 31);
+        }
+      }
+
+      let changed = false;
+      for (let wi = 0; wi < nextMask.length; wi++) {
+        if (nextMask[wi] !== layer.activeMask[wi]) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) continue;
+
+      layer.activeMask.set(nextMask);
+
+      const dstMat = layer.mesh.instanceMatrix.array as Float32Array;
+      const srcMat = layer.srcMatrices;
+      const srcTints = layer.srcTints;
+      const dstTints = layer.tintAttr ? (layer.tintAttr.array as Float32Array) : null;
+
+      let count = 0;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+      for (let zi = 0; zi < zones.length; zi++) {
+        if ((nextMask[zi >>> 5]! & (1 << (zi & 31))) === 0) continue;
+        const z = zones[zi]!;
+        dstMat.set(srcMat.subarray(z.start * 16, (z.start + z.count) * 16), count * 16);
+        if (dstTints && srcTints) {
+          dstTints.set(srcTints.subarray(z.start * 3, (z.start + z.count) * 3), count * 3);
+        }
+        if (z.minX < minX) minX = z.minX;
+        if (z.minY < minY) minY = z.minY;
+        if (z.minZ < minZ) minZ = z.minZ;
+        if (z.maxX > maxX) maxX = z.maxX;
+        if (z.maxY > maxY) maxY = z.maxY;
+        if (z.maxZ > maxZ) maxZ = z.maxZ;
+        count += z.count;
+      }
+
+      layer.mesh.count = count;
+      layer.mesh.visible = count > 0;
+      if (count > 0) {
+        layer.boundingBox.min.set(minX, minY, minZ);
+        layer.boundingBox.max.set(maxX, maxY, maxZ);
+        layer.boundingBox.getBoundingSphere(layer.boundingSphere);
+        layer.mesh.instanceMatrix.needsUpdate = true;
+        if (layer.tintAttr) layer.tintAttr.needsUpdate = true;
+      }
+    }
+  }
+
+  /** Currently active visible instance count across all shop facade meshes. */
+  visibleInstances(): number {
+    let total = 0;
+    for (const m of this.meshes) {
+      if (m.visible) total += m.count;
+    }
+    return total;
   }
 
   dispose(): void {
@@ -663,6 +889,7 @@ export class ShopFacadesCraft {
     for (const g of this.geometries) g.dispose();
     for (const mat of this.materials) mat.dispose();
     this.meshes.length = 0;
+    this.layers.length = 0;
     this.geometries.length = 0;
     this.materials.length = 0;
   }

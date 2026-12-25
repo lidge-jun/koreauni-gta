@@ -121,7 +121,10 @@ function blend(rig: Rig, a: Clip, c: Clip, share: number): Clip {
 const JOG = { lean: 0.15, long: 0.3 } as const, SPRINT = { lean: 0.26, long: 0.5 } as const, RISE = 0.02;
 /** The model stands, walks and runs with its own movements; everything else comes from the shared ones. */
 export function withOwn(set: MoveSet, fit: Fitted, animations: readonly AnimationClip[]): MoveSet {
-  const { rig } = set, own = (name: string): Clip => { const c = animations.find((a) => a.name === name); if (!c) throw new Error('the model has no movement ' + name); return fit.clip(c); };
-  const run = evenGait(rig, onePair(rig, own('run'))).clip, walk = evenGait(rig, onePair(rig, own('walk'))), faster = (shared: Clip, k: { lean: number; long: number }): ReturnType<typeof evenGait> => evenGait(rig, upright(rig, blend(rig, run, shared, k.long), k.lean, RISE)), jog = faster(set.clips.jog, JOG), sprint = faster(set.clips.sprint, SPRINT);
+  const { rig } = set, own = (name: string): Clip => { const c = animations.find((a) => a.name.toLowerCase() === name); if (!c) throw new Error('the model has no movement ' + name); return fit.clip(c); };
+  const rawRun = own('run'), rawWalk = own('walk');
+  const run = evenGait(rig, rawRun.length > 0.95 ? onePair(rig, rawRun) : rawRun).clip;
+  const walk = evenGait(rig, rawWalk.length > 1.8 ? onePair(rig, rawWalk) : rawWalk);
+  const faster = (shared: Clip, k: { lean: number; long: number }): ReturnType<typeof evenGait> => evenGait(rig, upright(rig, blend(rig, run, shared, k.long), k.lean, RISE)), jog = faster(set.clips.jog, JOG), sprint = faster(set.clips.sprint, SPRINT);
   return { ...set, clips: { ...set.clips, idle: own('idle'), walk: walk.clip, jog: jog.clip, sprint: sprint.clip }, stride: { ...set.stride, walk: walk.stride, jog: jog.stride, sprint: sprint.stride } };
 }

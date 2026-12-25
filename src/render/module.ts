@@ -10,6 +10,7 @@ import { AmbientNode } from './ambient.ts';
 import { Baked, signature } from './baked.ts';
 import { FIRST_DRAWS_MS, HIDDEN_AT_ONCE, HIDDEN_DRAWS_MS, LOADING_AT_ONCE, LOADING_DRAWS_MS, NEW_AT_ONCE, Shaders } from './compile.ts';
 import { Curtain } from './curtain.ts';
+import { collectDeferredDetailMeshes, DETAIL_WARMUP_BUDGET_MS, DETAIL_WARMUP_MAX_FRAMES, DetailWarmup, isDeferredDetailMesh, isDeferredDetailRoot } from './detail_warmup.ts';
 import { Halo } from './halo.ts';
 import { Lamps } from './lamps.ts';
 import { loadScans } from './materials/scans.ts';
@@ -29,6 +30,7 @@ import { OPEN_LEVELS, setOpenness } from './volumes.ts';
 import { dropLight, Rain } from './weather.ts';
 
 export { createMaterials } from './materials/port.ts';
+export { collectDeferredDetailMeshes, DETAIL_WARMUP_BUDGET_MS, DETAIL_WARMUP_MAX_FRAMES, DetailWarmup, isDeferredDetailMesh, isDeferredDetailRoot };
 export class NoWebGpuError extends Error {}
 declare global { interface Window { /** Present only with ?test=1, for the light baker and reviews. */ __render?: { scene: Scene; /** rain and halos */ air: Scene; renderer: WebGPURenderer; sun: DirectionalLight; uniforms: typeof U; environment: Services['environment']; sheets(m: Mesh): unknown[]; signature: typeof signature; baked(): { pending: number; stale: string[] }; /** shaders: being compiled, asked for since the start, compiled while the picture waited. curtain: the picture is still hidden */ shaders(): { pending: number; requested: number; hurried: readonly string[]; curtain: boolean; /** first draws put off to a later frame, the longest time they took in one frame, and models waiting behind others */ putOff: number; longest: number; swaps: number; /** kinds of cars and people whose shaders are still to be written, null before that has begun */ ahead: number | null } } } }
 
@@ -52,11 +54,18 @@ const STILL = 300;
 export const STARTUP_NEAR_RADIUS = 220;
 const EXTRA_NEAR_RADIUS = 150;
 
-/** Temporarily hides positioned non-city scene roots beyond radius while behind the initial loading curtain; caller restores visibility after rendering. */
+/** Temporarily hides positioned non-city scene roots beyond radius and origin-rooted Wave 4 detail meshes (campus_arch_detail + landmark_craft shop/plaza) while behind the initial loading curtain; caller restores visibility after rendering. */
 export function deferFarObjects(scene: Pick<Scene, 'children'>, eye: { x: number; z: number }, radius = STARTUP_NEAR_RADIUS, extra?: { x: number; z: number } | null): Object3D[] {
   const limitSq = radius * radius, extraLimitSq = EXTRA_NEAR_RADIUS * EXTRA_NEAR_RADIUS, hidden: Object3D[] = [];
   for (const o of scene.children) {
-    if (!o.visible || o.name === 'city' || (o as { isLight?: boolean }).isLight || o.position.lengthSq() === 0) continue;
+    if (!o.visible || o.name === 'city' || (o as { isLight?: boolean }).isLight) continue;
+    if (o.position.lengthSq() === 0) {
+      if (!isDeferredDetailRoot(o)) continue;
+      o.traverse((c) => {
+        if (c.visible && isDeferredDetailMesh(o, c)) { c.visible = false; hidden.push(c); }
+      });
+      continue;
+    }
     const dx = o.position.x - eye.x, dz = o.position.z - eye.z;
     if (dx * dx + dz * dz <= limitSq) continue;
     if (extra) {
@@ -116,6 +125,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, errors: ErrorLog
     });
     const curtain = new Curtain({ pending: () => shaders.pending, corePending: () => (around()?.near === false || pace.covered ? shaders.pending : 0), settled: () => shaders.settled(), restart: () => { pipeline?.restart(); }, show: (visible) => { if (!visible && curtain.jumped) return; canvas.style.transition = visible && !test ? 'opacity ' + FADE_IN_S + 's' : ''; canvas.style.opacity = visible ? '' : '0'; }, around: () => (around()?.near ?? true) && (curtain.jumped || shaders.waiting === 0) });
     const buffers = renderer as unknown as Buffers, swaps = new Swaps((meshes) => shaders.rehearse(meshes), (meshes) => { const all = new Sending(meshes.map((m) => (m as Mesh).geometry)); return { step: (everything) => all.step(buffers, everything), drop: () => { all.drop(buffers); } }; });
+    const detailWarmup = new DetailWarmup((meshes) => shaders.rehearse(meshes));
     const ahead = new Ahead((meshes) => shaders.rehearse(meshes));
     waiting = () => (pace.covered
       ? shaders.pending + shaders.waiting + (curtain.open ? 0 : 1)
@@ -181,12 +191,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, errors: ErrorLog
       const deferred = pace.covered ? deferFarObjects(s.scene, camera.position, STARTUP_NEAR_RADIUS, cityNext ?? null) : null;
       const unculled = pace.covered ? uncullNear(s.scene, cityNext) : null;
       swaps.before(s.scene, (curtain.open || curtain.jumped) && arrived);
-      if (!hidden() && (around()?.near ?? true) && swaps.busy === 0) ahead.before(s.scene, { spentMs: performance.now() - frameStart, budgetMs: FIRST_DRAWS_MS, busy: shaders.waiting > 0 || shaders.pending > NEW_AT_ONCE });
+      const busyShaders = shaders.waiting > 0 || shaders.pending > NEW_AT_ONCE;
+      detailWarmup.before(s.scene, { hidden: hidden(), spentMs: performance.now() - frameStart, budgetMs: FIRST_DRAWS_MS, busy: !(around()?.near ?? true) || swaps.busy > 0 || busyShaders });
+      if (!hidden() && (around()?.near ?? true) && swaps.busy === 0) ahead.before(s.scene, { spentMs: performance.now() - frameStart, budgetMs: FIRST_DRAWS_MS, busy: detailWarmup.active || busyShaders });
       if (timed) timer.begin();
       // Nothing moves while a frame is drawn, but three.js works out where everything is again for each picture of the town.
       try { s.scene.updateMatrixWorld(); s.scene.matrixWorldAutoUpdate = false; pipeline!.render(); }
       finally {
-        s.scene.matrixWorldAutoUpdate = true; if (unculled) for (const o of unculled) o.frustumCulled = true; if (deferred) for (const o of deferred) o.visible = true; ahead.after(); swaps.after(); stage();
+        s.scene.matrixWorldAutoUpdate = true; if (unculled) for (const o of unculled) o.frustumCulled = true; ahead.after(); detailWarmup.after(); if (deferred) for (const o of deferred) o.visible = true; swaps.after(); stage();
         if (timed) { resolving = true; timer.end().then((t) => { if (t && t.delta > 0) gpu.push(t.delta); }).catch((e: unknown) => { errors.add('gpu', e); }).finally(() => { resolving = false; }); }
       }
       counts.drawCalls = renderer.info.render.drawCalls; counts.triangles = renderer.info.render.triangles; if (!test) return; cpu.push(performance.now() - frameStart); if (cpu.length > 4000) cpu.splice(0, 2000);

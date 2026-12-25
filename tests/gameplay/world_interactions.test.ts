@@ -10,7 +10,21 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
-import { PerspectiveCamera, Scene } from 'three/webgpu';
+import {
+  BoxGeometry,
+  Color,
+  DataTexture,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PointLight,
+  RGBAFormat,
+  Scene,
+  UnsignedByteType,
+} from 'three/webgpu';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { AssetPort } from '../../src/contracts/assets.ts';
 import { BEOJJI_HOME } from '../../src/actors/street_life/types.ts';
 import { createCamera } from '../../src/app/camera.ts';
 import { createEntityStore } from '../../src/app/entities.ts';
@@ -74,6 +88,13 @@ import {
   PHOTOS_TAKEN_KEY,
   STREET_SNACKS_KEY,
 } from '../../src/gameplay/world_interactions/transit.ts';
+import {
+  GLB_CULL_DISTANCE,
+  MAX_FALLBACK_DRAW_CALLS,
+  VISUAL_ASSET_IDS,
+  WorldInteractionVisuals,
+} from '../../src/gameplay/world_interactions/visuals.ts';
+import type { VisualKind } from '../../src/gameplay/world_interactions/visuals.ts';
 import { createInput } from '../../src/input/keyboard.ts';
 import { createModule as physicsModule } from '../../src/physics/module.ts';
 import { LANDMARKS } from '../../src/world/landmarks.ts';
@@ -833,11 +854,33 @@ describe('world_interactions — gameplay mechanics & integration', () => {
     synth.dispose();
   });
 
-  test('16. InstancedMesh visuals stay <= 4 draw calls and dispose() cleans up meshes, state, and offers', async () => {
+  test('16. Procedural fallback visuals stay <= 6 draw calls, 0 PointLights, multi-part + textured, and dispose() cleans up', async () => {
     const rig = await setupRig({ headless: false });
     try {
       const drawCalls = rig.ctrl.drawCalls;
-      assert.ok(drawCalls > 0 && drawCalls <= 4, `expected 1..4 draw calls, got ${drawCalls}`);
+      assert.ok(
+        drawCalls > 0 && drawCalls <= MAX_FALLBACK_DRAW_CALLS,
+        `expected 1..${MAX_FALLBACK_DRAW_CALLS} fallback draw calls, got ${drawCalls}`,
+      );
+      const vis = rig.ctrl.visuals;
+      assert.ok(vis, 'ctrl.visuals must be available in non-headless mode');
+      assert.equal(vis.pointLightCount, 0, 'world_interactions visuals must create 0 PointLights');
+
+      let pointLightsInScene = 0;
+      rig.s.scene.traverse((o) => {
+        if (o instanceof PointLight) pointLightsInScene++;
+      });
+      assert.equal(pointLightsInScene, 0, 'scene must contain 0 PointLights from world_interactions');
+
+      for (const mesh of vis.meshes) {
+        const mat = mesh.material as MeshStandardMaterial;
+        assert.ok(mat.map !== null, `${mesh.name} must use a procedural texture map (not a solid flat box)`);
+        const posAttr = mesh.geometry.getAttribute('position');
+        assert.ok(posAttr.count > 24, `${mesh.name} must be multi-part geometry (> 24 vertices, got ${posAttr.count})`);
+        assert.equal(mesh.castShadow, false, `${mesh.name} castShadow must be false`);
+        assert.equal(mesh.receiveShadow, true, `${mesh.name} receiveShadow must be true`);
+      }
+
       const beforeChildren = rig.s.scene.children.length;
       assert.ok(beforeChildren >= drawCalls);
 
@@ -859,5 +902,410 @@ describe('world_interactions — gameplay mechanics & integration', () => {
     } finally {
       rig.disposeAll();
     }
+  });
+});
+
+interface MockGlbRecord {
+  readonly gltf: GLTF;
+  readonly geoDisposeCount: () => number;
+  readonly matDisposeCount: () => number;
+  readonly texDisposeCount: () => number;
+}
+
+function makeMockGlb(opts: { emissive?: boolean; empty?: boolean } = {}): MockGlbRecord {
+  const root = new Group();
+  let geoDisposes = 0;
+  let matDisposes = 0;
+  let texDisposes = 0;
+
+  if (!opts.empty) {
+    const geo = new BoxGeometry(0.8, 1.6, 0.6);
+    const origGeoDispose = geo.dispose.bind(geo);
+    geo.dispose = () => {
+      geoDisposes++;
+      origGeoDispose();
+    };
+
+    const tex = new DataTexture(new Uint8Array(4 * 4 * 4).fill(220), 4, 4, RGBAFormat, UnsignedByteType);
+    const origTexDispose = tex.dispose.bind(tex);
+    tex.dispose = () => {
+      texDisposes++;
+      origTexDispose();
+    };
+
+    const mat = new MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex,
+      emissive: opts.emissive ? new Color(0x88ccff) : new Color(0x000000),
+      emissiveIntensity: opts.emissive ? 1.0 : 0,
+    });
+    const origMatDispose = mat.dispose.bind(mat);
+    mat.dispose = () => {
+      matDisposes++;
+      origMatDispose();
+    };
+
+    const mesh = new Mesh(geo, mat);
+    mesh.castShadow = true; // Verify loader resets this to false
+    mesh.receiveShadow = false; // Verify loader sets this to true
+    root.add(mesh);
+  }
+
+  return {
+    gltf: { scene: root } as unknown as GLTF,
+    geoDisposeCount: () => geoDisposes,
+    matDisposeCount: () => matDisposes,
+    texDisposeCount: () => texDisposes,
+  };
+}
+
+function makeMockAssets(handlers: {
+  has: (id: string) => boolean;
+  load: (id: string) => Promise<GLTF>;
+  released?: string[];
+}): AssetPort {
+  return {
+    entry(id: string) {
+      return {
+        id,
+        lane: 'props',
+        url: `assets/${id}.glb`,
+        type: 'glb',
+        bytes: 1024,
+        sha256: '0',
+        licence: 'project-original',
+        author: 'test',
+        sourceUrl: null,
+        attribution: null,
+        modified: false,
+      };
+    },
+    has: handlers.has,
+    all: () => [],
+    load<T>(id: string) {
+      return handlers.load(id) as Promise<T>;
+    },
+    release(id: string) {
+      handlers.released?.push(id);
+    },
+  };
+}
+
+describe('world_interactions — 3D visuals GLB loader, fallback, night emissive & zero-leak dispose', () => {
+  test('17. async GLB loader loads all 7 props.ku_* assets, hides fallbacks, enforces shadows & 90m distance culling', async () => {
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const env = createEnvironment();
+    const loadedIds: string[] = [];
+    const releasedIds: string[] = [];
+    const records = new Map<string, MockGlbRecord>();
+
+    const allAssetIds = Object.values(VISUAL_ASSET_IDS);
+    assert.deepEqual(
+      [...allAssetIds].sort(),
+      [
+        'props.ku_atm_kiosk',
+        'props.ku_campus_bench',
+        'props.ku_library_kiosk',
+        'props.ku_monument_plaque',
+        'props.ku_photo_booth',
+        'props.ku_print_kiosk',
+        'props.ku_vending_machine',
+      ],
+    );
+
+    const assets = makeMockAssets({
+      has: (id) => allAssetIds.includes(id),
+      load: async (id) => {
+        loadedIds.push(id);
+        const rec = makeMockGlb({ emissive: id !== 'props.ku_campus_bench' });
+        records.set(id, rec);
+        return rec.gltf;
+      },
+      released: releasedIds,
+    });
+
+    const visuals = new WorldInteractionVisuals(
+      { scene, world, assets, environment: env.port, camera },
+      false,
+      {
+        extraSpots: [
+          {
+            id: 'photo.test_spot',
+            kind: 'photo_booth',
+            x: -100,
+            y: world.terrainHeight(-100, 20),
+            z: 20,
+            yaw: 0.5,
+          },
+        ],
+      },
+    );
+
+    try {
+      await visuals.whenSettled();
+
+      assert.equal(loadedIds.length, 7, 'all 7 props.ku_* GLB assets must be requested asynchronously');
+      for (const kind of Object.keys(VISUAL_ASSET_IDS) as VisualKind[]) {
+        assert.equal(visuals.getGlbStatus(kind), 'loaded', `${kind} must report loaded status`);
+        const fb = visuals.getFallbackMesh(kind);
+        assert.ok(fb, `${kind} fallback mesh must exist`);
+        assert.equal(fb.visible, false, `${kind} fallback InstancedMesh must be hidden once GLB loads`);
+
+        const glbGroup = visuals.getGlbGroup(kind);
+        assert.ok(glbGroup, `${kind} GLB group must be mounted in scene`);
+        assert.ok(glbGroup.children.length > 0, `${kind} GLB group must hold spot clones`);
+        glbGroup.traverse((child) => {
+          if (child instanceof Mesh) {
+            assert.equal(child.castShadow, false, `${kind} GLB mesh castShadow must be false`);
+            assert.equal(child.receiveShadow, true, `${kind} GLB mesh receiveShadow must be true`);
+          }
+        });
+      }
+      assert.equal(visuals.drawCalls, 0, 'all fallback draw calls must be 0 when all kinds use GLBs');
+
+      // Verify 90m horizontal distance culling on vending GLB spots.
+      const vendingGroup = visuals.getGlbGroup('vending')!;
+      assert.ok(vendingGroup.children.length >= 2, 'need >= 2 vending spots for culling contrast');
+      const nearSpotObj = vendingGroup.children[0]!;
+      const farSpotObj = vendingGroup.children[vendingGroup.children.length - 1]!;
+      assert.ok(
+        Math.hypot(nearSpotObj.position.x - farSpotObj.position.x, nearSpotObj.position.z - farSpotObj.position.z) >
+          GLB_CULL_DISTANCE * 2,
+        'test vending spots should be well over 90m apart',
+      );
+
+      // Stand 0m from spot 0 -> visible; far spot -> culled.
+      camera.position.set(nearSpotObj.position.x, nearSpotObj.position.y + 1.6, nearSpotObj.position.z);
+      visuals.updateCulling();
+      assert.equal(nearSpotObj.visible, true, 'GLB spot at 0m must be visible');
+      assert.equal(farSpotObj.visible, false, 'GLB spot > 90m away must be culled');
+      assert.equal(vendingGroup.visible, true);
+
+      // Boundary check: 89m -> visible, 91m -> culled.
+      camera.position.set(nearSpotObj.position.x + 89, nearSpotObj.position.y + 1.6, nearSpotObj.position.z);
+      visuals.updateCulling();
+      assert.equal(nearSpotObj.visible, true, 'GLB spot at 89m (<= 90m) must stay visible');
+
+      camera.position.set(nearSpotObj.position.x + 91, nearSpotObj.position.y + 1.6, nearSpotObj.position.z);
+      visuals.updateCulling();
+      assert.equal(nearSpotObj.visible, false, 'GLB spot at 91m (> 90m) must be culled');
+
+      // Far away from entire map -> whole group hidden.
+      camera.position.set(5000, 10, 5000);
+      visuals.updateCulling();
+      assert.equal(vendingGroup.visible, false, 'GLB group must hide when all spots are > 90m away');
+    } finally {
+      visuals.dispose();
+    }
+    assert.equal(scene.children.length, 0, 'dispose() must leave 0 scene children after GLB load');
+    assert.equal(releasedIds.length, 7, 'dispose() must release all 7 loaded GLB assets');
+  });
+
+  test('18. GLB loader rejection or empty scene cleanly falls back to procedural visuals without error', async () => {
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const env = createEnvironment();
+
+    const assets = makeMockAssets({
+      has: (id) =>
+        id === VISUAL_ASSET_IDS.vending ||
+        id === VISUAL_ASSET_IDS.atm ||
+        id === VISUAL_ASSET_IDS.printer,
+      load: async (id) => {
+        if (id === VISUAL_ASSET_IDS.vending) throw new Error('simulated 503 GLB fetch error');
+        if (id === VISUAL_ASSET_IDS.atm) return makeMockGlb({ empty: true }).gltf;
+        return makeMockGlb({ emissive: true }).gltf;
+      },
+    });
+
+    const visuals = new WorldInteractionVisuals({ scene, world, assets, environment: env.port, camera }, false);
+    try {
+      await visuals.whenSettled();
+
+      assert.equal(visuals.getGlbStatus('vending'), 'failed', 'rejected load must record failed status');
+      assert.equal(visuals.getFallbackMesh('vending')!.visible, true, 'vending fallback must stay visible on error');
+      assert.equal(visuals.getGlbGroup('vending'), null, 'failed GLB must not mount a group');
+
+      assert.equal(visuals.getGlbStatus('atm'), 'failed', 'empty GLB scene must record failed status');
+      assert.equal(visuals.getFallbackMesh('atm')!.visible, true, 'atm fallback must stay visible on empty GLB');
+
+      assert.equal(visuals.getGlbStatus('printer'), 'loaded', 'sibling valid GLB must still succeed');
+      assert.equal(visuals.getFallbackMesh('printer')!.visible, false, 'printer fallback must hide once GLB succeeds');
+
+      assert.equal(visuals.getGlbStatus('library_seat'), 'absent', 'unregistered asset must stay absent');
+      assert.equal(visuals.getFallbackMesh('library_seat')!.visible, true);
+
+      // 6 default kinds minus 1 loaded printer = 5 visible fallback draw calls (<= 6).
+      assert.equal(visuals.drawCalls, 5);
+    } finally {
+      visuals.dispose();
+    }
+    assert.equal(scene.children.length, 0);
+  });
+
+  test('19. night emissive lighting tracks s.environment.night for fallbacks and GLBs with 0 PointLights', async () => {
+    const rig = await setupRig({ headless: false });
+    try {
+      const vis = rig.ctrl.visuals!;
+      assert.ok(vis);
+
+      // Daytime (12:00 -> night === 0)
+      rig.s.environment.setClock(720);
+      rig.loop.runTicks(2);
+      rig.loop.runFrame(1 / 60, 0);
+      assert.ok(rig.s.environment.night < 0.05, `expected daytime night ~= 0, got ${rig.s.environment.night}`);
+
+      const litKinds: readonly VisualKind[] = ['vending', 'printer', 'atm', 'library_seat', 'monument_plaque'];
+      const dayIntensities = new Map<VisualKind, number>();
+      for (const k of litKinds) {
+        const mat = vis.getFallbackMesh(k)!.material as MeshStandardMaterial;
+        assert.ok(mat.emissiveMap !== null, `${k} must provide an emissiveMap for night glow`);
+        dayIntensities.set(k, mat.emissiveIntensity);
+      }
+      const benchMat = vis.getFallbackMesh('bench')!.material as MeshStandardMaterial;
+      assert.equal(benchMat.emissiveIntensity, 0, 'bench must stay unlit by day');
+
+      // Nighttime (23:00 -> night === 1)
+      rig.s.environment.setClock(1380);
+      rig.loop.runTicks(2);
+      rig.loop.runFrame(1 / 60, 0);
+      assert.ok(rig.s.environment.night > 0.9, `expected nighttime night ~= 1, got ${rig.s.environment.night}`);
+
+      for (const k of litKinds) {
+        const mat = vis.getFallbackMesh(k)!.material as MeshStandardMaterial;
+        const dayVal = dayIntensities.get(k)!;
+        assert.ok(
+          mat.emissiveIntensity > dayVal + 0.25,
+          `${k} night emissiveIntensity (${mat.emissiveIntensity}) must rise significantly above daytime (${dayVal})`,
+        );
+      }
+      assert.equal(benchMat.emissiveIntensity, 0, 'bench must stay unlit at night');
+
+      // Confirm 0 PointLights anywhere in scene.
+      let lights = 0;
+      rig.s.scene.traverse((o) => {
+        if (o instanceof PointLight) lights++;
+      });
+      assert.equal(lights, 0, 'night lighting must use 0 PointLights');
+      assert.deepEqual(rig.errors, []);
+    } finally {
+      rig.disposeAll();
+    }
+
+    // Also verify loaded GLB emissive material scales up with s.environment.night.
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const env = createEnvironment();
+    env.port.setClock(720);
+    const rec = makeMockGlb({ emissive: true });
+    const glbMat = (rec.gltf.scene.children[0] as Mesh).material as MeshStandardMaterial;
+    const assets = makeMockAssets({
+      has: (id) => id === VISUAL_ASSET_IDS.vending,
+      load: async () => rec.gltf,
+    });
+    const visuals = new WorldInteractionVisuals({ scene, world, assets, environment: env.port, camera }, false);
+    try {
+      await visuals.whenSettled();
+      visuals.updateNight(0);
+      const glbDay = glbMat.emissiveIntensity;
+      visuals.updateNight(1);
+      const glbNight = glbMat.emissiveIntensity;
+      assert.ok(glbNight > glbDay * 3, `GLB emissive should brighten at night (day=${glbDay}, night=${glbNight})`);
+    } finally {
+      visuals.dispose();
+    }
+  });
+
+  test('20. dispose() guarantees zero GPU/scene leaks for fallbacks, loaded GLBs, and late-resolving in-flight GLBs', async () => {
+    // Part A: Fallbacks + already-loaded GLB resources are all disposed exactly once.
+    const sceneA = new Scene();
+    const cameraA = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const envA = createEnvironment();
+    const loadedRec = makeMockGlb({ emissive: true });
+    const releasedA: string[] = [];
+    const assetsA = makeMockAssets({
+      has: (id) => id === VISUAL_ASSET_IDS.vending,
+      load: async () => loadedRec.gltf,
+      released: releasedA,
+    });
+
+    const visualsA = new WorldInteractionVisuals({ scene: sceneA, world, assets: assetsA, environment: envA.port, camera: cameraA }, false);
+    await visualsA.whenSettled();
+    assert.ok(sceneA.children.length > 0);
+
+    // Spy on every fallback geometry, material, and texture dispose().
+    let fbGeoDisposes = 0;
+    let fbMatDisposes = 0;
+    let fbTexDisposes = 0;
+    let expectedFbTex = 0;
+    for (const mesh of visualsA.meshes) {
+      const g = mesh.geometry;
+      const origG = g.dispose.bind(g);
+      g.dispose = () => {
+        fbGeoDisposes++;
+        origG();
+      };
+      const m = mesh.material as MeshStandardMaterial;
+      const origM = m.dispose.bind(m);
+      m.dispose = () => {
+        fbMatDisposes++;
+        origM();
+      };
+      for (const tex of [m.map, m.emissiveMap]) {
+        if (!tex) continue;
+        expectedFbTex++;
+        const origT = tex.dispose.bind(tex);
+        tex.dispose = () => {
+          fbTexDisposes++;
+          origT();
+        };
+      }
+    }
+
+    visualsA.dispose();
+    // Double dispose must be strictly idempotent (no double-dispose counts).
+    visualsA.dispose();
+
+    assert.equal(sceneA.children.length, 0, 'scene must have 0 leaked children after dispose()');
+    assert.equal(fbGeoDisposes, visualsA.meshes.length, 'every fallback geometry must be disposed exactly once');
+    assert.equal(fbMatDisposes, visualsA.meshes.length, 'every fallback material must be disposed exactly once');
+    assert.equal(fbTexDisposes, expectedFbTex, 'every fallback CanvasTexture/DataTexture must be disposed exactly once');
+    assert.equal(loadedRec.geoDisposeCount(), 1, 'loaded GLB geometry must be disposed exactly once');
+    assert.equal(loadedRec.matDisposeCount(), 1, 'loaded GLB material must be disposed exactly once');
+    assert.equal(loadedRec.texDisposeCount(), 1, 'loaded GLB texture must be disposed exactly once');
+    assert.deepEqual(releasedA, [VISUAL_ASSET_IDS.vending], 'loaded GLB assetId must be released');
+
+    // Part B: In-flight GLB resolving AFTER dispose() must not attach to scene and must dispose immediately.
+    const sceneB = new Scene();
+    const cameraB = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const envB = createEnvironment();
+    const releasedB: string[] = [];
+    let resolveDeferred!: (g: GLTF) => void;
+    const deferredPromise = new Promise<GLTF>((resolve) => {
+      resolveDeferred = resolve;
+    });
+    const assetsB = makeMockAssets({
+      has: (id) => id === VISUAL_ASSET_IDS.vending,
+      load: () => deferredPromise,
+      released: releasedB,
+    });
+
+    const visualsB = new WorldInteractionVisuals({ scene: sceneB, world, assets: assetsB, environment: envB.port, camera: cameraB }, false);
+    assert.equal(visualsB.getGlbStatus('vending'), 'loading');
+
+    // Dispose BEFORE the async GLB resolves!
+    visualsB.dispose();
+    assert.equal(sceneB.children.length, 0);
+
+    const lateRec = makeMockGlb({ emissive: true });
+    resolveDeferred(lateRec.gltf);
+    await visualsB.whenSettled();
+
+    assert.equal(sceneB.children.length, 0, 'late-resolving GLB must never attach to a disposed scene');
+    assert.equal(lateRec.geoDisposeCount(), 1, 'late-resolving GLB geometry must be disposed immediately');
+    assert.equal(lateRec.matDisposeCount(), 1, 'late-resolving GLB material must be disposed immediately');
+    assert.equal(lateRec.texDisposeCount(), 1, 'late-resolving GLB texture must be disposed immediately');
+    assert.deepEqual(releasedB, [VISUAL_ASSET_IDS.vending], 'late-resolving GLB assetId must be released');
   });
 });

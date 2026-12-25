@@ -1,4 +1,5 @@
 import {
+  AnimationMixer,
   BoxGeometry,
   CylinderGeometry,
   Group,
@@ -6,12 +7,15 @@ import {
   MeshStandardMaterial,
   SphereGeometry,
 } from 'three/webgpu';
-import type { BufferGeometry, Material, Object3D } from 'three/webgpu';
+import type { AnimationAction, BufferGeometry, Material, Object3D } from 'three/webgpu';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { EntityId, Pose } from '../../contracts/entity.ts';
 import type { FrameCtx, Services } from '../../contracts/loop.ts';
 import type { BeojjiMode } from './types.ts';
 
 const MAX_VIEW_M = 65;
+const CAT_ASSET_ID = 'creature.cat_beojji';
 const DOWN = { x: 0, y: -1, z: 0 } as const;
 
 interface LimbRig {
@@ -38,6 +42,16 @@ export class BeojjiView {
   private readonly pose: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, roll: 0 };
 
   private built = false;
+  private disposed = false;
+  private glbLoading = false;
+  private glbModel: Object3D | null = null;
+  private mixer: AnimationMixer | null = null;
+  private actions: { idle: AnimationAction | null; walk: AnimationAction | null; run: AnimationAction | null } = {
+    idle: null,
+    walk: null,
+    run: null,
+  };
+  private activeClip: 'idle' | 'walk' | 'run' | null = null;
   private phase = 0;
   private clock = 0;
   private lookTimer = 0;
@@ -199,6 +213,58 @@ export class BeojjiView {
     this.root.add(this.standGroup, this.sitGroup);
     this.root.scale.setScalar(1.08);
     this.s.scene.add(this.root);
+    this.loadGlb();
+  }
+
+  private loadGlb(): void {
+    if (this.glbLoading || this.disposed || !this.s.assets?.has?.(CAT_ASSET_ID)) return;
+    this.glbLoading = true;
+    void this.s.assets.load<GLTF>(CAT_ASSET_ID).then((gltf) => {
+      if (this.disposed || !gltf?.scene) return;
+      const model = cloneSkinned(gltf.scene);
+      // openmodeling cat faces +Z while BeojjiView yaw aligns -Z forward.
+      model.rotation.y = Math.PI;
+      model.traverse((o) => {
+        if (o instanceof Mesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+          o.frustumCulled = false;
+        }
+      });
+      this.glbModel = model;
+      this.root.add(model);
+      this.standGroup.visible = false;
+      this.sitGroup.visible = false;
+
+      if (gltf.animations && gltf.animations.length > 0) {
+        const mixer = new AnimationMixer(model);
+        const byName = (k: string) =>
+          gltf.animations.find((a) => a.name.toLowerCase() === k) ?? gltf.animations[0] ?? null;
+        const make = (k: string): AnimationAction | null => {
+          const clip = byName(k);
+          return clip ? mixer.clipAction(clip) : null;
+        };
+        this.mixer = mixer;
+        this.actions = { idle: make('idle'), walk: make('walk'), run: make('run') };
+        if (this.actions.idle) {
+          this.actions.idle.play();
+          this.activeClip = 'idle';
+        }
+      }
+    }).catch(() => {
+      // Keep procedural fallback silently if asset is unavailable in stripped test builds.
+    });
+  }
+
+  private playClip(next: 'idle' | 'walk' | 'run', timeScale: number): void {
+    const target = this.actions[next];
+    if (!target) return;
+    target.timeScale = timeScale;
+    if (this.activeClip === next) return;
+    const prev = this.activeClip ? this.actions[this.activeClip] : null;
+    target.reset().fadeIn(0.18).play();
+    if (prev && prev !== target) prev.fadeOut(0.18);
+    this.activeClip = next;
   }
 
   frame(
@@ -249,6 +315,28 @@ export class BeojjiView {
     this.root.position.set(p.x, p.y + this.shownLift, p.z);
     this.root.rotation.y = this.pose.yaw;
 
+    if (this.glbModel) {
+      this.standGroup.visible = false;
+      this.sitGroup.visible = false;
+      const wantClip: 'idle' | 'walk' | 'run' =
+        speed >= 1.9 || mode === 'evade' ? 'run' : speed >= 0.16 ? 'walk' : 'idle';
+      const rate =
+        wantClip === 'run'
+          ? Math.max(0.85, Math.min(1.6, speed / 2.8))
+          : wantClip === 'walk'
+            ? Math.max(0.75, Math.min(1.5, speed / 1.1))
+            : purring || happyS > 0
+              ? 1.15
+              : 1.0;
+      this.playClip(wantClip, rate);
+      this.mixer?.update(dt);
+      const purrVib = purring ? Math.sin(this.clock * 20) * 0.008 : 0;
+      const happyHop = happyS > 0 ? Math.abs(Math.sin(this.clock * 9)) * 0.035 : 0;
+      this.glbModel.position.y = happyHop;
+      this.glbModel.scale.set(1 + purrVib, 1, 1 + purrVib);
+      return;
+    }
+
     const wantSit = (mode === 'sit_purr' || (mode === 'idle' && speed < 0.15)) && happyS <= 0;
     this.sitBlend += ((wantSit ? 1 : 0) - this.sitBlend) * Math.min(1, dt * 8);
     const sitting = this.sitBlend > 0.5;
@@ -285,6 +373,18 @@ export class BeojjiView {
   }
 
   dispose(): void {
+    this.disposed = true;
+    if (this.mixer && this.glbModel) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.glbModel);
+    }
+    this.mixer = null;
+    this.actions = { idle: null, walk: null, run: null };
+    this.activeClip = null;
+    if (this.glbModel) {
+      this.glbModel.removeFromParent();
+      this.glbModel = null;
+    }
     this.root.removeFromParent();
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();

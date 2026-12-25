@@ -16,12 +16,14 @@
  *   5. plaza_night_glow        (shared warm night emissive material)
  */
 import {
+  Box3,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardNodeMaterial,
   Quaternion,
+  Sphere,
   Vector3,
 } from 'three/webgpu';
 import type { BufferGeometry, Material, Node, Texture } from 'three/webgpu';
@@ -201,11 +203,41 @@ const ITEM_FOOTPRINTS: Readonly<Record<PlazaItemKind, readonly [number, number]>
   ground_light: [0.20, 0.20],
 };
 
+const PLAZA_STREAM_MOVE_THRESHOLD = 16;
+const PLAZA_STREAM_MOVE_THRESHOLD_SQ = PLAZA_STREAM_MOVE_THRESHOLD * PLAZA_STREAM_MOVE_THRESHOLD;
+export const PLAZA_VISIBILITY_RADIUS = 260;
+
+interface PlazaZoneSlice {
+  readonly start: number;
+  readonly count: number;
+  readonly minX: number;
+  readonly minY: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly maxZ: number;
+}
+
+interface ManagedPlazaLayer {
+  readonly mesh: InstancedMesh;
+  readonly zones: readonly PlazaZoneSlice[];
+  readonly srcMatrices: Float32Array;
+  readonly srcUvShifts: Float32Array | null;
+  readonly uvShiftAttr: InstancedBufferAttribute | null;
+  readonly boundingBox: Box3;
+  readonly boundingSphere: Sphere;
+  readonly activeMask: Uint32Array;
+  readonly nextMask: Uint32Array;
+}
+
 export class PlazaCraft {
   readonly placements: PlazaItemPlacement[] = [];
   readonly meshes: InstancedMesh[] = [];
+  private readonly layers: ManagedPlazaLayer[] = [];
   private readonly geometries: BufferGeometry[] = [];
   private readonly materials: Material[] = [];
+  private lastStreamX = Infinity;
+  private lastStreamZ = Infinity;
 
   constructor(
     root: Group,
@@ -377,6 +409,7 @@ export class PlazaCraft {
     const pos = new Vector3();
     const scale = new Vector3(1, 1, 1);
     const up = new Vector3(0, 1, 0);
+    const tmpBox = new Box3();
 
     const addInstanced = (
       name: string,
@@ -384,47 +417,213 @@ export class PlazaCraft {
       mat: Material,
       items: readonly PlazaItemPlacement[],
       castShadow: boolean,
+      withUvShift = false,
     ): void => {
       if (items.length === 0) {
         geo.dispose();
         return;
       }
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      const geoBox = geo.boundingBox ?? new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
       this.geometries.push(geo);
-      const mesh = new InstancedMesh(geo, mat, items.length);
+
+      // Partition items by campus plaza axis zone for camera-distance zone visibility culling.
+      const grouped = new Map<string, PlazaItemPlacement[]>();
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i]!;
+        let list = grouped.get(p.zone);
+        if (!list) {
+          list = [];
+          grouped.set(p.zone, list);
+        }
+        list.push(p);
+      }
+
+      const total = items.length;
+      const srcMatrices = new Float32Array(total * 16);
+      const srcUvShifts = withUvShift ? new Float32Array(total * 2) : null;
+      const zones: PlazaZoneSlice[] = [];
+
+      let cursor = 0;
+      let allMinX = Infinity, allMinY = Infinity, allMinZ = Infinity;
+      let allMaxX = -Infinity, allMaxY = -Infinity, allMaxZ = -Infinity;
+
+      for (const list of grouped.values()) {
+        const start = cursor;
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+        for (let j = 0; j < list.length; j++) {
+          const p = list[j]!;
+          pos.set(p.x, p.y, p.z);
+          quat.setFromAxisAngle(up, p.yaw);
+          mat4.compose(pos, quat, scale);
+          srcMatrices.set(mat4.elements, cursor * 16);
+
+          if (srcUvShifts) {
+            const [du, dv] = atlasCellShift(p.atlasCell);
+            srcUvShifts[cursor * 2] = du;
+            srcUvShifts[cursor * 2 + 1] = dv;
+          }
+
+          tmpBox.copy(geoBox).applyMatrix4(mat4);
+          if (tmpBox.min.x < minX) minX = tmpBox.min.x;
+          if (tmpBox.min.y < minY) minY = tmpBox.min.y;
+          if (tmpBox.min.z < minZ) minZ = tmpBox.min.z;
+          if (tmpBox.max.x > maxX) maxX = tmpBox.max.x;
+          if (tmpBox.max.y > maxY) maxY = tmpBox.max.y;
+          if (tmpBox.max.z > maxZ) maxZ = tmpBox.max.z;
+          cursor++;
+        }
+
+        if (minX < allMinX) allMinX = minX;
+        if (minY < allMinY) allMinY = minY;
+        if (minZ < allMinZ) allMinZ = minZ;
+        if (maxX > allMaxX) allMaxX = maxX;
+        if (maxY > allMaxY) allMaxY = maxY;
+        if (maxZ > allMaxZ) allMaxZ = maxZ;
+
+        zones.push({ start, count: list.length, minX, minY, minZ, maxX, maxY, maxZ });
+      }
+
+      let uvShiftAttr: InstancedBufferAttribute | null = null;
+      if (srcUvShifts) {
+        uvShiftAttr = new InstancedBufferAttribute(new Float32Array(srcUvShifts), 2);
+        geo.setAttribute('aUvShift', uvShiftAttr);
+      }
+
+      const mesh = new InstancedMesh(geo, mat, total);
       mesh.name = name;
       mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      for (let i = 0; i < items.length; i++) {
-        const p = items[i]!;
-        pos.set(p.x, p.y, p.z);
-        quat.setFromAxisAngle(up, p.yaw);
-        mat4.compose(pos, quat, scale);
-        mesh.setMatrixAt(i, mat4);
-      }
+      mesh.frustumCulled = true;
+      mesh.matrixAutoUpdate = false;
+      (mesh.instanceMatrix.array as Float32Array).set(srcMatrices);
       mesh.instanceMatrix.needsUpdate = true;
-      mesh.count = items.length;
+      mesh.count = total;
+
+      const boundingBox = new Box3(
+        new Vector3(allMinX, allMinY, allMinZ),
+        new Vector3(allMaxX, allMaxY, allMaxZ),
+      );
+      const boundingSphere = boundingBox.getBoundingSphere(new Sphere());
+      mesh.boundingBox = boundingBox;
+      mesh.boundingSphere = boundingSphere;
+
+      const maskWords = Math.max(1, Math.ceil(zones.length / 32));
+      const activeMask = new Uint32Array(maskWords);
+      for (let zi = 0; zi < zones.length; zi++) {
+        activeMask[zi >>> 5]! |= 1 << (zi & 31);
+      }
+      const nextMask = new Uint32Array(maskWords);
+
       root.add(mesh);
       this.meshes.push(mesh);
+      this.layers.push({
+        mesh,
+        zones,
+        srcMatrices,
+        srcUvShifts,
+        uvShiftAttr,
+        boundingBox,
+        boundingSphere,
+        activeMask,
+        nextMask,
+      });
     };
 
     addInstanced('landmark_craft plaza_granite_planters', buildGranitePlanterGeometry(), stoneMat, planters, true);
-
-    if (steles.length > 0) {
-      const steleGeo = buildWayfindingStoneGeometry();
-      const shifts = new Float32Array(steles.length * 2);
-      for (let i = 0; i < steles.length; i++) {
-        const [du, dv] = atlasCellShift(steles[i]!.atlasCell);
-        shifts[i * 2] = du;
-        shifts[i * 2 + 1] = dv;
-      }
-      steleGeo.setAttribute('aUvShift', new InstancedBufferAttribute(shifts, 2));
-      addInstanced('landmark_craft plaza_wayfinding_stones', steleGeo, steleMat, steles, true);
-    }
-
+    addInstanced('landmark_craft plaza_wayfinding_stones', buildWayfindingStoneGeometry(), steleMat, steles, true, true);
     addInstanced('landmark_craft plaza_ku_banners', buildKuBannerGeometry(), bannerMat, banners, true);
     addInstanced('landmark_craft plaza_light_housings', buildLightHousingGeometry(), stoneMat, lights, true);
     addInstanced('landmark_craft plaza_night_glow', buildNightGlowGeometry(), sharedNightMat, lights, false);
+  }
+
+  /**
+   * Camera-distance campus axis zone visibility optimization. Compacts only nearby plaza zones
+   * and updates boundingBox/boundingSphere in-place for frustum culling.
+   */
+  updateStream(camX: number, camZ: number, force = false): void {
+    if (this.layers.length === 0) return;
+    const dxMove = camX - this.lastStreamX;
+    const dzMove = camZ - this.lastStreamZ;
+    if (!force && dxMove * dxMove + dzMove * dzMove < PLAZA_STREAM_MOVE_THRESHOLD_SQ) return;
+
+    this.lastStreamX = camX;
+    this.lastStreamZ = camZ;
+
+    const maxD2 = PLAZA_VISIBILITY_RADIUS * PLAZA_VISIBILITY_RADIUS;
+    for (let li = 0; li < this.layers.length; li++) {
+      const layer = this.layers[li]!;
+      const zones = layer.zones;
+      const nextMask = layer.nextMask;
+      nextMask.fill(0);
+
+      for (let zi = 0; zi < zones.length; zi++) {
+        const z = zones[zi]!;
+        const dx = camX < z.minX ? z.minX - camX : camX > z.maxX ? camX - z.maxX : 0;
+        const dz = camZ < z.minZ ? z.minZ - camZ : camZ > z.maxZ ? camZ - z.maxZ : 0;
+        if (dx * dx + dz * dz <= maxD2) {
+          nextMask[zi >>> 5]! |= 1 << (zi & 31);
+        }
+      }
+
+      let changed = false;
+      for (let wi = 0; wi < nextMask.length; wi++) {
+        if (nextMask[wi] !== layer.activeMask[wi]) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) continue;
+
+      layer.activeMask.set(nextMask);
+
+      const dstMat = layer.mesh.instanceMatrix.array as Float32Array;
+      const srcMat = layer.srcMatrices;
+      const srcUv = layer.srcUvShifts;
+      const dstUv = layer.uvShiftAttr ? (layer.uvShiftAttr.array as Float32Array) : null;
+
+      let count = 0;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+      for (let zi = 0; zi < zones.length; zi++) {
+        if ((nextMask[zi >>> 5]! & (1 << (zi & 31))) === 0) continue;
+        const z = zones[zi]!;
+        dstMat.set(srcMat.subarray(z.start * 16, (z.start + z.count) * 16), count * 16);
+        if (dstUv && srcUv) {
+          dstUv.set(srcUv.subarray(z.start * 2, (z.start + z.count) * 2), count * 2);
+        }
+        if (z.minX < minX) minX = z.minX;
+        if (z.minY < minY) minY = z.minY;
+        if (z.minZ < minZ) minZ = z.minZ;
+        if (z.maxX > maxX) maxX = z.maxX;
+        if (z.maxY > maxY) maxY = z.maxY;
+        if (z.maxZ > maxZ) maxZ = z.maxZ;
+        count += z.count;
+      }
+
+      layer.mesh.count = count;
+      layer.mesh.visible = count > 0;
+      if (count > 0) {
+        layer.boundingBox.min.set(minX, minY, minZ);
+        layer.boundingBox.max.set(maxX, maxY, maxZ);
+        layer.boundingBox.getBoundingSphere(layer.boundingSphere);
+        layer.mesh.instanceMatrix.needsUpdate = true;
+        if (layer.uvShiftAttr) layer.uvShiftAttr.needsUpdate = true;
+      }
+    }
+  }
+
+  /** Currently active visible instance count across all plaza craft meshes. */
+  visibleInstances(): number {
+    let total = 0;
+    for (const m of this.meshes) {
+      if (m.visible) total += m.count;
+    }
+    return total;
   }
 
   dispose(): void {
@@ -435,6 +634,7 @@ export class PlazaCraft {
     for (const g of this.geometries) g.dispose();
     for (const mat of this.materials) mat.dispose();
     this.meshes.length = 0;
+    this.layers.length = 0;
     this.geometries.length = 0;
     this.materials.length = 0;
   }

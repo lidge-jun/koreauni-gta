@@ -129,7 +129,7 @@ test('the student is drawn from the first frame, and a file that does not load b
 
 test('holding crouch lowers the body below the low ceilings it fits under, on planted feet, and letting go brings it up', async () => {
   await quiet(async () => {
-    const g = await stage(), root = g.scene.getObjectByName('player')!, bone = (n: string): Object3D => root.getObjectByName('mixamorig' + n)!, at = new Vector3(), y = (n: string): number => { root.updateMatrixWorld(true); return bone(n).getWorldPosition(at).y; }, run = (n: number, v = 0): void => { for (let i = 0; i < n; i++) { g.body.velocity.z = -v; g.entities.mutate(g.me, 'physics', (e) => { e.position = { x: 0, y: 0, z: e.position.z - v / 60 }; e.velocity = { x: 0, y: 0, z: -v }; }); g.frame(); } };
+    const g = await stage(), root = g.scene.getObjectByName('player')!, bone = (n: string): Object3D => (root.getObjectByName('mixamorig' + n) ?? (n === 'HeadTop_End' ? root.getObjectByName('mixamorigHead') : undefined))!, at = new Vector3(), y = (n: string): number => { root.updateMatrixWorld(true); return bone(n).getWorldPosition(at).y; }, run = (n: number, v = 0): void => { for (let i = 0; i < n; i++) { g.body.velocity.z = -v; g.entities.mutate(g.me, 'physics', (e) => { e.position = { x: 0, y: 0, z: e.position.z - v / 60 }; e.velocity = { x: 0, y: 0, z: -v }; }); g.frame(); } };
     run(40); const tall = y('HeadTop_End'), foot = y('LeftFoot'); g.held.add('crouch'); run(60); assert.ok(y('HeadTop_End') < tall - 0.38, 'stands ' + y('HeadTop_End').toFixed(2) + ' m tall'); assert.ok(Math.abs(y('LeftFoot') - foot) < 0.03);
     run(60, 2); assert.ok(y('HeadTop_End') < tall - 0.35, 'walks upright'); g.held.clear(); run(60); assert.ok(y('HeadTop_End') > tall - 0.04); g.m.dispose?.();
   });

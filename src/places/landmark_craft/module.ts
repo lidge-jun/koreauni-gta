@@ -66,6 +66,7 @@ export class LandmarkCraftSystem {
 
   constructor(s: Services) {
     this.root.name = 'landmark_craft';
+    this.root.matrixAutoUpdate = false;
     s.scene.add(this.root);
 
     this.clearance = new WorldClearanceIndex(s.world);
@@ -148,6 +149,13 @@ export class LandmarkCraftSystem {
     return 0.04 + (3.2 - 0.04) * this.nightUniform.value;
   }
 
+  /** Updates camera-distance zone visibility for plaza craft and commercial shop facades. */
+  updateStream(camX: number, camZ: number, force = false): void {
+    if (this.disposed) return;
+    this.plaza.updateStream(camX, camZ, force);
+    this.shopFacades.updateStream(camX, camZ, force);
+  }
+
   /** Syncs night illumination and rain wetness from EnvironmentPort. */
   updateEnvironment(night: number, wetness: number): void {
     if (this.disposed) return;
@@ -198,6 +206,10 @@ export function createLandmarkCraft(s: Services): LandmarkCraftModule {
       system = new LandmarkCraftSystem(s);
     },
     frame: {
+      stream() {
+        if (!system || system.isDisposed) return;
+        system.updateStream(s.camera.position.x, s.camera.position.z);
+      },
       animate() {
         if (!system || system.isDisposed) return;
         system.updateEnvironment(s.environment.night, s.environment.wetness);

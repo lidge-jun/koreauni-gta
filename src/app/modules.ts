@@ -28,6 +28,7 @@ import { createModule as audio } from '../audio/module.ts';
 import { createModule as audioPolish } from '../audio/polish/module.ts';
 import { createModule as actors } from '../actors/module.ts';
 import { createModule as streetLife } from '../actors/street_life/module.ts';
+import { createModule as campusAnimals } from '../actors/campus_animals/module.ts';
 import { createModule as gameplay } from '../gameplay/module.ts';
 import { createModule as dynamicEvents } from '../gameplay/dynamic_events/module.ts';
 import { createModule as kuActivities } from '../gameplay/ku_activities/module.ts';
@@ -39,4 +40,4 @@ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, landmarkCraft, beophuDistrict, humanitiesHall, hospitalDistrict, actors, streetLife, worldImpacts, anamAtmosphere, ui, phoneApps, audio, audioPolish];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, landmarkCraft, beophuDistrict, humanitiesHall, hospitalDistrict, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, ui, phoneApps, audio, audioPolish];

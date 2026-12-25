@@ -43,6 +43,7 @@ export interface WorldInteractionsController {
   readonly monuments: MonumentController;
   readonly transit: TransitController;
   readonly synth: WorldInteractionSynth;
+  readonly visuals: WorldInteractionVisuals | null;
   readonly drawCalls: number;
   isFree(): boolean;
   snapshot(): {
@@ -122,6 +123,9 @@ export function createWorldInteractions(s: Services, options: WorldInteractionsO
       monuments,
       transit,
       synth,
+      get visuals() {
+        return visuals;
+      },
       get drawCalls() {
         return visuals?.drawCalls ?? 0;
       },
@@ -177,6 +181,7 @@ export function createWorldInteractions(s: Services, options: WorldInteractionsO
     async init() {
       disposed = false;
       visuals = new WorldInteractionVisuals(s, options.headless ?? false);
+      visuals.update();
     },
     tick: {
       script({ dt }) {
@@ -191,7 +196,9 @@ export function createWorldInteractions(s: Services, options: WorldInteractionsO
         c.transit.tick(dt, free, c.seats.sitting);
       },
       resolve() {
-        if (disposed || !ctrl || !game || game.stopped || !s.entities.get(s.entities.playerId)) return;
+        if (disposed) return;
+        visuals?.update();
+        if (!ctrl || !game || game.stopped || !s.entities.get(s.entities.playerId)) return;
         if (ctrl.seats.sitting) {
           s.hud.prompt = ctrl.seats.prompt();
           if (s.hud.gauge === null) s.hud.gauge = ctrl.seats.gauge();
@@ -200,6 +207,16 @@ export function createWorldInteractions(s: Services, options: WorldInteractionsO
         if (s.hud.gauge === null) {
           s.hud.gauge = ctrl.kiosks.gauge() ?? ctrl.transit.gauge();
         }
+      },
+    },
+    frame: {
+      stream() {
+        if (disposed) return;
+        visuals?.updateCulling();
+      },
+      animate() {
+        if (disposed) return;
+        visuals?.updateNight();
       },
     },
     reset() {

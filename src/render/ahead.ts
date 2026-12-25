@@ -4,6 +4,7 @@
  */
 import type { Object3D, Scene } from 'three/webgpu';
 import type { Rehearsal } from './compile.ts';
+import { isDeferredDetailRoot } from './detail_warmup.ts';
 
 /** Hidden things that are got ready at the same time. One that comes into view meanwhile is seen a few frames late, so it is only a handful. */
 export const TOGETHER = 4;
@@ -48,7 +49,7 @@ export class Ahead {
       }
       for (const c of o.children) look(c);
     };
-    for (const o of scene.children) if (o.position.lengthSq() === 0 && o.name !== 'city' && !(o as { isLight?: boolean }).isLight) look(o);
+    for (const o of scene.children) if (o.position.lengthSq() === 0 && o.name !== 'city' && !isDeferredDetailRoot(o) && !(o as { isLight?: boolean }).isLight) look(o);
     this.lastScan = this.frame;
     return out;
   }

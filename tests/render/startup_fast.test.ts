@@ -1,24 +1,31 @@
 /** Startup latency reduction (core-only curtain + 4ms idle Ahead) and intro flyover LG-POSCO prewarming regression tests. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BufferAttribute, BufferGeometry, DirectionalLight, Group, Mesh, PerspectiveCamera, Scene } from 'three/webgpu';
+import { BoxGeometry, BufferAttribute, BufferGeometry, DirectionalLight, Group, InstancedMesh, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Scene } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
+import { createEntityStore } from '../../src/app/entities.ts';
+import { createRandom } from '../../src/app/random.ts';
 import { Packed, sightOf } from '../../src/city/core/packed.ts';
 import type { AssetEntry } from '../../src/contracts/assets.ts';
+import type { EnvironmentPort, Weather } from '../../src/contracts/environment.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { PlaceDefinition } from '../../src/contracts/place.ts';
 import type { OpeningStep } from '../../src/gameplay/content.ts';
 import { FLYOVER_MID_PLACE_RADIUS, FLYOVER_NEAR_PLACE_RADIUS, Opening, prewarmFlyoverDestination } from '../../src/gameplay/opening.ts';
 import type { Kit } from '../../src/gameplay/kit.ts';
 import type { Missions } from '../../src/gameplay/mission.ts';
+import { createCampusArchDetail } from '../../src/places/campus_arch_detail/module.ts';
+import { createLandmarkCraft } from '../../src/places/landmark_craft/module.ts';
 import { Ahead, IDLE_BUDGET_MS, IDLE_TOGETHER } from '../../src/render/ahead.ts';
 import { FIRST_DRAWS_MS, NEW_AT_ONCE, Shaders } from '../../src/render/compile.ts';
 import type { Drawn, Inside } from '../../src/render/compile.ts';
 import { AROUND, Curtain, LONGEST, PATIENCE, REHEARSAL } from '../../src/render/curtain.ts';
-import { deferFarObjects, STARTUP_NEAR_RADIUS, uncullNear } from '../../src/render/module.ts';
+import { DETAIL_WARMUP_BUDGET_MS, DetailWarmup, deferFarObjects, STARTUP_NEAR_RADIUS, uncullNear } from '../../src/render/module.ts';
 import { Arrival, isCore, renewSending, SEND_BYTES, Sending } from '../../src/render/send.ts';
 import type { Buffers } from '../../src/render/send.ts';
+import { createWorld } from '../../src/world/world.ts';
+import type { WorldFile } from '../../src/world/data.ts';
 
 test('curtain opens promptly once core shaders and near streets are ready without blocking on non-core background shaders', async () => {
   assert.ok(REHEARSAL <= 6 && PATIENCE <= 1500 && LONGEST <= 10000 && AROUND <= 6000 && PATIENCE < AROUND);
@@ -322,4 +329,276 @@ test('Opening flyover keeps cityNext alive across ticks and cleans it up on skip
   assert.deepEqual(scene.userData.cityNext, { x: 126, z: -165 });
   opening.reset();
   assert.equal(scene.userData.cityNext, undefined);
+});
+
+test('deferFarObjects hides origin-rooted campus_arch_detail and landmark_craft shop/plaza meshes behind curtain while keeping LG-POSCO and subway visible', () => {
+  const scene = new Scene();
+  const city = new Group(); city.name = 'city';
+  const actors = new Group(); actors.name = 'actors';
+  const lgPosco = new Group(); lgPosco.name = 'posco_lib.lg_posco.lod2'; lgPosco.position.set(83.3, 0, -206.8);
+  const lgMesh = new Mesh(); lgPosco.add(lgMesh);
+
+  const arch = new Group(); arch.name = 'campus_arch_detail';
+  const quoins = new Mesh(); quoins.name = 'campus_arch_detail.gothic_quoins';
+  const louvers = new Mesh(); louvers.name = 'campus_arch_detail.modern_louvers';
+  const uplight = new Mesh(); uplight.name = 'campus_arch_detail.uplight_wash'; uplight.visible = false;
+  arch.add(quoins, louvers, uplight);
+
+  const craft = new Group(); craft.name = 'landmark_craft';
+  const subway = new Mesh(); subway.name = 'landmark_craft subway_canopy_frame';
+  const plaza = new Mesh(); plaza.name = 'landmark_craft plaza_granite_planters';
+  const shop = new Mesh(); shop.name = 'landmark_craft shop_awnings';
+  craft.add(subway, plaza, shop);
+
+  scene.add(city, actors, lgPosco, arch, craft);
+
+  const deferred = deferFarObjects(scene, { x: 0, z: 0 }, STARTUP_NEAR_RADIUS, { x: 126, z: -165 });
+  assert.deepEqual(
+    deferred.map((o) => o.name),
+    ['campus_arch_detail.gothic_quoins', 'campus_arch_detail.modern_louvers', 'landmark_craft plaza_granite_planters', 'landmark_craft shop_awnings'],
+  );
+  assert.equal(quoins.visible, false);
+  assert.equal(louvers.visible, false);
+  assert.equal(plaza.visible, false);
+  assert.equal(shop.visible, false);
+  assert.equal(uplight.visible, false, 'already-hidden night mesh stays hidden');
+  assert.equal(subway.visible, true, 'subway exit near LG-POSCO stays visible');
+  assert.equal(lgPosco.visible, true, 'LG-POSCO hero building stays visible');
+  assert.equal(actors.visible, true, 'actors root stays visible');
+  assert.equal(city.visible, true, 'city root stays visible');
+
+  const unculled = uncullNear(scene, { x: 126, z: -165 });
+  assert.deepEqual(unculled, [lgMesh]);
+  for (const o of unculled) o.frustumCulled = true;
+  for (const o of deferred) o.visible = true;
+  assert.equal(quoins.visible, true);
+  assert.equal(shop.visible, true);
+  assert.equal(uplight.visible, false, 'originally hidden uplight remains hidden after restore');
+});
+
+test('DetailWarmup hides Wave 4 detail meshes while covered and activates strictly 1 mesh at a time within 4ms idle budget without Ahead conflict', () => {
+  assert.equal(DETAIL_WARMUP_BUDGET_MS, FIRST_DRAWS_MS);
+  const scene = new Scene();
+  const arch = new Group(); arch.name = 'campus_arch_detail';
+  const m1 = new InstancedMesh(new BoxGeometry(), new MeshStandardNodeMaterial(), 4); m1.name = 'campus_arch_detail.gothic_quoins'; m1.count = 4;
+  const m2 = new InstancedMesh(new BoxGeometry(), new MeshStandardNodeMaterial(), 4); m2.name = 'campus_arch_detail.modern_louvers'; m2.count = 4;
+  const nightMesh = new InstancedMesh(new BoxGeometry(), new MeshStandardNodeMaterial(), 4); nightMesh.name = 'campus_arch_detail.uplight_wash'; nightMesh.count = 0; nightMesh.visible = false;
+  arch.add(m1, m2, nightMesh);
+
+  const craft = new Group(); craft.name = 'landmark_craft';
+  const subway = new Mesh(); subway.name = 'landmark_craft subway_canopy_frame';
+  const shop = new InstancedMesh(new BoxGeometry(), new MeshStandardNodeMaterial(), 4); shop.name = 'landmark_craft shop_awnings'; shop.count = 4;
+  craft.add(subway, shop);
+  scene.add(arch, craft);
+
+  let ready = false, ended = 0;
+  const batches: string[][] = [];
+  const warmup = new DetailWarmup((meshes) => {
+    batches.push(meshes.map((m) => m.name));
+    return { ready: () => ready, end: () => { ended++; } };
+  });
+
+  // 1) Behind curtain: hides all deferred meshes, starts 0 rehearsals, restores owner flags in after().
+  warmup.before(scene, { hidden: true, spentMs: 0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.equal(batches.length, 0);
+  assert.deepEqual([m1.visible, m2.visible, shop.visible, subway.visible], [false, false, false, true]);
+  warmup.after();
+  assert.deepEqual([m1.visible, m2.visible, shop.visible], [true, true, true]);
+
+  // 2) Title open on busy / over-budget frames: starts 0 rehearsals and keeps all un-activated detail meshes hidden.
+  warmup.before(scene, { hidden: false, spentMs: 4.5, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.equal(batches.length, 0);
+  assert.deepEqual([m1.visible, m2.visible, shop.visible], [false, false, false]);
+  warmup.after();
+
+  warmup.before(scene, { hidden: false, spentMs: 0.5, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: true });
+  assert.equal(batches.length, 0);
+  assert.deepEqual([m1.visible, m2.visible, shop.visible], [false, false, false]);
+  warmup.after();
+
+  // 3) Idle frame (< 4ms, !busy): rehearses strictly 1 mesh at a time while keeping the rest hidden.
+  warmup.before(scene, { hidden: false, spentMs: 1.0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.deepEqual(batches, [['campus_arch_detail.gothic_quoins']]);
+  assert.equal(warmup.active, true);
+  assert.equal(m1.visible, true);
+  assert.equal(m1.frustumCulled, false, 'active warming mesh is unculled during rehearsal');
+  assert.equal(m2.visible, false, 'remaining queued meshes stay hidden');
+  assert.equal(shop.visible, false);
+  // Ahead must ignore deferred detail roots even while DetailWarmup hides their meshes.
+  const aheadBatches: string[][] = [];
+  const ahead = new Ahead((meshes) => { aheadBatches.push(meshes.map((m) => m.name)); return { ready: () => true, end() {} }; });
+  ahead.before(scene, { spentMs: 1.0, budgetMs: IDLE_BUDGET_MS, busy: false });
+  assert.equal(aheadBatches.length, 0);
+  assert.equal(ahead.left, 0);
+  ahead.after();
+  warmup.after();
+  assert.equal(m1.frustumCulled, true, 'frustumCulled restored after render');
+  assert.deepEqual([m1.visible, m2.visible, shop.visible], [true, true, true]);
+
+  // 4) Completing rehearsal activates mesh #1 and advances strictly 1 mesh at a time through m2 and shop.
+  ready = true;
+  warmup.before(scene, { hidden: false, spentMs: 1.0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.equal(ended, 1);
+  assert.equal(warmup.isActivated(m1), true);
+  assert.deepEqual(batches.at(-1), ['campus_arch_detail.modern_louvers']);
+  assert.equal(m1.visible, true);
+  assert.equal(m2.visible, true);
+  assert.equal(shop.visible, false);
+  warmup.after();
+
+  warmup.before(scene, { hidden: false, spentMs: 1.0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.equal(warmup.isActivated(m2), true);
+  assert.deepEqual(batches.at(-1), ['landmark_craft shop_awnings']);
+  warmup.after();
+
+  warmup.before(scene, { hidden: false, spentMs: 1.0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.equal(warmup.isActivated(shop), true);
+  assert.equal(warmup.active, false);
+  assert.equal(warmup.isActivated(nightMesh), false, 'daytime-hidden night mesh remains deferred');
+  warmup.after();
+
+  // 5) When night falls and uplight_wash becomes visible with count > 0, it warms cleanly on the next idle frame.
+  nightMesh.count = 4; nightMesh.visible = true;
+  warmup.before(scene, { hidden: false, spentMs: 1.0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.deepEqual(batches.at(-1), ['campus_arch_detail.uplight_wash']);
+  warmup.after();
+  warmup.before(scene, { hidden: false, spentMs: 1.0, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false });
+  assert.equal(warmup.isActivated(nightMesh), true);
+  assert.equal(warmup.pending, 0);
+  warmup.after();
+});
+
+function loadRealWorldIfPresent() {
+  const worldPath = new URL('../../public/data/world.json', import.meta.url);
+  const navPath = new URL('../../public/data/nav.bin', import.meta.url);
+  if (!existsSync(worldPath) || !existsSync(navPath)) return null;
+  const wf = JSON.parse(readFileSync(worldPath, 'utf8')) as WorldFile;
+  const raw = readFileSync(navPath);
+  const navBuf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
+  return createWorld(wf, navBuf);
+}
+
+test('CampusArchDetail.updateStream avoids setColorAt rewrites, reuses Box3/Sphere without reallocation, and skips unchanged layer uploads', async (t) => {
+  const world = loadRealWorldIfPresent();
+  if (!world) return;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(60, 1.6, 0.1, 4000);
+  const env: EnvironmentPort = {
+    clockMinutes: 14 * 60,
+    sunDirection: { x: 0.3, y: 0.8, z: 0.4 },
+    night: 0,
+    weather: 'clear' as Weather,
+    rain: 0,
+    wetness: 0,
+    timeScale: 1,
+    setClock() {},
+    setWeather() {},
+  };
+  const rng = createRandom(20260401);
+  const services = { world, scene, camera, environment: env, entities: createEntityStore(), random: (k: string) => rng.stream(k) } as unknown as Services;
+  const mod = createCampusArchDetail(services);
+  await mod.init();
+
+  const meshes: InstancedMesh[] = [];
+  mod.controller.root.traverse((o) => { if (o instanceof InstancedMesh) meshes.push(o); });
+  const initialBoxes = new Map(meshes.map((m) => [m, m.boundingBox]));
+  const initialSpheres = new Map(meshes.map((m) => [m, m.boundingSphere]));
+
+  // Uniform-color layers must never bump instanceColor.version during camera movement.
+  const brickMesh = mod.controller.root.getObjectByName('campus_arch_detail.modern_brick_trim') as InstancedMesh;
+  const sconceMesh = mod.controller.root.getObjectByName('campus_arch_detail.sconce_body') as InstancedMesh;
+  assert.ok(brickMesh && sconceMesh);
+  const brickColorVerBefore = brickMesh.instanceColor?.version ?? 0;
+  const sconceColorVerBefore = sconceMesh.instanceColor?.version ?? 0;
+
+  let setColorAtCalls = 0;
+  t.mock.method(InstancedMesh.prototype, 'setColorAt', () => { setColorAtCalls++; });
+
+  // Simulate title -> flyover -> LG-POSCO -> far -> far-again -> Science Campus stream transitions.
+  for (const [x, z] of [[0, 0], [38, 34], [85, -70], [126, -165], [4000, 4000], [4100, 4100], [-650, 450]] as const) {
+    camera.position.set(x, 15, z);
+    mod.frame!.stream!({ frameDt: 0.016, alpha: 0, tick: 1 });
+  }
+
+  assert.equal(setColorAtCalls, 0, 'updateStream must never call setColorAt()');
+  assert.equal(brickMesh.instanceColor?.version ?? 0, brickColorVerBefore, 'uniform-color layer skips instanceColor uploads');
+  assert.equal(sconceMesh.instanceColor?.version ?? 0, sconceColorVerBefore, 'uniform-color layer skips instanceColor uploads');
+  for (const m of meshes) {
+    assert.strictEqual(m.boundingBox, initialBoxes.get(m), `${m.name} reuses boundingBox without reallocation`);
+    assert.strictEqual(m.boundingSphere, initialSpheres.get(m), `${m.name} reuses boundingSphere without reallocation`);
+  }
+
+  // Moving >16m while staying outside all buildings must skip matrix uploads completely.
+  camera.position.set(4000, 15, 4000);
+  mod.frame!.stream!({ frameDt: 0.016, alpha: 0, tick: 2 });
+  const farVersions = new Map(meshes.map((m) => [m, m.instanceMatrix.version]));
+  camera.position.set(4080, 15, 4080);
+  mod.frame!.stream!({ frameDt: 0.016, alpha: 0, tick: 3 });
+  for (const m of meshes) {
+    assert.equal(m.instanceMatrix.version, farVersions.get(m), `${m.name} skips matrix upload when active set is unchanged`);
+  }
+
+  mod.dispose();
+});
+
+test('LandmarkCraft shop_facades and plaza_craft compute finite bounds, enable frustumCulled=true, and cull distant zones by camera distance', async () => {
+  const world = loadRealWorldIfPresent();
+  if (!world) return;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(60, 1.6, 0.1, 4000);
+  const env: EnvironmentPort = {
+    clockMinutes: 14 * 60,
+    sunDirection: { x: 0.3, y: 0.8, z: 0.4 },
+    night: 0,
+    weather: 'clear' as Weather,
+    rain: 0,
+    wetness: 0,
+    timeScale: 1,
+    setClock() {},
+    setWeather() {},
+  };
+  const services = { world, scene, camera, environment: env } as unknown as Services;
+  const mod = createLandmarkCraft(services);
+  await mod.init();
+  const sys = mod.system!;
+
+  const trackedMeshes = [...sys.shopFacades.meshes, ...sys.plaza.meshes];
+  assert.ok(sys.shopFacades.meshes.length === 7 && sys.plaza.meshes.length === 5);
+  const initialBoxes = new Map(trackedMeshes.map((m) => [m, m.boundingBox]));
+  const initialSpheres = new Map(trackedMeshes.map((m) => [m, m.boundingSphere]));
+
+  for (const m of trackedMeshes) {
+    assert.equal(m.frustumCulled, true, `${m.name} must have frustumCulled=true`);
+    assert.ok(m.boundingBox !== null && Number.isFinite(m.boundingBox.min.x) && Number.isFinite(m.boundingBox.max.x), `${m.name} has finite boundingBox`);
+    assert.ok(m.boundingSphere !== null && Number.isFinite(m.boundingSphere.radius) && m.boundingSphere.radius > 0, `${m.name} has finite boundingSphere`);
+  }
+
+  // At LG-POSCO landing (126, -165): distant commercial districts (Chamsari / Anam Ogeori / Beophu) are culled.
+  camera.position.set(126, 10, -165);
+  mod.frame!.stream!({ frameDt: 0.016, alpha: 0, tick: 1 });
+  const poscoShopVisible = sys.shopFacades.visibleInstances();
+  const poscoPlazaVisible = sys.plaza.visibleInstances();
+  assert.ok(poscoShopVisible > 0 && poscoShopVisible < sys.shopFacadeItems.length, `expected partial shop culling near LG-POSCO, got ${poscoShopVisible}/${sys.shopFacadeItems.length}`);
+  assert.ok(poscoPlazaVisible > 0 && poscoPlazaVisible <= sys.plazaItems.length + 30);
+
+  // Far away (4000, 4000): all shop and plaza zones cull cleanly to 0 instances and visible=false.
+  camera.position.set(4000, 10, 4000);
+  mod.frame!.stream!({ frameDt: 0.016, alpha: 0, tick: 2 });
+  assert.equal(sys.shopFacades.visibleInstances(), 0);
+  assert.equal(sys.plaza.visibleInstances(), 0);
+  for (const m of trackedMeshes) {
+    assert.equal(m.visible, false, `${m.name} hidden when far`);
+    assert.equal(m.count, 0, `${m.name} count 0 when far`);
+  }
+
+  // Moving into Chamsari (-410, 400) restores nearby shop facades without reallocating boundingBox/boundingSphere.
+  camera.position.set(-410, 10, 400);
+  mod.frame!.stream!({ frameDt: 0.016, alpha: 0, tick: 3 });
+  assert.ok(sys.shopFacades.visibleInstances() > 100, 'Chamsari shop facades restore when camera enters Chamsari');
+  for (const m of trackedMeshes) {
+    assert.strictEqual(m.boundingBox, initialBoxes.get(m), `${m.name} reuses boundingBox`);
+    assert.strictEqual(m.boundingSphere, initialSpheres.get(m), `${m.name} reuses boundingSphere`);
+  }
+
+  mod.dispose();
 });

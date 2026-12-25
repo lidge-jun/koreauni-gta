@@ -3,11 +3,11 @@ import {
   BoxGeometry,
   Color,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Mesh,
   PlaneGeometry,
   Sphere,
-  Vector3,
 } from 'three/webgpu';
 import type { BufferGeometry, Material, Object3D } from 'three/webgpu';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
@@ -26,16 +26,42 @@ export const MODULE_NAME = 'campus_arch_detail';
 export const MAX_DRAW_CALLS = 22;
 
 const STREAM_MOVE_THRESHOLD = 16;
+const STREAM_MOVE_THRESHOLD_SQ = STREAM_MOVE_THRESHOLD * STREAM_MOVE_THRESHOLD;
 const MACRO_VISIBILITY_RADIUS = 520;
 const MEDIUM_VISIBILITY_RADIUS = 280;
 const FINE_VISIBILITY_RADIUS = 190;
+
+interface BuildingSlice {
+  readonly centerX: number;
+  readonly centerZ: number;
+  readonly start: number;
+  readonly count: number;
+  readonly minX: number;
+  readonly minY: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly maxZ: number;
+}
 
 interface ManagedLayer {
   readonly name: string;
   readonly mesh: InstancedMesh;
   readonly records: readonly InstanceRecord[];
+  readonly slices: readonly BuildingSlice[];
+  /** Contiguous pre-packed 4x4 matrices (16 floats per instance), ordered by slices. */
+  readonly srcMatrices: Float32Array;
+  /** Contiguous pre-linearized RGB colors (3 floats per instance), or null when uniform-colored. */
+  readonly srcColors: Float32Array | null;
+  /** Reused per-layer bounding volumes (zero Box3/Sphere reallocation during updateStream). */
+  readonly boundingBox: Box3;
+  readonly boundingSphere: Sphere;
+  /** Bitsets tracking active building slices so unchanged layers skip CPU copies and GPU uploads. */
+  readonly activeMask: Uint32Array;
+  readonly nextMask: Uint32Array;
   readonly maxDistance: number;
   readonly nightOnly: boolean;
+  readonly isPlaqueFrames: boolean;
 }
 
 export interface ArchDetailStats {
@@ -78,7 +104,6 @@ export class CampusArchDetail {
   private disposed = false;
 
   private readonly tmpColor = new Color();
-  private readonly tmpPos = new Vector3();
 
   constructor(s: Services) {
     this.s = s;
@@ -136,36 +161,135 @@ export class CampusArchDetail {
       nightOnly = false,
     ): void => {
       if (records.length === 0) return;
-      const mesh = new InstancedMesh(geo, mat, records.length);
+
+      // Group instances by building center so updateStream checks ~90 buildings instead of ~12,000 instances
+      // and copies contiguous matrix/color slices without setColorAt() or Box3 reallocations.
+      const grouped = new Map<string, InstanceRecord[]>();
+      const firstHex = records[0]!.color ?? 0xffffff;
+      let hasColorVariation = false;
+      for (let i = 0; i < records.length; i++) {
+        const r = records[i]!;
+        if (!hasColorVariation && (r.color ?? 0xffffff) !== firstHex) hasColorVariation = true;
+        const key = `${r.buildingId}:${r.centerX}:${r.centerZ}`;
+        let list = grouped.get(key);
+        if (!list) {
+          list = [];
+          grouped.set(key, list);
+        }
+        list.push(r);
+      }
+
+      const total = records.length;
+      const srcMatrices = new Float32Array(total * 16);
+      const srcColors = hasColorVariation ? new Float32Array(total * 3) : null;
+      const slices: BuildingSlice[] = [];
+
+      let cursor = 0;
+      let allMinX = Infinity, allMinY = Infinity, allMinZ = Infinity;
+      let allMaxX = -Infinity, allMaxY = -Infinity, allMaxZ = -Infinity;
+
+      for (const list of grouped.values()) {
+        const start = cursor;
+        const first = list[0]!;
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+        for (let j = 0; j < list.length; j++) {
+          const r = list[j]!;
+          srcMatrices.set(r.matrix.elements, cursor * 16);
+          if (srcColors) {
+            this.tmpColor.setHex(r.color ?? 0xffffff);
+            this.tmpColor.toArray(srcColors, cursor * 3);
+          }
+          if (r.worldX < minX) minX = r.worldX;
+          if (r.worldY < minY) minY = r.worldY;
+          if (r.worldZ < minZ) minZ = r.worldZ;
+          if (r.worldX > maxX) maxX = r.worldX;
+          if (r.worldY > maxY) maxY = r.worldY;
+          if (r.worldZ > maxZ) maxZ = r.worldZ;
+          cursor++;
+        }
+
+        if (minX < allMinX) allMinX = minX;
+        if (minY < allMinY) allMinY = minY;
+        if (minZ < allMinZ) allMinZ = minZ;
+        if (maxX > allMaxX) allMaxX = maxX;
+        if (maxY > allMaxY) allMaxY = maxY;
+        if (maxZ > allMaxZ) allMaxZ = maxZ;
+
+        slices.push({
+          centerX: first.centerX,
+          centerZ: first.centerZ,
+          start,
+          count: list.length,
+          minX,
+          minY,
+          minZ,
+          maxX,
+          maxY,
+          maxZ,
+        });
+      }
+
+      const mesh = new InstancedMesh(geo, mat, total);
       mesh.name = `${MODULE_NAME}.${name}`;
       mesh.castShadow = castShadow;
       mesh.receiveShadow = receiveShadow;
       mesh.frustumCulled = true;
       mesh.matrixAutoUpdate = false;
 
-      const box = new Box3();
-      for (let i = 0; i < records.length; i++) {
-        const r = records[i]!;
-        mesh.setMatrixAt(i, r.matrix);
-        if (r.color !== undefined) {
-          this.tmpColor.setHex(r.color);
-          mesh.setColorAt(i, this.tmpColor);
-        } else {
-          this.tmpColor.setHex(0xffffff);
-          mesh.setColorAt(i, this.tmpColor);
-        }
-        this.tmpPos.set(r.worldX, r.worldY, r.worldZ);
-        box.expandByPoint(this.tmpPos);
-      }
-      box.expandByScalar(12);
-      mesh.boundingBox = box;
-      mesh.boundingSphere = box.getBoundingSphere(new Sphere());
+      (mesh.instanceMatrix.array as Float32Array).set(srcMatrices);
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.count = records.length;
+
+      if (srcColors) {
+        mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(srcColors), 3);
+        mesh.instanceColor.needsUpdate = true;
+      } else if (firstHex !== 0xffffff) {
+        // Uniform non-white color: populate once at init; updateStream never rewrites or re-uploads instanceColor.
+        this.tmpColor.setHex(firstHex);
+        const uniformColors = new Float32Array(total * 3);
+        const r = this.tmpColor.r, g = this.tmpColor.g, b = this.tmpColor.b;
+        for (let i = 0; i < total; i++) {
+          const o = i * 3;
+          uniformColors[o] = r;
+          uniformColors[o + 1] = g;
+          uniformColors[o + 2] = b;
+        }
+        mesh.instanceColor = new InstancedBufferAttribute(uniformColors, 3);
+        mesh.instanceColor.needsUpdate = true;
+      }
+
+      const boundingBox = new Box3();
+      boundingBox.min.set(allMinX - 12, allMinY - 12, allMinZ - 12);
+      boundingBox.max.set(allMaxX + 12, allMaxY + 12, allMaxZ + 12);
+      const boundingSphere = boundingBox.getBoundingSphere(new Sphere());
+      mesh.boundingBox = boundingBox;
+      mesh.boundingSphere = boundingSphere;
+      mesh.count = total;
+
+      const maskWords = Math.max(1, Math.ceil(slices.length / 32));
+      const activeMask = new Uint32Array(maskWords);
+      for (let si = 0; si < slices.length; si++) {
+        activeMask[si >>> 5]! |= 1 << (si & 31);
+      }
+      const nextMask = new Uint32Array(maskWords);
 
       this.root.add(mesh);
-      this.layers.push({ name, mesh, records, maxDistance, nightOnly });
+      this.layers.push({
+        name,
+        mesh,
+        records,
+        slices,
+        srcMatrices,
+        srcColors,
+        boundingBox,
+        boundingSphere,
+        activeMask,
+        nextMask,
+        maxDistance,
+        nightOnly,
+        isPlaqueFrames: name === 'plaque_frames',
+      });
       for (const r of records) this.allRecords.push(r);
     };
 
@@ -211,54 +335,103 @@ export class CampusArchDetail {
 
   /**
    * Camera-distance zone visibility compaction. Runs only when the camera moves meaningfully
-   * or night visibility toggles, keeping draw calls <= 22 while culling distant buildings cleanly.
+   * or night visibility toggles, diffing per-building slice bitmasks so unchanged layers skip
+   * buffer rewrites/uploads and changed layers copy contiguous Float32Array slices with zero
+   * setColorAt() or Box3/Sphere reallocations.
    */
   updateStream(camX: number, camZ: number, force = false): void {
     if (this.disposed || !this.initialized) return;
     const nightOn = this.currentNight > 0.005;
-    const moved = Math.hypot(camX - this.lastStreamX, camZ - this.lastStreamZ);
-    if (!force && moved < STREAM_MOVE_THRESHOLD && nightOn === this.lastStreamNightOn) return;
+    const dxMove = camX - this.lastStreamX;
+    const dzMove = camZ - this.lastStreamZ;
+    if (!force && dxMove * dxMove + dzMove * dzMove < STREAM_MOVE_THRESHOLD_SQ && nightOn === this.lastStreamNightOn) {
+      return;
+    }
 
     this.lastStreamX = camX;
     this.lastStreamZ = camZ;
     this.lastStreamNightOn = nightOn;
 
-    const box = new Box3();
-    for (const layer of this.layers) {
+    for (let li = 0; li < this.layers.length; li++) {
+      const layer = this.layers[li]!;
       if (layer.nightOnly && !nightOn) {
-        layer.mesh.visible = false;
-        layer.mesh.count = 0;
+        if (layer.mesh.visible || layer.mesh.count !== 0) {
+          layer.mesh.visible = false;
+          layer.mesh.count = 0;
+          layer.activeMask.fill(0);
+        }
         continue;
       }
 
       const maxD2 = layer.maxDistance * layer.maxDistance;
-      let count = 0;
-      box.makeEmpty();
+      const slices = layer.slices;
+      const nextMask = layer.nextMask;
+      nextMask.fill(0);
 
-      for (let i = 0; i < layer.records.length; i++) {
-        const r = layer.records[i]!;
-        const dx = r.centerX - camX;
-        const dz = r.centerZ - camZ;
-        if (dx * dx + dz * dz > maxD2) continue;
-
-        layer.mesh.setMatrixAt(count, r.matrix);
-        if (layer.mesh.instanceColor) {
-          this.tmpColor.setHex(r.color ?? 0xffffff);
-          layer.mesh.setColorAt(count, this.tmpColor);
+      for (let si = 0; si < slices.length; si++) {
+        const sl = slices[si]!;
+        const dx = sl.centerX - camX;
+        const dz = sl.centerZ - camZ;
+        if (dx * dx + dz * dz <= maxD2) {
+          nextMask[si >>> 5]! |= 1 << (si & 31);
         }
-        this.tmpPos.set(r.worldX, r.worldY, r.worldZ);
-        box.expandByPoint(this.tmpPos);
-        count++;
+      }
+
+      let changed = false;
+      for (let wi = 0; wi < nextMask.length; wi++) {
+        if (nextMask[wi] !== layer.activeMask[wi]) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) {
+        if (layer.nightOnly && layer.mesh.count > 0 && !layer.mesh.visible) {
+          layer.mesh.visible = true;
+        }
+        continue;
+      }
+
+      layer.activeMask.set(nextMask);
+
+      const dstMat = layer.mesh.instanceMatrix.array as Float32Array;
+      const srcMat = layer.srcMatrices;
+      const srcCol = layer.srcColors;
+      const dstCol = srcCol && layer.mesh.instanceColor ? (layer.mesh.instanceColor.array as Float32Array) : null;
+
+      let count = 0;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+      for (let si = 0; si < slices.length; si++) {
+        if ((nextMask[si >>> 5]! & (1 << (si & 31))) === 0) continue;
+        const sl = slices[si]!;
+        dstMat.set(srcMat.subarray(sl.start * 16, (sl.start + sl.count) * 16), count * 16);
+        if (dstCol && srcCol) {
+          dstCol.set(srcCol.subarray(sl.start * 3, (sl.start + sl.count) * 3), count * 3);
+        }
+        if (sl.minX < minX) minX = sl.minX;
+        if (sl.minY < minY) minY = sl.minY;
+        if (sl.minZ < minZ) minZ = sl.minZ;
+        if (sl.maxX > maxX) maxX = sl.maxX;
+        if (sl.maxY > maxY) maxY = sl.maxY;
+        if (sl.maxZ > maxZ) maxZ = sl.maxZ;
+        count += sl.count;
       }
 
       layer.mesh.count = count;
       layer.mesh.visible = count > 0;
       if (count > 0) {
-        box.expandByScalar(12);
-        layer.mesh.boundingBox = box.clone();
-        layer.mesh.boundingSphere = layer.mesh.boundingBox.getBoundingSphere(new Sphere());
+        layer.boundingBox.min.set(minX - 12, minY - 12, minZ - 12);
+        layer.boundingBox.max.set(maxX + 12, maxY + 12, maxZ + 12);
+        layer.boundingBox.getBoundingSphere(layer.boundingSphere);
         layer.mesh.instanceMatrix.needsUpdate = true;
-        if (layer.mesh.instanceColor) layer.mesh.instanceColor.needsUpdate = true;
+        if (dstCol && layer.mesh.instanceColor) {
+          layer.mesh.instanceColor.needsUpdate = true;
+        }
+      }
+
+      if (layer.isPlaqueFrames && this.plaqueFaceMesh) {
+        this.plaqueFaceMesh.visible = count > 0;
       }
     }
   }
