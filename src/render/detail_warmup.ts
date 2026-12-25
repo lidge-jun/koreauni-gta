@@ -2,14 +2,15 @@
  * Progressive post-title activation and shader warming for origin-rooted detail layers: the architectural details of
  * Wave 4, the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8, the road paint, roofs,
  * festival garlands, steam and leaves, and signs of Waves 9 and 10, the shop signs, birds and fireflies, bulletin boards,
- * waterfalls and tyre smoke of Waves 11 and 12, and the study terraces, night food stalls, speed cameras and parked cars of
- * Waves 12 to 14. A name whose module is not in the game costs nothing.
+ * waterfalls and tyre smoke of Waves 11 and 12, the study terraces, night food stalls, speed cameras and parked cars of
+ * Waves 12 to 14, and the alley and subway furniture, viewpoints, clocks, quiz markers, shuttle stops, club fair, bus shelters,
+ * cafe patios and bike stations of Waves 14 to 16. A name whose module is not in the game costs nothing.
  *
  * Behind the initial loading curtain (`hidden === true`) these non-core meshes stay hidden, so cold startup only compiles
- * the starting view and LG-POSCO. Once the title is open they are warmed strictly one mesh at a time, and a new one begins
- * only in a frame that has time left.
+ * the starting view and LG-POSCO. Once the title is open they are warmed strictly one mesh at a time. A new one begins in a
+ * frame that has time left, or after a few frames without any. Clones of a warm mesh need no turn of their own.
  */
-import type { Object3D, Scene } from 'three/webgpu';
+import type { BufferGeometry, Material, Mesh, Object3D, Scene } from 'three/webgpu';
 import { FIRST_DRAWS_MS } from './compile.ts';
 import type { Rehearsal } from './compile.ts';
 
@@ -20,13 +21,16 @@ export const DETAIL_WARMUP_MAX_FRAMES = 180;
 /**
  * Frames over budget in a row after which one mesh begins all the same. On a computer that needs more than the budget for
  * every frame the details would otherwise never appear. What the mesh costs is still limited by Shaders.budget.
+ * A rehearsal takes at least WARM_FRAMES, so with a shorter pause than that a hundred meshes are ready within some 700 frames.
  */
-export const DETAIL_WARMUP_PATIENCE = 30;
+export const DETAIL_WARMUP_PATIENCE = 5;
 /**
  * Idle frames without a visible detail left to warm after which the ones their owners keep hidden are got ready as well: rooms nobody has
  * entered, night lights by day, puddles on a dry day. They are not seen meanwhile.
  */
-export const DETAIL_WARMUP_QUIET = 30;
+export const DETAIL_WARMUP_QUIET = 6;
+/** Frames between two full searches. In between only groups that were given something new are searched, in that very frame. */
+const RESCAN_FRAMES = 30;
 
 const LANDMARK_DEFERRED_RE = /(?:^|[\s._-])(?:shop|plaza)/i;
 /** The 4.18 monument is a landmark of its own. Its GLB has meshes with any name, so the groups above them count as well. */
@@ -64,15 +68,29 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['anam_food_stalls', always],
   ['anam_speed_traps', always],
   ['anam_parked_fleet', always],
+  ['anam_alley_craft', always],
+  ['campus_viewpoints', always],
+  ['campus_clocks', always],
+  ['campus_quiz', always],
+  ['campus_shuttle_travel', always],
+  // The name that the marks of the shuttle stops have in the scene.
+  ['campus_shuttle_travel.rings', always],
+  ['anam_subway_craft', always],
+  ['campus_club_fair', always],
+  ['anam_bus_shelters', always],
+  ['anam_cafe_patios', always],
+  ['campus_bike_stations', always],
 ]);
 
 /**
  * Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there, neither signal lamps nor
  * festival pennants may hang in the air without their posts, nor posters without their board, and no water falls without its stone wall.
  * Terraces come with parasols and tables, food stalls with their awnings, and speed cameras with gate and arch. Parked cars stand on their own.
+ * Clocks come with dials and hands, viewpoints with sign and compass, and shelters, patios, fair booths, bike racks and subway furniture as a whole.
  */
 const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
   'campus_transit', 'road_craft', 'campus_festival', 'campus_boards', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
+  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations',
 ]);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
@@ -86,19 +104,14 @@ export function isDeferredDetailMesh(root: Object3D, mesh: Object3D): boolean {
   return DEFERRED.get(root.name)?.(mesh, root) ?? false;
 }
 
-const eachDeferred = (scene: Pick<Scene, 'children'>, found: (mesh: Object3D, root: Object3D) => void): void => {
-  for (const o of scene.children) {
-    if (!isDeferredDetailRoot(o) || o.position.lengthSq() !== 0) continue;
-    o.traverse((c) => {
-      if (isDeferredDetailMesh(o, c)) found(c, o);
-    });
-  }
-};
+const isOriginDetailRoot = (o: Object3D): boolean => isDeferredDetailRoot(o) && o.position.lengthSq() === 0;
 
 /** Collects all origin-rooted detail meshes that wait behind the initial loading curtain. */
 export function collectDeferredDetailMeshes(scene: Pick<Scene, 'children'>): Object3D[] {
   const out: Object3D[] = [];
-  eachDeferred(scene, (mesh) => { out.push(mesh); });
+  for (const root of scene.children) {
+    if (isOriginDetailRoot(root)) root.traverse((o) => { if (isDeferredDetailMesh(root, o)) out.push(o); });
+  }
   return out;
 }
 
@@ -113,6 +126,35 @@ const isShown = (mesh: Object3D): boolean => {
   return true;
 };
 
+/** What a mesh is drawn with. An array of materials is kept as a copy, because its owner may change it. */
+interface Look { material: Material | readonly Material[]; traits: number }
+
+/** What three.js looks at besides geometry and material when it chooses the shaders of a mesh and the passes that need one. */
+const traitsOf = (mesh: Mesh): number => {
+  const m = mesh as { isInstancedMesh?: boolean; instanceColor?: object | null; isSkinnedMesh?: boolean };
+  return (mesh.receiveShadow ? 1 : 0) | (mesh.castShadow ? 2 : 0) | (m.isInstancedMesh ? 4 : 0) | (m.instanceColor ? 8 : 0) | (m.isSkinnedMesh ? 16 : 0);
+};
+
+const isSameMaterial = (a: Look['material'], b: Look['material']): boolean => {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+/** A deferred group in the scene. */
+interface Place {
+  readonly root: Object3D;
+  readonly together: boolean;
+  /** Everything below the root that may be given children, with the number and the last of its children when it was searched. */
+  readonly watched: Object3D[];
+  readonly sizes: number[];
+  readonly lasts: (Object3D | undefined)[];
+  /** The last frame in which a visible mesh, and one its owner hides, was still to be warmed. */
+  waiting: number;
+  unfinished: number;
+}
+
 export interface DetailWarmupBudget {
   /** True while behind the initial loading cover or closed curtain. */
   hidden: boolean;
@@ -125,13 +167,27 @@ export interface DetailWarmupBudget {
 }
 
 export class DetailWarmup {
-  private readonly rootOf = new WeakMap<Object3D, Object3D>();
+  private readonly placeOf = new WeakMap<Object3D, Place>();
+  private readonly placeOfRoot = new WeakMap<Object3D, Place>();
+  /** The deferred groups in the order of the scene. */
+  private readonly places: Place[] = [];
+  private sceneSize = -1;
+  private sceneLast: Object3D | undefined = undefined;
+  private scanned = 0;
   private readonly activated = new WeakSet<Object3D>();
+  /** What has been warmed so far. */
+  private readonly warm = new WeakMap<BufferGeometry, Look[]>();
+  /** Something is warm or waits since the queue was last searched for clones. */
+  private clonesDue = false;
   private readonly queue: Object3D[] = [];
   /** Warmed meshes that stay hidden until the rest of their thing is warm as well. */
   private readonly ready: Object3D[] = [];
   private now: { mesh: Object3D; play: Rehearsal; since: number; /** kept hidden by its owner */ unseen: boolean } | null = null;
-  private readonly undo: [Object3D, 'visible' | 'frustumCulled', boolean][] = [];
+  /** Three lists side by side that keep their length, so that a frame allocates nothing. */
+  private readonly undoObj: (Object3D | null)[] = [];
+  private readonly undoProp: ('visible' | 'frustumCulled')[] = [];
+  private readonly undoVal: boolean[] = [];
+  private undoCount = 0;
   private frame = 0;
   private over = 0;
   private quiet = 0;
@@ -161,13 +217,56 @@ export class DetailWarmup {
     return this.activated.has(mesh);
   }
 
-  /** Runs in every frame: a model that has just been loaded would be seen for a moment and then disappear again. */
+  /**
+   * Runs in every frame: a model that has just been loaded would be seen for a moment and then disappear again. three.js puts new children at the
+   * end, so number and last child tell whether something came. Names and places that change later are noticed by the full search.
+   */
   private scan(scene: Pick<Scene, 'children'>): void {
-    eachDeferred(scene, (mesh, root) => {
-      if (this.rootOf.has(mesh)) return;
-      this.rootOf.set(mesh, root);
-      this.queue.push(mesh);
+    const { children } = scene, last = children[children.length - 1];
+    if (children.length === this.sceneSize && last === this.sceneLast && this.frame - this.scanned < RESCAN_FRAMES) {
+      for (const place of this.places) if (DetailWarmup.hasChanged(place)) this.search(place);
+      return;
+    }
+    this.sceneSize = children.length;
+    this.sceneLast = last;
+    this.scanned = this.frame;
+    this.places.length = 0;
+    for (const root of children) {
+      if (!isOriginDetailRoot(root)) continue;
+      let place = this.placeOfRoot.get(root);
+      if (!place) {
+        place = { root, together: REVEALED_TOGETHER.has(root.name), watched: [], sizes: [], lasts: [], waiting: 0, unfinished: 0 };
+        this.placeOfRoot.set(root, place);
+      }
+      this.places.push(place);
+      this.search(place);
+    }
+  }
+
+  private static hasChanged({ watched, sizes, lasts }: Place): boolean {
+    for (let i = 0; i < watched.length; i++) {
+      const { children } = watched[i]!;
+      if (children.length !== sizes[i] || children[children.length - 1] !== lasts[i]) return true;
+    }
+    return false;
+  }
+
+  private search(place: Place): void {
+    const { root, watched, sizes, lasts } = place;
+    let n = 0;
+    root.traverse((o) => {
+      // Meshes without children are most of a group and are hardly ever given any.
+      if (o.children.length > 0 || !(o as { isMesh?: boolean }).isMesh) {
+        watched[n] = o;
+        sizes[n] = o.children.length;
+        lasts[n++] = o.children[o.children.length - 1];
+      }
+      if (!isDeferredDetailMesh(root, o) || this.placeOf.has(o)) return;
+      this.placeOf.set(o, place);
+      this.queue.push(o);
+      this.clonesDue = true;
     });
+    watched.length = sizes.length = lasts.length = n;
   }
 
   private static prune(list: Object3D[]): void {
@@ -182,9 +281,43 @@ export class DetailWarmup {
     if (outcome === 'first') this.queue.unshift(mesh);
     else if (outcome === 'last') this.queue.push(mesh);
     else if (outcome === 'warm') {
-      if (REVEALED_TOGETHER.has(this.rootOf.get(mesh)!.name)) this.ready.push(mesh);
-      else this.activated.add(mesh);
+      this.remember(mesh as Mesh);
+      this.settle(mesh);
     }
+  }
+
+  /** A warm mesh is shown at once, or together with the rest of its thing. */
+  private settle(mesh: Object3D): void {
+    if (this.placeOf.get(mesh)!.together) this.ready.push(mesh);
+    else this.activated.add(mesh);
+  }
+
+  private remember(mesh: Mesh): void {
+    if (this.isWarm(mesh)) return;
+    const { geometry, material } = mesh, look: Look = { material: Array.isArray(material) ? [...material] : material, traits: traitsOf(mesh) }, looks = this.warm.get(geometry);
+    if (looks) looks.push(look);
+    else this.warm.set(geometry, [look]);
+    this.clonesDue = true;
+  }
+
+  /** Whether a mesh with the same geometry, material and shaders has been warmed. */
+  private isWarm(mesh: Mesh): boolean {
+    const looks = this.warm.get(mesh.geometry);
+    if (!looks) return false;
+    for (const l of looks) if (l.traits === traitsOf(mesh) && isSameMaterial(l.material, mesh.material)) return true;
+    return false;
+  }
+
+  /** Takes the clones of warm meshes out of the queue. There is nothing left to compile for them, and Shaders paces their first draws. */
+  private settleClones(): void {
+    if (!this.clonesDue) return;
+    this.clonesDue = false;
+    let kept = 0;
+    for (const mesh of this.queue) {
+      if (this.isWarm(mesh as Mesh)) this.settle(mesh);
+      else this.queue[kept++] = mesh;
+    }
+    this.queue.length = kept;
   }
 
   /**
@@ -193,21 +326,36 @@ export class DetailWarmup {
    */
   private reveal(): void {
     if (this.ready.length === 0) return;
-    const waiting = new Set<Object3D>(), unfinished = new Set<Object3D>();
-    if (this.now) waiting.add(this.rootOf.get(this.now.mesh)!);
-    for (const m of this.queue) (isShown(m) ? waiting : unfinished).add(this.rootOf.get(m)!);
+    if (this.now) this.placeOf.get(this.now.mesh)!.waiting = this.frame;
+    for (const m of this.queue) {
+      const place = this.placeOf.get(m)!;
+      if (isShown(m)) place.waiting = this.frame;
+      else place.unfinished = this.frame;
+    }
     for (let i = this.ready.length - 1; i >= 0; i--) {
-      const mesh = this.ready[i]!, root = this.rootOf.get(mesh)!;
-      if (waiting.has(root) || (unfinished.has(root) && !isShown(mesh))) continue;
+      const mesh = this.ready[i]!, place = this.placeOf.get(mesh)!;
+      if (place.waiting === this.frame || (place.unfinished === this.frame && !isShown(mesh))) continue;
       this.activated.add(mesh);
       this.ready.splice(i, 1);
     }
   }
 
+  /** Sets a flag until after(). */
+  private put(o: Object3D, prop: 'visible' | 'frustumCulled', value: boolean): void {
+    const i = this.undoCount++;
+    this.undoObj[i] = o;
+    this.undoProp[i] = prop;
+    this.undoVal[i] = o[prop];
+    o[prop] = value;
+  }
+
   private hide(mesh: Object3D): void {
-    if (!mesh.visible) return;
-    this.undo.push([mesh, 'visible', true]);
-    mesh.visible = false;
+    if (mesh.visible) this.put(mesh, 'visible', false);
+  }
+
+  private hideOthers(o: Object3D, mesh: Object3D): void {
+    if (o !== mesh && (o as { isMesh?: boolean }).isMesh) this.hide(o);
+    for (const c of o.children) this.hideOthers(c, mesh);
   }
 
   /** Lets three.js come across a mesh its owner keeps hidden. Shaders holds it back while it rehearses, and all else in its group stays hidden. */
@@ -215,11 +363,10 @@ export class DetailWarmup {
     let top: Object3D | null = null;
     for (let o: Object3D | null = mesh; o; o = o.parent) {
       if (o.visible) continue;
-      this.undo.push([o, 'visible', false]);
-      o.visible = true;
+      this.put(o, 'visible', true);
       top = o;
     }
-    if (top && top !== mesh) top.traverse((o) => { if (o !== mesh && (o as { isMesh?: boolean }).isMesh) this.hide(o); });
+    if (top && top !== mesh) this.hideOthers(top, mesh);
   }
 
   /** Call right before rendering a frame; restores temporary visibility/culling changes in after(). */
@@ -240,6 +387,7 @@ export class DetailWarmup {
     }
 
     if (!opts.hidden) {
+      this.settleClones();
       const limit = opts.budgetMs ?? DETAIL_WARMUP_BUDGET_MS, late = opts.spentMs !== undefined && opts.spentMs >= limit;
       this.over = late && opts.busy !== true ? this.over + 1 : 0;
       if (!this.now && opts.busy !== true && (!late || this.over > DETAIL_WARMUP_PATIENCE)) {
@@ -255,10 +403,7 @@ export class DetailWarmup {
         }
       }
       if (this.now?.unseen) this.uncover(this.now.mesh);
-      if (this.now && this.now.mesh.frustumCulled) {
-        this.undo.push([this.now.mesh, 'frustumCulled', true]);
-        this.now.mesh.frustumCulled = false;
-      }
+      if (this.now?.mesh.frustumCulled) this.put(this.now.mesh, 'frustumCulled', false);
       this.reveal();
     }
 
@@ -269,10 +414,10 @@ export class DetailWarmup {
 
   /** Call in finally right after pipeline.render() so owners always see their own visibility/culling state. */
   after(): void {
-    for (let i = this.undo.length - 1; i >= 0; i--) {
-      const [o, prop, prev] = this.undo[i]!;
-      o[prop] = prev;
+    for (let i = this.undoCount - 1; i >= 0; i--) {
+      this.undoObj[i]![this.undoProp[i]!] = this.undoVal[i]!;
+      this.undoObj[i] = null;
     }
-    this.undo.length = 0;
+    this.undoCount = 0;
   }
 }

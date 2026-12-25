@@ -594,3 +594,41 @@ test('24. the wiring patch adds one import and one entry, right after campusAnim
   // Before the wiring is applied, the patch must fit src/app/modules.ts cleanly.
   else execFileSync('git', ['apply', '--check', 'patches/w12_campus_banter_wiring.patch'], { cwd: fileURLToPath(ROOT), stdio: 'pipe' });
 });
+
+test('25. without a bubble, the page is never searched while the player runs or drives, and people are heard again soon after', async () => {
+  const page = openPage(), r = await street();
+  // Far enough to the side not to be covered by the car.
+  r.person(11, 5);
+  const car = r.s.entities.spawn(EntityKind.Vehicle, { archetype: 'sedan', position: { x: -60, y: 0, z: -45 }, velocity: { x: 0, y: 0, z: -14 } });
+  const fast: [string, (e: EntityState) => void, () => void][] = [
+    ['on foot', (e) => { e.velocity.x = 7; }, () => { r.set(r.me, (e) => { e.velocity.x = 0; }); }],
+    ['in a car', (e) => { e.vehicle = car; }, () => { r.set(car, (e) => { e.velocity.z = -3; }); }],
+  ];
+  for (const [how, start, slowDown] of fast) {
+    r.set(r.me, start);
+    // Long enough for the first line to be due, the bubble before to fade and its person to have rested.
+    r.run(SHOW_S + PERSON_COOLDOWN_S + 1);
+    assert.equal(r.system.bubbles().length, 0, how);
+    const shown = r.system.stats().shown;
+    assert.equal(r.system.stats().nextInS, 0, how + ': a line is due');
+    page.asked = 0;
+    for (let i = 0; i < 120; i++) r.run(DT);
+    assert.equal(page.asked, 0, how);
+    assert.equal(r.system.stats().shown, shown, how);
+    slowDown();
+    assert.ok(r.until(() => r.system.bubbles().length === 1, 1) <= 0.5, how);
+    assert.ok(page.asked > 0, how + ': asked before a new bubble');
+  }
+  // A bubble that is still up keeps giving way to what opens, also while the player speeds up.
+  r.set(car, (e) => { e.velocity.z = -14; });
+  page.overlay = true;
+  r.run(DT);
+  assert.deepEqual([r.system.bubbles().length, r.system.stats().yielding], [0, 'overlay']);
+  // Whoever slows down in front of an open drawer hears nobody until it is closed.
+  r.run(SHOW_S + PERSON_COOLDOWN_S + 1);
+  r.set(car, (e) => { e.velocity.z = 0; });
+  r.run(3);
+  assert.deepEqual([r.system.bubbles().length, r.system.stats().yielding], [0, 'overlay']);
+  page.overlay = false;
+  assert.ok(r.until(() => r.system.bubbles().length === 1) > 1, 'a pause first');
+});

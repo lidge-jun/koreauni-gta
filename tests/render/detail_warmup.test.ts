@@ -1,31 +1,45 @@
 /**
- * Wave 11-14 detail groups in the progressive warm-up: hidden behind the loading curtain, warmed one mesh at a time after the title, boards,
- * waterfalls, terraces, food stalls and speed cameras shown whole, and tyre smoke got ready before the first skid. The groups of the earlier
- * waves are in perf_boot_v2.test.ts.
+ * Wave 11-16 detail groups in the progressive warm-up: hidden behind the loading curtain, warmed one mesh at a time after the title, boards,
+ * waterfalls, terraces, food stalls and speed cameras shown whole, and tyre smoke got ready before the first skid. Clones of a warm mesh are
+ * shown without a turn of their own, new meshes are found at once, and a slow computer gets through a long queue in seconds. The groups of the
+ * earlier waves are in perf_boot_v2.test.ts.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Scene } from 'three/webgpu';
+import { BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { WorldQuery } from '../../src/contracts/world.ts';
+import { StopRings } from '../../src/gameplay/campus_shuttle_travel/rings.ts';
+import { MODULE_NAME as QUIZ } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { QuizMarkers } from '../../src/gameplay/campus_quiz/module.ts';
+import { MODULE_NAME as ALLEY } from '../../src/places/anam_alley_craft/sites.ts';
+import { AnamAlleySystem } from '../../src/places/anam_alley_craft/system.ts';
+import { FLEET_SITES, MODULE_NAME as FLEET, VEHICLES } from '../../src/places/anam_parked_fleet/sites.ts';
+import { ParkedFleetSystem } from '../../src/places/anam_parked_fleet/system.ts';
 import { MODULE_NAME as SIGNAGE } from '../../src/places/anam_signage_craft/config.ts';
 import { BLADES, BOARDS } from '../../src/places/anam_signage_craft/sites.ts';
 import { AnamSignageSystem } from '../../src/places/anam_signage_craft/system.ts';
 import { BOARD_SITES, MODULE_NAME as NOTICES } from '../../src/places/campus_boards/sites.ts';
 import { CampusBoardsSystem } from '../../src/places/campus_boards/system.ts';
+import { MODULE_NAME as CLOCKS } from '../../src/places/campus_clocks/sites.ts';
+import { CampusClocksSystem } from '../../src/places/campus_clocks/system.ts';
 import { MODULE_NAME as SKIES } from '../../src/places/campus_skies/sites.ts';
 import { CampusSkiesSystem } from '../../src/places/campus_skies/system.ts';
 import { MODULE_NAME as TERRACES, TERRACE_SITES } from '../../src/places/campus_terraces/sites.ts';
 import { CampusTerracesSystem } from '../../src/places/campus_terraces/system.ts';
+import { MODULE_NAME as VIEWS } from '../../src/places/campus_viewpoints/sites.ts';
+import { ViewpointsSystem } from '../../src/places/campus_viewpoints/system.ts';
 import { MODULE_NAME as DRIFT } from '../../src/places/drift_fx/config.ts';
 import { DriftFxSystem } from '../../src/places/drift_fx/system.ts';
 import { MODULE_NAME as WATER, SITES as WATER_SITES } from '../../src/places/water_craft/sites.ts';
 import { WaterCraftSystem } from '../../src/places/water_craft/system.ts';
 import { Ahead, IDLE_BUDGET_MS } from '../../src/render/ahead.ts';
+import { FIRST_DRAWS_MS, NEW_AT_ONCE, Shaders, WARM_FRAMES } from '../../src/render/compile.ts';
+import type { Drawn, Inside } from '../../src/render/compile.ts';
 import {
-  collectDeferredDetailMeshes, DETAIL_WARMUP_BUDGET_MS, DETAIL_WARMUP_QUIET, DetailWarmup, isDeferredDetailMesh, isDeferredDetailRoot,
+  collectDeferredDetailMeshes, DETAIL_WARMUP_BUDGET_MS, DETAIL_WARMUP_PATIENCE, DETAIL_WARMUP_QUIET, DetailWarmup, isDeferredDetailMesh, isDeferredDetailRoot,
 } from '../../src/render/detail_warmup.ts';
 import { deferFarObjects, STARTUP_NEAR_RADIUS } from '../../src/render/module.ts';
 import type { WorldFile } from '../../src/world/data.ts';
@@ -54,8 +68,15 @@ const LATEST_PARTS = {
 } as const;
 type Latest = keyof typeof LATEST_PARTS;
 const LATEST = Object.keys(LATEST_PARTS) as Latest[], LATEST_WHOLE = ['campus_terraces', 'anam_food_stalls', 'anam_speed_traps'] as const;
+/** Waves 14 to 16, by the names that were agreed for their groups, and those of them that are only shown whole. */
+const NEWEST = [
+  'anam_alley_craft', 'campus_viewpoints', 'campus_clocks', 'campus_quiz', 'campus_shuttle_travel', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations',
+];
+const NEWEST_WHOLE = ['campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations'];
 const IDLE = { hidden: false, spentMs: 1, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false };
 const COVERED = { hidden: true, spentMs: 0 };
+/** A frame of a computer that is never within the budget. */
+const SLOW = { ...IDLE, spentMs: 12 };
 
 function mesh(name: string, parent: Object3D): Mesh { const m = new Mesh(); m.name = name; parent.add(m); return m; }
 function group(name: string, parent: Object3D): Group { const g = new Group(); g.name = name; parent.add(g); return g; }
@@ -115,9 +136,9 @@ test('of all names that modules in src/places give themselves, exactly the regis
   }
   // landmark_craft writes its name down without a constant.
   const waiting = [...found].filter((name) => { const g = new Group(); g.name = name; return isDeferredDetailRoot(g); });
-  // Food stalls, speed cameras and parked cars were registered before their modules, so they count from the day these are there.
+  // Some groups were registered before their modules, so they count from the day these are there.
   assert.ok(found.has(TERRACES));
-  assert.deepEqual(waiting.sort(), [...EARLIER.filter((n) => n !== 'landmark_craft'), ...NEW, ...LATEST.filter((n) => found.has(n))].sort());
+  assert.deepEqual(waiting.sort(), [...EARLIER.filter((n) => n !== 'landmark_craft'), ...NEW, ...[...LATEST, ...NEWEST].filter((n) => found.has(n))].sort());
 });
 
 for (const name of NEW) test('the real ' + name + ' puts one group at the origin, and all of its meshes wait', () => {
@@ -313,4 +334,115 @@ test('with the real map, the finished Wave 11-12 systems stay hidden at first an
     assert.ok(wet === 0 || wet === water.stats.visibleDrawCalls, 'all of the water or none of it'); assert.ok(state.begun.length - last <= 1); last = state.begun.length;
   }
   assert.deepEqual(state.begun.flat().sort(), [...all].sort()); for (const m of made) m.dispose(); assert.equal(collectDeferredDetailMeshes(s.scene).length, 0);
+});
+
+// ---- clones of a warm mesh
+
+/** The real module with two models of one mesh each, as in the files of the game. The camera stands beside the given spot. */
+async function parkedFleet(at = 'taxi_04') {
+  const s = services(), site = FLEET_SITES.find((q) => q.id === at)!; assert.ok(site, at); s.camera.position.set(site.x + 4, 2, site.z + 4);
+  const model = (name: string): { scene: Group } => { const scene = new Group(), m = new Mesh(new BufferGeometry(), new MeshStandardMaterial()); m.name = name; scene.add(m); return { scene }; };
+  const files = new Map([[VEHICLES.taxi.asset as string, model('ku_seoul_taxi')], [VEHICLES.scooter.asset as string, model('ku_delivery_scooter')]]);
+  (s as { assets: unknown }).assets = { has: (id: string) => files.has(id), load: async (id: string) => files.get(id), release() {} };
+  const system = new ParkedFleetSystem(s); await system.load(); return { scene: s.scene, system, cars: collectDeferredDetailMeshes(s.scene) as Mesh[] };
+}
+
+test('two rehearsals are enough for all eleven parked cars, also for those too far away to be drawn', async () => {
+  const { scene, system, cars } = await parkedFleet(), { state, warmup, frame } = warmer();
+  assert.equal(cars.length, 11); assert.deepEqual(['taxi', 'scooter'].map((n) => cars.filter((m) => m.name.endsWith(n)).length), [5, 6]);
+  assert.ok(system.stats().visible > 0 && system.stats().visible < 11, 'some of them are hidden by their module');
+  for (let i = 0; i < 10; i++) assert.deepEqual(frame(scene, COVERED), []); assert.equal(state.begun.length, 0);
+  let frames = 0; while (warmup.pending > 0) { assert.ok(++frames <= (DETAIL_WARMUP_PATIENCE + 2) * 2 + DETAIL_WARMUP_QUIET, 'still waiting: ' + warmup.pending); frame(scene, SLOW); }
+  assert.deepEqual(state.begun.map((l) => l.length), [1, 1]); assert.deepEqual(state.begun.flat().sort(), ['ku_delivery_scooter', 'ku_seoul_taxi']);
+  for (const m of cars) assert.equal(warmup.isActivated(m), true, m.parent!.parent!.name); assert.equal(frame(scene, SLOW).length, system.stats().visible); system.dispose();
+});
+
+test('parked cars that arrive after all other details do not wait for the end of a long queue twice', async () => {
+  const { scene, system, cars } = await parkedFleet(), first = new Scene(), g = group('campus_flora', first), { state, warmup, frame } = warmer(); for (let i = 0; i < 20; i++) mesh('plant ' + i, g);
+  frame(first); const root = scene.children.find((o) => o.name === FLEET)!; first.add(root);
+  while (warmup.pending > 0) { assert.ok(state.begun.length <= 22); frame(first); } assert.equal(state.begun.length, 22); assert.ok(cars.every((m) => warmup.isActivated(m))); system.dispose();
+});
+
+test('behind the curtain a clone of a warm mesh stays hidden, and it is shown once the curtain is open', () => {
+  const scene = new Scene(), root = group(FLEET, scene), car = mesh('car', root), { state, warmup, frame } = warmer(); frame(scene); assert.deepEqual(frame(scene), ['car']);
+  const early = car.clone(), whole = group('campus_clocks', scene); early.name = 'early'; root.add(early); const dial = car.clone(); dial.name = 'dial'; whole.add(dial);
+  for (let i = 0; i < 40; i++) { assert.deepEqual(frame(scene, COVERED), ['car']); assert.equal(warmup.isActivated(early), false); assert.equal(warmup.isActivated(dial), false); assert.equal(early.visible, true, 'as its owner left it'); }
+  assert.equal(warmup.pending, 2); assert.deepEqual(frame(scene), ['car', 'early', 'dial']); assert.equal(state.begun.length, 1);
+  // The same while there is no time left or something more urgent goes on: nothing is compiled for it.
+  for (const opts of [SLOW, { ...IDLE, busy: true }]) { const late = car.clone(); root.add(late); frame(scene, opts); assert.equal(warmup.isActivated(late), true); } assert.equal(state.begun.length, 1);
+});
+
+test('a clone in a thing that is shown whole waits for the rest of it', () => {
+  const scene = new Scene(), first = mesh('bracket', group(FLEET, scene)), root = group('campus_clocks', scene), hand = first.clone(), dial = mesh('dial', root); hand.name = 'hand'; root.add(hand);
+  const { state, warmup, frame } = warmer(); frame(scene); assert.deepEqual(frame(scene), ['bracket']); assert.equal(warmup.isActivated(hand), false); assert.equal(warmup.current, dial);
+  assert.deepEqual(frame(scene), ['bracket', 'dial', 'hand']); assert.deepEqual(state.begun, [['bracket'], ['dial']]);
+});
+
+test('only the same geometry with the same materials in the same order counts as a clone, and only if three.js uses the same shaders', () => {
+  const geometry = new BufferGeometry(), [a, b] = [new MeshStandardMaterial(), new MeshStandardMaterial()], scene = new Scene(), root = group(FLEET, scene), { state, warmup, frame } = warmer();
+  const add = (name: string, m: Mesh): Mesh => { m.name = name; root.add(m); return m; }, owned = [a, b], first = add('first', new Mesh(geometry, owned));
+  frame(scene); frame(scene); assert.equal(warmup.isActivated(first), true); const same = add('same', new Mesh(geometry, [a, b])); frame(scene); assert.equal(warmup.isActivated(same), true); assert.equal(state.begun.length, 1);
+  const shaded = new Mesh(geometry, [a, b]); shaded.receiveShadow = true;
+  const others = [new Mesh(geometry, [b, a]), new Mesh(geometry, [a]), new Mesh(geometry, a), new Mesh(new BufferGeometry(), [a, b]), shaded, new InstancedMesh(geometry, [a, b], 2)]; others.forEach((m, i) => add('other ' + i, m));
+  for (let i = 0; i <= others.length; i++) frame(scene); assert.deepEqual(state.begun.flat(), ['first', ...others.map((m) => m.name)]); assert.ok(others.every((m) => warmup.isActivated(m)));
+  // The owner of the first mesh may change its list of materials afterwards.
+  owned[0] = b; const swapped = add('swapped', new Mesh(geometry, [b, b])); frame(scene); assert.equal(warmup.isActivated(swapped), false); assert.deepEqual(state.begun.at(-1), ['swapped']);
+});
+
+// ---- Waves 14 to 16
+
+test('the ten Wave 14-16 groups wait behind the curtain, and those made of parts are shown whole', () => {
+  assert.equal(NEWEST.length, 10); assert.deepEqual([ALLEY, VIEWS, CLOCKS, QUIZ], NEWEST.slice(0, 4));
+  for (const name of [...NEWEST, 'campus_shuttle_travel.rings']) {
+    const scene = new Scene(), root = group(name, scene), parts = ['a', 'b', 'c'].map((n) => mesh(name + '.' + n, root)), all = parts.map((m) => m.name), { state, warmup, frame } = warmer(), whole = NEWEST_WHOLE.includes(name);
+    assert.equal(isDeferredDetailRoot(root), true, name); assert.deepEqual(collectDeferredDetailMeshes(scene).map((o) => o.name), all, name);
+    for (let i = 0; i < 5; i++) assert.deepEqual(frame(scene, COVERED), [], name); assert.equal(state.begun.length, 0);
+    for (let i = 0; i < parts.length; i++) assert.deepEqual(frame(scene), whole ? [] : all.slice(0, i), name + ' ' + i);
+    assert.deepEqual(frame(scene), all, name); assert.equal(warmup.pending, 0); assert.deepEqual(state.begun, all.map((n) => [n]), 'still one at a time');
+  }
+});
+
+test('the Wave 14-16 modules that are in the game put their meshes below exactly these names, at the origin', () => {
+  const make: [string, (s: Services) => { readonly root: Group; dispose(): void }][] = [
+    [ALLEY, (s) => new AnamAlleySystem(s)], [VIEWS, (s) => new ViewpointsSystem(s)], [CLOCKS, (s) => new CampusClocksSystem(s)], [QUIZ, (s) => new QuizMarkers(s)], ['campus_shuttle_travel.rings', (s) => new StopRings(s)],
+  ];
+  for (const [name, build] of make) {
+    const s = services(), system = build(s), root = s.scene.children.find((o) => o.name === name); assert.ok(root === system.root, name); let meshes = 0; root.traverse((o) => { if ((o as Mesh).isMesh) meshes++; });
+    assert.ok(meshes > 0, name); assert.equal(collectDeferredDetailMeshes(s.scene).length, meshes, name); system.dispose();
+  }
+});
+
+// ---- what a frame costs
+
+test('new meshes are found in the very next frame, wherever they are added, while an unchanged scene is not searched', () => {
+  const scene = new Scene(), root = group(FLEET, scene), row = group('row', root), inner = group('inner', row); mesh('first', inner); mesh('wall', group('city', scene)); const { warmup, frame } = warmer(); let searched = 0;
+  const walk = root.traverse.bind(root); root.traverse = (f) => { searched++; walk(f); }; frame(scene, COVERED); assert.equal(searched, 1);
+  for (let i = 0; i < 20; i++) frame(scene, COVERED); assert.equal(searched, 1);
+  const early = { ...IDLE, busy: true }; let waiting = warmup.pending;
+  const found = (what: string, add: () => void): void => { add(); assert.deepEqual(frame(scene, early), ['wall'], what); assert.equal(warmup.pending, ++waiting, what); };
+  found('in the group', () => { mesh('a', root); }); found('two groups further down', () => { mesh('b', inner); }); found('in a new group', () => { mesh('c', group('new', row)); });
+  found('in the place of another one', () => { mesh('d', row); const e = row.children.at(-1)!; frame(scene, early); waiting++; row.remove(e); waiting--; mesh('e', row); });
+  found('with a group of its own', () => { mesh('f', group('campus_flora', scene)); }); found('in a group that was empty', () => { const g = group('campus_quiz', scene); frame(scene, early); mesh('g', g); });
+  // A group that gets its name or its place later on is found by the regular search.
+  const late = group('unnamed', scene); mesh('h', late); assert.deepEqual(frame(scene, early), ['wall', 'h']); late.name = 'campus_boards'; for (let i = 0; i < 30; i++) frame(scene, early); assert.deepEqual(frame(scene, early), ['wall']); assert.equal(warmup.pending, waiting + 1);
+});
+
+test('before() and after() leave everything as the owners had it, thousands of times, and keep nothing of a frame', () => {
+  const scene = new Scene(), g = group('campus_flora', scene), night = group('night_campus', scene), parts = Array.from({ length: 30 }, (_, i) => mesh('m' + i, i % 3 ? g : night)); night.visible = false; parts.forEach((m, i) => { m.visible = i % 5 !== 0; m.frustumCulled = i % 2 === 0; });
+  const flags = (): boolean[] => [g.visible, night.visible, ...parts.flatMap((m) => [m.visible, m.frustumCulled])], owners = flags(), { state, warmup, frame } = warmer(), kept = warmup as unknown as { undoObj: (Object3D | null)[]; undoCount: number }; state.ready = false;
+  for (let i = 0; i < 3000; i++) { frame(scene, i % 7 === 0 ? COVERED : SLOW); assert.deepEqual(flags(), owners); assert.equal(kept.undoCount, 0); }
+  assert.ok(kept.undoObj.length <= parts.length + 2, 'no more places than flags that were ever changed in one frame'); assert.ok(kept.undoObj.every((o) => o === null), 'removed meshes can be freed'); assert.ok(state.begun.length > 0);
+});
+
+test('with the real shader queue a computer that is always over budget gets a hundred different details within 700 frames, one after the other', (t) => {
+  let clock = 0; t.mock.method(performance, 'now', () => clock); const made = new Set<object>();
+  const inside = { backend: { get: (p: object) => ({ pipeline: made.has(p) ? {} : undefined }), createRenderPipeline() {} }, _pipelines: { isReady: (o: Drawn) => made.has(o.pipeline), updateForRender(o: Drawn) { made.add(o.pipeline); } }, _geometries: { updateForRender() {} }, _nodes: { needsRefresh(o: Drawn) { if (!o._nodeBuilderState) { clock += 2; o._nodeBuilderState = {}; } return 2; }, updateBefore() {} } } as unknown as Inside;
+  const shaders = new Shaders(inside, () => false), scene = new Scene(), roots = ['campus_flora', 'campus_boards', FLEET, 'campus_clocks'].map((n) => group(n, scene)), all = Array.from({ length: 100 }, (_, i) => mesh('m' + i, roots[i % 4]!));
+  let begun = 0, frames = 0; const warmup = new DetailWarmup((l) => { begun += l.length; return shaders.rehearse(l); }), draws = new Map(all.map((m) => [m, { object: m, geometry: m.geometry, pipeline: {}, _nodeBuilderState: null } as Drawn])); shaders.budget = FIRST_DRAWS_MS; shaders.atOnce = NEW_AT_ONCE;
+  while (warmup.pending > 0 || frames === 0) {
+    assert.ok(++frames <= 700, 'still waiting: ' + warmup.pending); const before = begun; warmup.before(scene, SLOW); assert.ok(begun - before <= 1); let fresh = 0;
+    for (const m of all) { if (!m.visible) continue; const o = draws.get(m)!; if (o._nodeBuilderState === null) fresh++; if (inside._nodes!.needsRefresh(o) === 2) inside._geometries!.updateForRender(o); inside._pipelines.updateForRender!(o); }
+    warmup.after(); shaders.drawn(); assert.ok(fresh <= 1, 'one new shader in a frame at most');
+  }
+  t.diagnostic(frames + ' frames'); assert.equal(begun, 100); assert.ok(frames >= 100 * WARM_FRAMES, 'it does not rush either'); for (const m of all) assert.equal(warmup.isActivated(m), true, m.name);
 });

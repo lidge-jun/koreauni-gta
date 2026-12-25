@@ -136,7 +136,18 @@ export class BanterSystem {
 
   private update(dt: number, alpha: number): void {
     const looking = this.talks.length > 0 || (this.nextS <= dt && this.retryS <= dt);
-    this.yielding = yieldByGame(this.s) ?? (looking && this.page ? yieldByPage() : null);
+    const me = this.s.entities.get(this.s.entities.playerId);
+    this.yielding = yieldByGame(this.s);
+    if (this.yielding === null && looking) {
+      // Whoever runs or drives hears nobody, so without a bubble there is no need to search the page. It is searched again soon after they slow down.
+      if (this.talks.length === 0 && me && isPlace(me.position) && !this.isSlow(me)) {
+        this.rest(dt);
+        this.calmS = Math.max(0, this.calmS - dt);
+        this.retryS = RETRY_S;
+        return;
+      }
+      if (this.page) this.yielding = yieldByPage();
+    }
     if (this.yielding !== null) {
       this.silence();
       this.calmS = CALM_S;
@@ -150,7 +161,6 @@ export class BanterSystem {
 
     const due = this.nextS <= 0 && this.calmS <= 0 && this.retryS <= 0;
     if (this.talks.length === 0 && !due) return;
-    const me = this.s.entities.get(this.s.entities.playerId);
     if (!me || !isPlace(me.position) || !this.measure()) {
       this.silence();
       return;
