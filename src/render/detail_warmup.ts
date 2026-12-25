@@ -73,8 +73,9 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['campus_clocks', always],
   ['campus_quiz', always],
   ['campus_shuttle_travel', always],
-  // The name that the marks of the shuttle stops have in the scene.
+  // The name that the marks of the shuttle stops and running courses have in the scene.
   ['campus_shuttle_travel.rings', always],
+  ['campus_running_club.rings', always],
   ['anam_subway_craft', always],
   ['campus_club_fair', always],
   ['anam_bus_shelters', always],
