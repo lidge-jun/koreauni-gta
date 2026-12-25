@@ -474,7 +474,7 @@ export const KIOSKS: readonly KioskSpot[] = [
     id: 'print.central_plaza',
     kind: 'printer',
     label: '중앙광장 무인 출력기',
-    at: [-52.9, 10.3],
+    at: [1.5, -30.5],
     yaw: 0.85,
     radius: 2.0,
     hasProp: false,

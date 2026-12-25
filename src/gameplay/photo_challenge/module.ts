@@ -157,6 +157,7 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
   let unhookCue: (() => void) | null = null;
   let suppressNextShutterCue = false;
   let emittingOwnShutter = false;
+  let hintTimerS = 0;
   const offWindow: (() => void)[] = [];
 
   const api: PhotoChallengeAPI = {
@@ -280,9 +281,13 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
         const activePhoto = isPhotoModeDomActive();
         const showHint = activePhoto || s.hud.screen === 'playing';
         if (!showHint) {
+          hintTimerS = 0;
           overlay.updateHint(null);
           return;
         }
+        hintTimerS -= frameDt;
+        if (hintTimerS > 0 && !activePhoto) return;
+        hintTimerS = 0.2;
         const ev = controller.preview();
         if (ev.bestMatch) {
           overlay.updateHint({

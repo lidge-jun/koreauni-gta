@@ -935,3 +935,74 @@ test('15. NpcCast wires TownMap spots() and environment.clockMinutes into live s
   assert.equal(h.body(a)?.model.role, 'cheerleader', 'NpcCast casts cheerleader using world spots + afternoon clockMinutes');
   h.cast.dispose();
 });
+
+test('16. prepareNpcScene() + fitNpcModel() seamlessly bridge 16-bone simplified UniRig skeletons (e.g. npc_graduate) preserving bind world positions', () => {
+  const source = buildSharedRig();
+  const movesFor = makeSourceMovesFactory(source);
+
+  // Build a 16-bone UniRig-style Mixamo hierarchy (no Spine1, Spine2, LeftShoulder, RightShoulder, LeftToeBase, RightToeBase, or fingers)
+  const root = new Group();
+  const spec16: readonly [string, string | null, readonly [number, number, number]][] = [
+    ['mixamorig:Hips', null, [0, 0.95, 0]],
+    ['mixamorig:Spine', 'mixamorig:Hips', [0, 1.08, 0]],
+    ['mixamorig:Neck', 'mixamorig:Spine', [0, 1.49, 0]],
+    ['mixamorig:Head', 'mixamorig:Neck', [0, 1.61, 0]],
+    ['mixamorig:LeftArm', 'mixamorig:Spine', [0.18, 1.40, 0]],
+    ['mixamorig:LeftForeArm', 'mixamorig:LeftArm', [0.44, 1.40, 0]],
+    ['mixamorig:LeftHand', 'mixamorig:LeftForeArm', [0.68, 1.40, 0]],
+    ['mixamorig:RightArm', 'mixamorig:Spine', [-0.18, 1.40, 0]],
+    ['mixamorig:RightForeArm', 'mixamorig:RightArm', [-0.44, 1.40, 0]],
+    ['mixamorig:RightHand', 'mixamorig:RightForeArm', [-0.68, 1.40, 0]],
+    ['mixamorig:LeftUpLeg', 'mixamorig:Hips', [0.10, 0.92, 0]],
+    ['mixamorig:LeftLeg', 'mixamorig:LeftUpLeg', [0.10, 0.50, 0]],
+    ['mixamorig:LeftFoot', 'mixamorig:LeftLeg', [0.10, 0.09, 0]],
+    ['mixamorig:RightUpLeg', 'mixamorig:Hips', [-0.10, 0.92, 0]],
+    ['mixamorig:RightLeg', 'mixamorig:RightUpLeg', [-0.10, 0.50, 0]],
+    ['mixamorig:RightFoot', 'mixamorig:RightLeg', [-0.10, 0.09, 0]],
+  ];
+  const bones = new Map<string, Bone>();
+  const origWorld = new Map<string, Vector3>();
+  for (const [name, parentName, world] of spec16) {
+    const b = new Bone();
+    b.name = name;
+    if (parentName) {
+      const p = bones.get(parentName)!;
+      const pw = origWorld.get(parentName)!;
+      b.position.set(world[0] - pw.x, world[1] - pw.y, world[2] - pw.z);
+      p.add(b);
+    } else {
+      b.position.set(world[0], world[1], world[2]);
+      root.add(b);
+    }
+    bones.set(name, b);
+    origWorld.set(name, new Vector3(world[0], world[1], world[2]));
+  }
+  root.updateMatrixWorld(true);
+
+  const mixMap = (sharedName: string): string => 'mixamorig:' + MIXAMO.get(sharedName)!.slice('mixamorig'.length);
+  const clips = [
+    makeIdleAnimClip('Idle', 2.0, mixMap, 0.95),
+    makeGaitAnimClip('Walk', 1.0, 0.44, 0.56, 1, mixMap, 0.95),
+    makeGaitAnimClip('Run', 0.65, 0.68, 0.92, 1, mixMap, 0.95),
+  ];
+
+  const res = fitNpcModel({ scene: root, animations: clips }, source, movesFor);
+  assert.equal(res.usedOwnClips, true, '16-bone V3 model must preserve own Idle/Walk/Run clips');
+  assert.equal([...res.fit.rig.bindT, ...res.fit.rig.restT].some((v) => !Number.isFinite(v)), false, 'fitted rig must have zero NaN/Infinity');
+
+  // Verify every real skinned bone retained its exact bind-pose world position (0 skinning drift)
+  root.updateMatrixWorld(true);
+  for (const [origName, expectedPos] of origWorld) {
+    const canon = origName.replace(/^mixamorig:/, 'mixamorig');
+    const b = root.getObjectByName(canon);
+    assert.ok(b, `original bone ${canon} must still exist`);
+    const actual = b.getWorldPosition(new Vector3());
+    assert.ok(actual.distanceTo(expectedPos) < 1e-5, `${canon} bind world pos drifted by ${actual.distanceTo(expectedPos)}`);
+  }
+  // Verify bridged parent hierarchy matches shared rig (LeftArm under LeftShoulder under Spine2 under Spine1 under Spine)
+  assert.equal(root.getObjectByName('mixamorigLeftArm')?.parent?.name, 'mixamorigLeftShoulder');
+  assert.equal(root.getObjectByName('mixamorigLeftShoulder')?.parent?.name, 'mixamorigSpine2');
+  assert.equal(root.getObjectByName('mixamorigNeck')?.parent?.name, 'mixamorigSpine2');
+  assert.equal(root.getObjectByName('mixamorigSpine2')?.parent?.name, 'mixamorigSpine1');
+  assert.equal(root.getObjectByName('mixamorigSpine1')?.parent?.name, 'mixamorigSpine');
+});

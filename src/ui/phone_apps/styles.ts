@@ -103,7 +103,7 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 .pa-dock {
   position: absolute;
   right: 1.4em;
-  top: 50%;
+  top: 28%;
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;

@@ -996,5 +996,5 @@ test('src/app/modules.ts wires photoChallenge right after npcInteractions', () =
     modulesText,
     /import \{ createModule as photoChallenge \} from '\.\.\/gameplay\/photo_challenge\/module\.ts';/,
   );
-  assert.match(modulesText, /npcInteractions, photoChallenge, city/);
+  assert.match(modulesText, /npcInteractions, photoChallenge,/);
 });

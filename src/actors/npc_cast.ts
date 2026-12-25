@@ -84,15 +84,25 @@ function materialOf(from?: MeshStandardMaterial): BodyMaterial {
   m.colorNode = LOOKS.color; m.roughnessNode = LOOKS.rough; m.gloss = LOOKS.gloss as never; m.maskNode = LOOKS.mask; m.maskShadowNode = LOOKS.solid; return m;
 }
 
-/** Optional finger bones that may be omitted in simplified/V3 rigs while keeping core 22 Mixamo bones intact. */
-const OPTIONAL_BONE = /^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/;
+/** Optional bones (fingers, toe balls, or simplified UniRig spine/clavicle intermediates) synthesised cleanly if absent. */
+const OPTIONAL_BONE = /^(?:(?:index|middle|ring|pinky|thumb)_0[123]_[lr]|ball_[lr]|spine_0[23]|clavicle_[lr])$/;
 const MIXAMO_PREFIX = /^mixamorig\d*[:_]?/;
 
+function isSourceDescendant(source: Rig, idx: number, ancestor: number): boolean {
+  let cur = source.parent[idx] ?? -1;
+  while (cur > 0) {
+    if (cur === ancestor) return true;
+    cur = source.parent[cur] ?? -1;
+  }
+  return false;
+}
+
 /**
- * Prepares a loaded Mixamo scene (52-bone openmodeling V3 or 65-bone Tripo) before fitRig():
+ * Prepares a loaded Mixamo scene (16..52-bone openmodeling V3 or 65-bone Tripo) before fitRig():
  * - Leaves complete 52-bone / 65-bone rigs untouched.
- * - Normalises Mixamo prefix variants (e.g. mixamorig1Hips / mixamorig_Hips) if exact names are absent.
- * - Safely synthesises missing optional finger bones under their parent bone so fitRig() never crashes or produces NaN.
+ * - Normalises Mixamo prefix variants (e.g. mixamorig:Hips / mixamorig1Hips / mixamorig_Hips) if exact names are absent.
+ * - Safely synthesises missing optional finger/toe/spine/clavicle bones under their parent bone, preserving
+ *   exact world bind transforms via attach() so SkinnedMesh inverseBindMatrices and rotation clips stay valid.
  */
 export function prepareNpcScene(scene: Object3D, source: Rig, animations?: readonly AnimationClip[]): number {
   scene.updateMatrixWorld(true);
@@ -124,9 +134,23 @@ export function prepareNpcScene(scene: Object3D, source: Rig, animations?: reado
     }
   }
 
-  // Second pass: synthesise missing optional finger bones in depth-first order using source bindT offsets.
+  // Reverse map from canonical Mixamo bone name to shared rig index (for bridging skipped chain bones).
+  const canonToSource = new Map<string, number>();
+  for (let i = 1; i < source.names.length; i++) {
+    const canon = MIXAMO.get(source.names[i]!);
+    if (canon) canonToSource.set(canon, i);
+  }
+
+  // Second pass: synthesise missing optional bones in depth-first order.
   let added = 0;
-  const pPos = new Vector3(), pQuat = new Quaternion(), pScale = new Vector3(), invQ = new Quaternion(), delta = new Vector3();
+  const pPos = new Vector3(), pQuat = new Quaternion(), pScale = new Vector3(), invQ = new Quaternion(), delta = new Vector3(), targetPos = new Vector3();
+  const invScale = (v: Vector3, s: Vector3): void => {
+    v.set(
+      v.x / (Math.abs(s.x) > 1e-6 ? s.x : 1),
+      v.y / (Math.abs(s.y) > 1e-6 ? s.y : 1),
+      v.z / (Math.abs(s.z) > 1e-6 ? s.z : 1),
+    );
+  };
   for (let i = 1; i < source.names.length; i++) {
     const name = source.names[i]!, canon = MIXAMO.get(name);
     if (!canon || byExact.has(canon) || !OPTIONAL_BONE.test(name)) continue;
@@ -138,23 +162,50 @@ export function prepareNpcScene(scene: Object3D, source: Rig, animations?: reado
 
     parentObj.updateMatrixWorld(true);
     parentObj.matrixWorld.decompose(pPos, pQuat, pScale);
-    delta.set(
-      source.bindT[i * 3]! - source.bindT[p * 3]!,
-      source.bindT[i * 3 + 1]! - source.bindT[p * 3 + 1]!,
-      source.bindT[i * 3 + 2]! - source.bindT[p * 3 + 2]!,
-    );
     invQ.copy(pQuat).invert();
+
+    // Interpolate bridged chain bones cleanly along the model's real torso/shoulder geometry when available.
+    const bridgeTarget =
+      name === 'spine_02' ? (byExact.get('mixamorigSpine2') ?? byExact.get('mixamorigNeck'))
+      : name === 'spine_03' ? byExact.get('mixamorigNeck')
+      : name === 'clavicle_l' ? byExact.get('mixamorigLeftArm')
+      : name === 'clavicle_r' ? byExact.get('mixamorigRightArm')
+      : undefined;
+    const bridgeFrac =
+      name === 'spine_02' ? (byExact.has('mixamorigSpine2') ? 0.5 : 1 / 3)
+      : name === 'spine_03' ? 0.5
+      : 0.4;
+
+    if (bridgeTarget) {
+      bridgeTarget.updateMatrixWorld(true);
+      bridgeTarget.getWorldPosition(targetPos);
+      delta.copy(targetPos).sub(pPos).multiplyScalar(bridgeFrac);
+    } else {
+      delta.set(
+        source.bindT[i * 3]! - source.bindT[p * 3]!,
+        source.bindT[i * 3 + 1]! - source.bindT[p * 3 + 1]!,
+        source.bindT[i * 3 + 2]! - source.bindT[p * 3 + 2]!,
+      );
+    }
     delta.applyQuaternion(invQ);
-    delta.set(
-      delta.x / (Math.abs(pScale.x) > 1e-6 ? pScale.x : 1),
-      delta.y / (Math.abs(pScale.y) > 1e-6 ? pScale.y : 1),
-      delta.z / (Math.abs(pScale.z) > 1e-6 ? pScale.z : 1),
-    );
+    invScale(delta, pScale);
+
     const proxy = new Bone();
     proxy.name = canon;
     proxy.position.copy(delta);
     parentObj.add(proxy);
+    proxy.updateMatrixWorld(true);
     byExact.set(canon, proxy);
+
+    // Reparent any direct child of parentObj that belongs beneath this bridged bone in source.parent,
+    // using attach() so each real skinned bone keeps its exact bind-pose matrixWorld.
+    for (const child of [...parentObj.children]) {
+      if (child === proxy) continue;
+      const cIdx = canonToSource.get(child.name);
+      if (cIdx !== undefined && isSourceDescendant(source, cIdx, i)) {
+        proxy.attach(child);
+      }
+    }
     added++;
   }
   if (added > 0) scene.updateMatrixWorld(true);

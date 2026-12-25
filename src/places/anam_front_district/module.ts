@@ -36,7 +36,30 @@ export const createModule: ModuleFactory = (s): GameModule => {
       const blocks = placed.filter((p) => p.seat.base > 0).map(({ q, seat: g, matrix }) => { const [hx, hz] = KINDS[q.model].foot; return new BoxGeometry((hx + BASE.rim) * 2, g.base, (hz + BASE.rim) * 2).translate(0, -g.base / 2 + 0.002, 0).applyMatrix4(matrix); });
       if (blocks.length) { bases = new Mesh(mergeGeometries(blocks), m.concrete()); bases.name = OWNER + '.bases'; bases.receiveShadow = true; bases.matrixAutoUpdate = false; s.scene.add(bases); for (const b of blocks) b.dispose(); }
       // Solid from the start, so that nobody walks through a bench that is still on its way.
-      for (const { q, matrix } of placed) for (const [x0, x1, y0, y1, z0, z1] of KINDS[q.model].solids) { at.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(turned.copy(matrix)); s.physics.addStatic(OWNER, { shape: 'box', half: { x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 } }, { x: at.x, y: at.y, z: at.z }, q.turn, KINDS[q.model].surface); }
+      // Skip static colliders that protrude into narrow driveable road clearance (e.g. 4.2m Chamsari-gil) so vehicles never snag on curb props.
+      const clearOfRoad = (cx: number, cz: number, yaw: number, hx: number, hz: number): boolean => {
+        const cos = Math.cos(yaw), sin = Math.sin(yaw);
+        const pts: readonly [number, number][] = [
+          [cx, cz],
+          [cx + hx * cos + hz * sin, cz - hx * sin + hz * cos],
+          [cx - hx * cos + hz * sin, cz + hx * sin + hz * cos],
+          [cx + hx * cos - hz * sin, cz - hx * sin - hz * cos],
+          [cx - hx * cos - hz * sin, cz + hx * sin - hz * cos],
+        ];
+        for (const [px, pz] of pts) {
+          const hit = s.world.nearestRoad(px, pz, { drivable: true, maxDistance: 16 });
+          if (!hit) continue;
+          const margin = hit.width <= 7.5 ? 2.2 : 1.3;
+          if (hit.distance < hit.width / 2 + margin) return false;
+        }
+        return true;
+      };
+      for (const { q, matrix } of placed) for (const [x0, x1, y0, y1, z0, z1] of KINDS[q.model].solids) {
+        const hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, hz = (z1 - z0) / 2;
+        at.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(turned.copy(matrix));
+        if (!clearOfRoad(at.x, at.z, q.turn, hx, hz)) continue;
+        s.physics.addStatic(OWNER, { shape: 'box', half: { x: hx, y: hy, z: hz } }, { x: at.x, y: at.y, z: at.z }, q.turn, KINDS[q.model].surface);
+      }
     },
     frame: {
       stream() {

@@ -45,7 +45,7 @@ export const PHOTO_CHALLENGE_CSS = `
 .pc-hint {
   position: fixed;
   left: 50%;
-  bottom: 84px;
+  bottom: 136px;
   transform: translateX(-50%) translateY(8px);
   display: inline-flex;
   align-items: center;
