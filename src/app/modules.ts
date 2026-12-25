@@ -18,12 +18,14 @@ import { createModule as anamFrontDistrict } from '../places/anam_front_district
 import { createModule as campusGates } from '../places/campus_gates/module.ts';
 import { createModule as campusArchDetail } from '../places/campus_arch_detail/module.ts';
 import { createModule as landmarkCraft } from '../places/landmark_craft/module.ts';
+import { createModule as campusMonuments } from '../places/campus_monuments/module.ts';
 import { createModule as beophuDistrict } from '../places/beophu_district/module.ts';
 import { createModule as humanitiesHall } from '../places/humanities_hall/module.ts';
 import { createModule as worldImpacts } from '../places/world_impacts/module.ts';
 import { createModule as anamAtmosphere } from '../places/anam_atmosphere/module.ts';
 import { createModule as medice } from '../places/medice/module.ts';
 import { createModule as hospitalDistrict } from '../places/hospital_district/module.ts';
+import { createModule as interiorLife } from '../places/interior_life/module.ts';
 import { createModule as audio } from '../audio/module.ts';
 import { createModule as audioPolish } from '../audio/polish/module.ts';
 import { createModule as actors } from '../actors/module.ts';
@@ -40,4 +42,4 @@ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, landmarkCraft, beophuDistrict, humanitiesHall, hospitalDistrict, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, ui, phoneApps, audio, audioPolish];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, landmarkCraft, campusMonuments, beophuDistrict, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, ui, phoneApps, audio, audioPolish];

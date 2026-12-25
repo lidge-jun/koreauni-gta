@@ -11,10 +11,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import {
+  Box3,
   BoxGeometry,
   Color,
   DataTexture,
   Group,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -22,6 +24,7 @@ import {
   RGBAFormat,
   Scene,
   UnsignedByteType,
+  Vector3,
 } from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetPort } from '../../src/contracts/assets.ts';
@@ -992,7 +995,7 @@ function makeMockAssets(handlers: {
 }
 
 describe('world_interactions — 3D visuals GLB loader, fallback, night emissive & zero-leak dispose', () => {
-  test('17. async GLB loader loads all 7 props.ku_* assets, hides fallbacks, enforces shadows & 90m distance culling', async () => {
+  test('17. async GLB loader loads all 10 props.ku_* assets, hides fallbacks, enforces shadows & 90m distance culling', async () => {
     const scene = new Scene();
     const camera = new PerspectiveCamera(60, 1, 0.12, 5000);
     const env = createEnvironment();
@@ -1005,7 +1008,10 @@ describe('world_interactions — 3D visuals GLB loader, fallback, night emissive
       [...allAssetIds].sort(),
       [
         'props.ku_atm_kiosk',
+        'props.ku_bungeoppang_cart',
+        'props.ku_bus_bit_kiosk',
         'props.ku_campus_bench',
+        'props.ku_ddareungi_bike',
         'props.ku_library_kiosk',
         'props.ku_monument_plaque',
         'props.ku_photo_booth',
@@ -1029,23 +1035,14 @@ describe('world_interactions — 3D visuals GLB loader, fallback, night emissive
       { scene, world, assets, environment: env.port, camera },
       false,
       {
-        extraSpots: [
-          {
-            id: 'photo.test_spot',
-            kind: 'photo_booth',
-            x: -100,
-            y: world.terrainHeight(-100, 20),
-            z: 20,
-            yaw: 0.5,
-          },
-        ],
+        includeExistingTransitProps: true,
       },
     );
 
     try {
       await visuals.whenSettled();
 
-      assert.equal(loadedIds.length, 7, 'all 7 props.ku_* GLB assets must be requested asynchronously');
+      assert.equal(loadedIds.length, 10, 'all 10 props.ku_* GLB assets must be requested asynchronously');
       for (const kind of Object.keys(VISUAL_ASSET_IDS) as VisualKind[]) {
         assert.equal(visuals.getGlbStatus(kind), 'loaded', `${kind} must report loaded status`);
         const fb = visuals.getFallbackMesh(kind);
@@ -1099,7 +1096,7 @@ describe('world_interactions — 3D visuals GLB loader, fallback, night emissive
       visuals.dispose();
     }
     assert.equal(scene.children.length, 0, 'dispose() must leave 0 scene children after GLB load');
-    assert.equal(releasedIds.length, 7, 'dispose() must release all 7 loaded GLB assets');
+    assert.equal(releasedIds.length, 10, 'dispose() must release all 10 loaded GLB assets');
   });
 
   test('18. GLB loader rejection or empty scene cleanly falls back to procedural visuals without error', async () => {
@@ -1307,5 +1304,301 @@ describe('world_interactions — 3D visuals GLB loader, fallback, night emissive
     assert.equal(lateRec.matDisposeCount(), 1, 'late-resolving GLB material must be disposed immediately');
     assert.equal(lateRec.texDisposeCount(), 1, 'late-resolving GLB texture must be disposed immediately');
     assert.deepEqual(releasedB, [VISUAL_ASSET_IDS.vending], 'late-resolving GLB assetId must be released');
+  });
+
+  test('21. Wave 6 street visuals (snack_stall, bike_rack, bus_bit) respect <= 9 fallback budget, GLB upgrade/fallback, 90m culling & dispose', async () => {
+    assert.ok(MAX_FALLBACK_DRAW_CALLS <= 9, `MAX_FALLBACK_DRAW_CALLS must stay <= 9, got ${MAX_FALLBACK_DRAW_CALLS}`);
+    assert.equal(VISUAL_ASSET_IDS.snack_stall, 'props.ku_bungeoppang_cart');
+    assert.equal(VISUAL_ASSET_IDS.bike_rack, 'props.ku_ddareungi_bike');
+    assert.equal(VISUAL_ASSET_IDS.bus_bit, 'props.ku_bus_bit_kiosk');
+
+    const newKinds: readonly VisualKind[] = ['snack_stall', 'bike_rack', 'bus_bit'];
+    const streetSpots = TRANSIT_SPOTS.filter((t) => t.kind !== 'photo_booth').map((t) => {
+      const off = t.kind === 'bit' ? 0.85 : 0.9;
+      const px = t.at[0] - Math.sin(t.yaw) * off;
+      const pz = t.at[1] - Math.cos(t.yaw) * off;
+      const kind: VisualKind = t.kind === 'bit' ? 'bus_bit' : t.kind === 'bike' ? 'bike_rack' : 'snack_stall';
+      return {
+        id: t.id,
+        kind,
+        x: px,
+        y: world.ground(px, pz)!.y,
+        z: pz,
+        yaw: t.yaw,
+      };
+    });
+
+    // Part A: Pure procedural fallback mode (6 default kinds + 3 new street kinds = 9 <= MAX_FALLBACK_DRAW_CALLS)
+    const sceneFb = new Scene();
+    const cameraFb = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const envFb = createEnvironment();
+    const visualsFb = new WorldInteractionVisuals(
+      { scene: sceneFb, world, environment: envFb.port, camera: cameraFb },
+      false,
+      { extraSpots: streetSpots },
+    );
+    try {
+      assert.equal(visualsFb.drawCalls, 9, '6 default + 3 new street kinds must batch into 9 InstancedMesh draw calls');
+      assert.ok(visualsFb.drawCalls <= MAX_FALLBACK_DRAW_CALLS);
+      assert.equal(visualsFb.pointLightCount, 0);
+
+      let pointLights = 0;
+      sceneFb.traverse((o) => {
+        if (o instanceof PointLight) pointLights++;
+      });
+      assert.equal(pointLights, 0, 'street fallback visuals must create 0 PointLights');
+
+      for (const kind of newKinds) {
+        const mesh = visualsFb.getFallbackMesh(kind);
+        assert.ok(mesh, `${kind} procedural fallback InstancedMesh must exist`);
+        assert.equal(mesh.visible, true);
+        assert.equal(mesh.castShadow, false, `${kind} castShadow must be false`);
+        assert.equal(mesh.receiveShadow, true, `${kind} receiveShadow must be true`);
+        const mat = mesh.material as MeshStandardMaterial;
+        assert.ok(mat.map !== null, `${kind} must have a procedural texture map`);
+        assert.ok(mat.emissiveMap !== null, `${kind} must have a procedural emissiveMap`);
+        const posAttr = mesh.geometry.getAttribute('position');
+        assert.ok(posAttr.count > 96, `${kind} must be rich multi-part geometry (got ${posAttr.count} vertices)`);
+      }
+      assert.equal(visualsFb.getFallbackMesh('snack_stall')!.count, 3, 'all 3 snack_stall spots batched');
+      assert.equal(visualsFb.getFallbackMesh('bike_rack')!.count, 4, 'all 4 bike_rack spots batched');
+      assert.equal(visualsFb.getFallbackMesh('bus_bit')!.count, 4, 'all 4 bus_bit spots batched');
+    } finally {
+      visualsFb.dispose();
+    }
+    assert.equal(sceneFb.children.length, 0, 'fallback dispose() must leave 0 scene children');
+
+    // Part B: Mixed GLB upgrade (snack_stall + bus_bit load; bike_rack rejects -> safe fallback) + 90m culling + zero-leak dispose
+    const sceneGlb = new Scene();
+    const cameraGlb = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const envGlb = createEnvironment();
+    const released: string[] = [];
+    const snackRec = makeMockGlb({ emissive: true });
+    const bitRec = makeMockGlb({ emissive: true });
+
+    const assets = makeMockAssets({
+      has: (id) =>
+        id === VISUAL_ASSET_IDS.snack_stall ||
+        id === VISUAL_ASSET_IDS.bike_rack ||
+        id === VISUAL_ASSET_IDS.bus_bit,
+      load: async (id) => {
+        if (id === VISUAL_ASSET_IDS.bike_rack) throw new Error('simulated bike_rack GLB load failure');
+        if (id === VISUAL_ASSET_IDS.snack_stall) return snackRec.gltf;
+        return bitRec.gltf;
+      },
+      released,
+    });
+
+    const visualsGlb = new WorldInteractionVisuals(
+      { scene: sceneGlb, world, assets, environment: envGlb.port, camera: cameraGlb },
+      false,
+      { extraSpots: streetSpots },
+    );
+    try {
+      await visualsGlb.whenSettled();
+
+      assert.equal(visualsGlb.getGlbStatus('snack_stall'), 'loaded');
+      assert.equal(visualsGlb.getFallbackMesh('snack_stall')!.visible, false, 'snack_stall fallback must hide once GLB loads');
+      assert.equal(visualsGlb.getGlbGroup('snack_stall')!.children.length, 3);
+
+      assert.equal(visualsGlb.getGlbStatus('bus_bit'), 'loaded');
+      assert.equal(visualsGlb.getFallbackMesh('bus_bit')!.visible, false, 'bus_bit fallback must hide once GLB loads');
+      assert.equal(visualsGlb.getGlbGroup('bus_bit')!.children.length, 4);
+
+      assert.equal(visualsGlb.getGlbStatus('bike_rack'), 'failed');
+      assert.equal(visualsGlb.getFallbackMesh('bike_rack')!.visible, true, 'bike_rack must stay on safe procedural fallback on error');
+      assert.equal(visualsGlb.getGlbGroup('bike_rack'), null);
+
+      // 9 total kinds minus 2 loaded GLB kinds = 7 visible fallback draw calls (<= 9).
+      assert.equal(visualsGlb.drawCalls, 7);
+
+      // Verify 90m XZ distance culling on loaded bus_bit GLB spots.
+      const bitGroup = visualsGlb.getGlbGroup('bus_bit')!;
+      const nearBit = bitGroup.children[0]!;
+      const farBit = bitGroup.children[1]!;
+      assert.ok(
+        Math.hypot(nearBit.position.x - farBit.position.x, nearBit.position.z - farBit.position.z) > GLB_CULL_DISTANCE * 2,
+        'BIT bus stops must be well separated for 90m culling contrast',
+      );
+      cameraGlb.position.set(nearBit.position.x, nearBit.position.y + 1.6, nearBit.position.z);
+      visualsGlb.updateCulling();
+      assert.equal(nearBit.visible, true, 'bus_bit GLB at 0m must be visible');
+      assert.equal(farBit.visible, false, 'bus_bit GLB > 90m away must be culled');
+
+      cameraGlb.position.set(nearBit.position.x + 89.5, nearBit.position.y + 1.6, nearBit.position.z);
+      visualsGlb.updateCulling();
+      assert.equal(nearBit.visible, true, 'bus_bit GLB at 89.5m must remain visible');
+
+      cameraGlb.position.set(nearBit.position.x + 90.5, nearBit.position.y + 1.6, nearBit.position.z);
+      visualsGlb.updateCulling();
+      assert.equal(nearBit.visible, false, 'bus_bit GLB at 90.5m must be culled');
+    } finally {
+      visualsGlb.dispose();
+    }
+
+    assert.equal(sceneGlb.children.length, 0, 'GLB dispose() must clear scene');
+    assert.equal(snackRec.geoDisposeCount(), 1);
+    assert.equal(snackRec.matDisposeCount(), 1);
+    assert.equal(snackRec.texDisposeCount(), 1);
+    assert.equal(bitRec.geoDisposeCount(), 1);
+    assert.equal(bitRec.matDisposeCount(), 1);
+    assert.equal(bitRec.texDisposeCount(), 1);
+    assert.deepEqual(released.sort(), [VISUAL_ASSET_IDS.snack_stall, VISUAL_ASSET_IDS.bus_bit].sort());
+  });
+
+  test('22. Wave 6 street visuals (snack_stall, bike_rack, bus_bit) brighten night emissive for both fallbacks and GLBs with 0 PointLights', async () => {
+    const newKinds: readonly VisualKind[] = ['snack_stall', 'bike_rack', 'bus_bit'];
+
+    // Part A: Procedural fallbacks
+    const sceneFb = new Scene();
+    const cameraFb = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const envFb = createEnvironment();
+    envFb.port.setClock(720); // 12:00 noon -> night ~= 0
+    const visualsFb = new WorldInteractionVisuals(
+      { scene: sceneFb, world, environment: envFb.port, camera: cameraFb },
+      false,
+      { includeExistingTransitProps: true },
+    );
+    try {
+      visualsFb.updateNight(0);
+      const dayMap = new Map<VisualKind, number>();
+      for (const kind of newKinds) {
+        const mat = visualsFb.getFallbackMesh(kind)!.material as MeshStandardMaterial;
+        assert.ok(mat.emissiveMap !== null, `${kind} must carry an emissiveMap`);
+        dayMap.set(kind, mat.emissiveIntensity);
+      }
+
+      visualsFb.updateNight(1);
+      for (const kind of newKinds) {
+        const mat = visualsFb.getFallbackMesh(kind)!.material as MeshStandardMaterial;
+        const dayVal = dayMap.get(kind)!;
+        assert.ok(
+          mat.emissiveIntensity > dayVal + 0.8,
+          `${kind} night emissive (${mat.emissiveIntensity}) must brighten significantly over day (${dayVal})`,
+        );
+      }
+
+      let lights = 0;
+      sceneFb.traverse((o) => {
+        if (o instanceof PointLight) lights++;
+      });
+      assert.equal(lights, 0, 'night emissive must use 0 PointLights');
+    } finally {
+      visualsFb.dispose();
+    }
+
+    // Part B: Loaded GLB emissive scaling on all 3 new kinds
+    const sceneGlb = new Scene();
+    const cameraGlb = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const envGlb = createEnvironment();
+    envGlb.port.setClock(720);
+    const glbMats = new Map<VisualKind, MeshStandardMaterial>();
+    const assets = makeMockAssets({
+      has: (id) =>
+        id === VISUAL_ASSET_IDS.snack_stall ||
+        id === VISUAL_ASSET_IDS.bike_rack ||
+        id === VISUAL_ASSET_IDS.bus_bit,
+      load: async (id) => {
+        const rec = makeMockGlb({ emissive: true });
+        const kind = (Object.entries(VISUAL_ASSET_IDS).find(([, v]) => v === id)?.[0] ?? 'snack_stall') as VisualKind;
+        glbMats.set(kind, (rec.gltf.scene.children[0] as Mesh).material as MeshStandardMaterial);
+        return rec.gltf;
+      },
+    });
+    const visualsGlb = new WorldInteractionVisuals(
+      { scene: sceneGlb, world, assets, environment: envGlb.port, camera: cameraGlb },
+      false,
+      { includeExistingTransitProps: true },
+    );
+    try {
+      await visualsGlb.whenSettled();
+      visualsGlb.updateNight(0);
+      const glbDay = new Map<VisualKind, number>();
+      for (const kind of newKinds) glbDay.set(kind, glbMats.get(kind)!.emissiveIntensity);
+
+      visualsGlb.updateNight(1);
+      for (const kind of newKinds) {
+        const nightVal = glbMats.get(kind)!.emissiveIntensity;
+        const dayVal = glbDay.get(kind)!;
+        assert.ok(
+          nightVal > dayVal * 3,
+          `${kind} GLB night emissive (${nightVal}) must scale > 3x above daytime (${dayVal})`,
+        );
+      }
+    } finally {
+      visualsGlb.dispose();
+    }
+  });
+
+  test('23. real world.json grounding: snack_stall, bike_rack, bus_bit fallbacks and GLBs sit flush on valid terrain outside buildings', async () => {
+    const newKinds: readonly VisualKind[] = ['snack_stall', 'bike_rack', 'bus_bit'];
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(60, 1, 0.12, 5000);
+    const env = createEnvironment();
+    const assets = makeMockAssets({
+      has: (id) =>
+        id === VISUAL_ASSET_IDS.snack_stall ||
+        id === VISUAL_ASSET_IDS.bike_rack ||
+        id === VISUAL_ASSET_IDS.bus_bit,
+      load: async () => makeMockGlb({ emissive: true }).gltf,
+    });
+
+    const visuals = new WorldInteractionVisuals(
+      { scene, world, assets, environment: env.port, camera },
+      false,
+      { includeExistingTransitProps: true },
+    );
+    try {
+      await visuals.whenSettled();
+
+      const mat4 = new Matrix4();
+      const pos = new Vector3();
+
+      for (const kind of newKinds) {
+        // 1. Procedural geometry local Box3.min.y must be flush at y = 0.
+        const fbMesh = visuals.getFallbackMesh(kind)!;
+        fbMesh.geometry.computeBoundingBox();
+        const localBox = fbMesh.geometry.boundingBox!;
+        assert.ok(
+          Math.abs(localBox.min.y) <= 0.005,
+          `${kind} procedural geometry min.y must be grounded at 0 (got ${localBox.min.y.toFixed(4)})`,
+        );
+        assert.ok(localBox.max.y > 1.2, `${kind} procedural height must be realistic (got ${localBox.max.y.toFixed(2)}m)`);
+
+        // 2. Every InstancedMesh instance rests on valid world.json ground, outside buildings.
+        assert.ok(fbMesh.count >= 3, `${kind} must place all real catalog transit spots (got ${fbMesh.count})`);
+        for (let i = 0; i < fbMesh.count; i++) {
+          fbMesh.getMatrixAt(i, mat4);
+          pos.setFromMatrixPosition(mat4);
+          const g = world.ground(pos.x, pos.z);
+          assert.ok(g !== null && Number.isFinite(g.y), `${kind}[${i}] (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) must have valid world.json ground`);
+          assert.ok(
+            Math.abs(pos.y - g.y) <= 0.01,
+            `${kind}[${i}] instance Y (${pos.y.toFixed(3)}) must match world.json ground Y (${g.y.toFixed(3)})`,
+          );
+          assert.equal(
+            world.buildingAt(pos.x, pos.z),
+            null,
+            `${kind}[${i}] (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) must not overlap any building`,
+          );
+        }
+
+        // 3. Every loaded GLB instance (with centered mock geometry) is auto-lifted so world Box3.min.y === ground.y.
+        const glbGroup = visuals.getGlbGroup(kind)!;
+        assert.equal(glbGroup.children.length, fbMesh.count);
+        for (const holder of glbGroup.children) {
+          holder.updateMatrixWorld(true);
+          const worldBox = new Box3().setFromObject(holder);
+          const g = world.ground(holder.position.x, holder.position.z)!;
+          assert.ok(
+            Math.abs(worldBox.min.y - g.y) <= 0.01,
+            `${kind} GLB ${holder.name} worldBox.min.y (${worldBox.min.y.toFixed(3)}) must sit flush on world.json ground (${g.y.toFixed(3)})`,
+          );
+        }
+      }
+    } finally {
+      visuals.dispose();
+    }
+    assert.equal(scene.children.length, 0);
   });
 });

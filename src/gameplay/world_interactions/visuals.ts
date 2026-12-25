@@ -21,7 +21,6 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Services } from '../../contracts/loop.ts';
 import { KIOSKS, MONUMENTS, SEATS, TRANSIT_SPOTS } from './catalog.ts';
-import type { StreetBoothSpot } from './catalog.ts';
 
 export type VisualKind =
   | 'vending'
@@ -30,7 +29,10 @@ export type VisualKind =
   | 'library_seat'
   | 'bench'
   | 'monument_plaque'
-  | 'photo_booth';
+  | 'photo_booth'
+  | 'snack_stall'
+  | 'bike_rack'
+  | 'bus_bit';
 
 export const VISUAL_ASSET_IDS: Readonly<Record<VisualKind, string>> = {
   vending: 'props.ku_vending_machine',
@@ -40,13 +42,16 @@ export const VISUAL_ASSET_IDS: Readonly<Record<VisualKind, string>> = {
   bench: 'props.ku_campus_bench',
   monument_plaque: 'props.ku_monument_plaque',
   photo_booth: 'props.ku_photo_booth',
+  snack_stall: 'props.ku_bungeoppang_cart',
+  bike_rack: 'props.ku_ddareungi_bike',
+  bus_bit: 'props.ku_bus_bit_kiosk',
 };
 
 /** Horizontal distance culling ceiling (metres) for loaded 3D GLB prop instances. */
 export const GLB_CULL_DISTANCE = 90;
 
 /** Strict fallback draw-call budget ceiling across all world_interactions procedural InstancedMeshes. */
-export const MAX_FALLBACK_DRAW_CALLS = 6;
+export const MAX_FALLBACK_DRAW_CALLS = 9;
 
 export type GlbLoadStatus = 'absent' | 'loading' | 'loaded' | 'failed';
 
@@ -61,10 +66,15 @@ export interface VisualSpotPlacement {
 }
 
 export interface WorldInteractionVisualsOptions {
-  /** Optional extra spot placements (e.g. testing photo_booth or custom spots). */
+  /** Optional extra spot placements (e.g. testing photo_booth, snack_stall, bike_rack, bus_bit, or custom spots). */
   readonly extraSpots?: readonly VisualSpotPlacement[];
   /** Override 90m GLB distance culling radius (metres). */
   readonly cullDistance?: number;
+  /**
+   * When true, also emit placements for `TRANSIT_SPOTS` marked `hasProp: true`
+   * (useful for standalone grounding/visual verification without duplicating district props by default).
+   */
+  readonly includeExistingTransitProps?: boolean;
 }
 
 export type VisualServices = Pick<Services, 'scene' | 'world'> &
@@ -131,6 +141,9 @@ const ALL_KINDS: readonly VisualKind[] = [
   'bench',
   'monument_plaque',
   'photo_booth',
+  'snack_stall',
+  'bike_rack',
+  'bus_bit',
 ];
 
 const TEXTURE_SLOTS = [
@@ -1450,6 +1463,706 @@ function buildPhotoBoothAsset(): ProceduralAsset {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/*  8. Street Snack Stall (crimson/cream awning + steel cart + warm showcase) */
+/* -------------------------------------------------------------------------- */
+
+function buildSnackStallAsset(): ProceduralAsset {
+  const R = {
+    awning: { x: 0, y: 0, w: 320, h: 160 },
+    steel: { x: 320, y: 0, w: 192, h: 160 },
+    showcase: { x: 0, y: 160, w: 256, h: 192 },
+    sign: { x: 256, y: 160, w: 256, h: 192 },
+    griddle: { x: 0, y: 352, w: 256, h: 160 },
+    wheel: { x: 256, y: 352, w: 256, h: 160 },
+  } as const;
+
+  const map = paintCanvasTexture(
+    (ctx) => {
+      // KU Crimson & warm cream striped canvas awning
+      const stripeW = 32;
+      for (let sx = 0; sx < R.awning.w; sx += stripeW) {
+        const isCrimson = Math.floor(sx / stripeW) % 2 === 0;
+        ctx.fillStyle = isCrimson ? '#9b1d34' : '#f8efe0';
+        ctx.fillRect(R.awning.x + sx, R.awning.y, stripeW, R.awning.h);
+      }
+      // Subtle fabric weave shading & gold lower valance accent
+      const awShade = ctx.createLinearGradient(0, R.awning.y, 0, R.awning.y + R.awning.h);
+      awShade.addColorStop(0, 'rgba(255,255,255,0.12)');
+      awShade.addColorStop(0.78, 'rgba(0,0,0,0.08)');
+      awShade.addColorStop(1, 'rgba(30,10,14,0.28)');
+      ctx.fillStyle = awShade;
+      ctx.fillRect(R.awning.x, R.awning.y, R.awning.w, R.awning.h);
+      ctx.fillStyle = '#e8b95c';
+      ctx.fillRect(R.awning.x, R.awning.y + R.awning.h - 14, R.awning.w, 6);
+
+      // Brushed stainless steel cart body
+      const st = ctx.createLinearGradient(R.steel.x, R.steel.y, R.steel.x + R.steel.w, R.steel.y + R.steel.h);
+      st.addColorStop(0, '#d2dae2');
+      st.addColorStop(0.5, '#b8c3ce');
+      st.addColorStop(1, '#9ca8b5');
+      ctx.fillStyle = st;
+      ctx.fillRect(R.steel.x, R.steel.y, R.steel.w, R.steel.h);
+      for (let y = 6; y < R.steel.h; y += 6) {
+        ctx.fillStyle = y % 12 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(50,60,70,0.08)';
+        ctx.fillRect(R.steel.x, R.steel.y + y, R.steel.w, 2);
+      }
+      ctx.strokeStyle = '#6c7782';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(R.steel.x + 6, R.steel.y + 6, R.steel.w - 12, R.steel.h - 12);
+
+      // Warm illuminated glass bungeoppang & hotteok showcase
+      const sg = ctx.createLinearGradient(R.showcase.x, R.showcase.y, R.showcase.x, R.showcase.y + R.showcase.h);
+      sg.addColorStop(0, '#ffe3a3');
+      sg.addColorStop(0.55, '#f2b152');
+      sg.addColorStop(1, '#c97c24');
+      ctx.fillStyle = sg;
+      ctx.fillRect(R.showcase.x, R.showcase.y, R.showcase.w, R.showcase.h);
+      // Interior stainless shelf + golden bungeoppang rows
+      for (const shelfY of [R.showcase.y + 84, R.showcase.y + 148]) {
+        ctx.fillStyle = '#8d98a3';
+        ctx.fillRect(R.showcase.x + 12, shelfY, R.showcase.w - 24, 8);
+        for (let b = 0; b < 5; b++) {
+          const bx = R.showcase.x + 36 + b * 44;
+          ctx.fillStyle = '#c8731d';
+          ctx.beginPath();
+          ctx.ellipse(bx, shelfY - 12, 16, 9, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#eab154';
+          ctx.beginPath();
+          ctx.ellipse(bx - 2, shelfY - 14, 11, 5, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Diagonal glass specular streak & warm top lamp strip
+      ctx.fillStyle = '#fff5d6';
+      ctx.fillRect(R.showcase.x + 14, R.showcase.y + 12, R.showcase.w - 28, 12);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(R.showcase.x + 22, R.showcase.y + 14);
+      ctx.lineTo(R.showcase.x + 64, R.showcase.y + 14);
+      ctx.lineTo(R.showcase.x + 18, R.showcase.y + 168);
+      ctx.lineTo(R.showcase.x + 12, R.showcase.y + 124);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#5f6b77';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(R.showcase.x + 4, R.showcase.y + 4, R.showcase.w - 8, R.showcase.h - 8);
+
+      // Front crimson & warm-cream menu signboard
+      ctx.fillStyle = '#86162b';
+      ctx.fillRect(R.sign.x, R.sign.y, R.sign.w, R.sign.h);
+      ctx.fillStyle = '#fff5e0';
+      ctx.fillRect(R.sign.x + 12, R.sign.y + 12, R.sign.w - 24, R.sign.h - 24);
+      ctx.fillStyle = '#9b1d34';
+      ctx.fillRect(R.sign.x + 12, R.sign.y + 12, R.sign.w - 24, 46);
+      ctx.fillStyle = '#fff9ee';
+      ctx.font = `900 24px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('안암 붕어빵 · 호떡', R.sign.x + R.sign.w / 2, R.sign.y + 44);
+      ctx.fillStyle = '#4a1d14';
+      ctx.font = `800 18px ${FONT_STACK}`;
+      ctx.fillText('팥 · 슈크림 3마리 ₩1,000', R.sign.x + R.sign.w / 2, R.sign.y + 98);
+      ctx.fillStyle = '#8b3e12';
+      ctx.font = `800 18px ${FONT_STACK}`;
+      ctx.fillText('꿀 씨앗호떡 ₩1,500', R.sign.x + R.sign.w / 2, R.sign.y + 132);
+      ctx.fillStyle = '#9b1d34';
+      ctx.font = `700 13px ${FONT_STACK}`;
+      ctx.fillText('갓 구운 따끈한 길거리 간식', R.sign.x + R.sign.w / 2, R.sign.y + 164);
+
+      // Cast-iron bungeoppang mold & hotteok griddle plate
+      ctx.fillStyle = '#262a30';
+      ctx.fillRect(R.griddle.x, R.griddle.y, R.griddle.w, R.griddle.h);
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 4; col++) {
+          const mx = R.griddle.x + 34 + col * 58;
+          const my = R.griddle.y + 42 + row * 66;
+          ctx.fillStyle = '#15181c';
+          ctx.beginPath();
+          ctx.ellipse(mx, my, 20, 12, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#555d66';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+      // Subtle burner heat slit along front griddle edge
+      ctx.fillStyle = '#e06324';
+      ctx.fillRect(R.griddle.x + 28, R.griddle.y + R.griddle.h - 14, R.griddle.w - 56, 6);
+
+      // Rubber cart wheel + spoked metallic hub
+      ctx.fillStyle = '#1d2024';
+      ctx.fillRect(R.wheel.x, R.wheel.y, R.wheel.w, R.wheel.h);
+      const wcx = R.wheel.x + R.wheel.w / 2;
+      const wcy = R.wheel.y + R.wheel.h / 2;
+      ctx.strokeStyle = '#aeb8c2';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, 54, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      for (let a = 0; a < 6; a++) {
+        const ang = (a * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(wcx - Math.cos(ang) * 52, wcy - Math.sin(ang) * 52);
+        ctx.lineTo(wcx + Math.cos(ang) * 52, wcy + Math.sin(ang) * 52);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#d4dce3';
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, 14, 0, Math.PI * 2);
+      ctx.fill();
+    },
+    [186, 84, 62],
+  );
+
+  const emissiveMap = paintCanvasTexture(
+    (ctx) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+      // Warm amber showcase interior glow (cozy night bungeoppang display!)
+      const sg = ctx.createLinearGradient(R.showcase.x, R.showcase.y, R.showcase.x, R.showcase.y + R.showcase.h);
+      sg.addColorStop(0, '#ffe8a8');
+      sg.addColorStop(0.6, '#ffba52');
+      sg.addColorStop(1, '#d97e24');
+      ctx.fillStyle = sg;
+      ctx.fillRect(R.showcase.x + 10, R.showcase.y + 10, R.showcase.w - 20, R.showcase.h - 20);
+      // Warm backlit front menu signboard
+      ctx.fillStyle = '#ffcf7d';
+      ctx.fillRect(R.sign.x + 14, R.sign.y + 14, R.sign.w - 28, R.sign.h - 28);
+      // Warm under-awning bulb glow band
+      ctx.fillStyle = '#ffbe66';
+      ctx.fillRect(R.awning.x + 12, R.awning.y + R.awning.h - 18, R.awning.w - 24, 12);
+      // Faint warm burner slit under griddle
+      ctx.fillStyle = '#ff6a22';
+      ctx.fillRect(R.griddle.x + 28, R.griddle.y + R.griddle.h - 14, R.griddle.w - 56, 6);
+    },
+    [255, 198, 108],
+  );
+
+  const parts: BufferGeometry[] = [];
+  // Two large cart wheels (radius 0.22m, center y = 0.22m -> grounded cleanly at y = 0)
+  for (const wx of [-0.78, 0.78]) {
+    const wheel = mapAllUVs(new CylinderGeometry(0.22, 0.22, 0.07, 12), R.wheel);
+    wheel.rotateZ(Math.PI / 2);
+    wheel.translate(wx, 0.22, -0.04);
+    parts.push(wheel);
+  }
+  const axle = mapBoxUVs(new BoxGeometry(1.56, 0.04, 0.04), { all: R.steel });
+  axle.translate(0, 0.22, -0.04);
+  parts.push(axle);
+
+  // Two front stabilizer legs (grounded at y = 0)
+  for (const lx of [-0.64, 0.64]) {
+    const leg = mapBoxUVs(new BoxGeometry(0.055, 0.24, 0.055), { all: R.steel });
+    leg.translate(lx, 0.12, 0.34);
+    parts.push(leg);
+  }
+
+  // Stainless steel cart cabinet + front illuminated menu apron
+  const cartBody = mapBoxUVs(new BoxGeometry(1.48, 0.66, 0.78), {
+    all: R.steel,
+    front: R.sign,
+  });
+  cartBody.translate(0, 0.56, 0);
+  parts.push(cartBody);
+
+  // Stainless worktop counter overhang + side push bar
+  const counter = mapBoxUVs(new BoxGeometry(1.58, 0.06, 0.86), { all: R.steel });
+  counter.translate(0, 0.91, 0);
+  const pushBar = mapBoxUVs(new BoxGeometry(0.04, 0.04, 0.62), { all: R.steel });
+  pushBar.translate(-0.84, 0.94, 0);
+  parts.push(counter, pushBar);
+
+  // Cast-iron bungeoppang mold & hotteok griddle unit (right half)
+  const griddle = mapBoxUVs(new BoxGeometry(0.62, 0.12, 0.48), {
+    all: R.steel,
+    top: R.griddle,
+    front: R.griddle,
+  });
+  griddle.translate(0.36, 1.0, -0.04);
+  parts.push(griddle);
+
+  // Warm illuminated glass bungeoppang showcase (left/front)
+  const showcase = mapBoxUVs(new BoxGeometry(0.76, 0.42, 0.44), {
+    all: R.steel,
+    front: R.showcase,
+    sides: R.showcase,
+    back: R.showcase,
+  });
+  showcase.translate(-0.32, 1.15, 0.1);
+  parts.push(showcase);
+
+  // 4 stainless canopy corner posts
+  for (const [px, pz] of [
+    [-0.73, -0.37],
+    [0.73, -0.37],
+    [-0.73, 0.37],
+    [0.73, 0.37],
+  ] as const) {
+    const post = mapBoxUVs(new BoxGeometry(0.045, 1.04, 0.045), { all: R.steel });
+    post.translate(px, 1.44, pz);
+    parts.push(post);
+  }
+
+  // Sloped crimson/cream striped canvas awning + front scalloped valance + hanging sign
+  const awningRoof = mapBoxUVs(new BoxGeometry(1.82, 0.09, 1.16), { all: R.awning });
+  awningRoof.rotateX(0.14);
+  awningRoof.translate(0, 2.04, 0.04);
+  const valance = mapBoxUVs(new BoxGeometry(1.82, 0.22, 0.04), { all: R.awning });
+  valance.translate(0, 1.88, 0.59);
+  const headerSign = mapBoxUVs(new BoxGeometry(1.12, 0.22, 0.05), {
+    all: R.steel,
+    front: R.sign,
+    back: R.sign,
+  });
+  headerSign.translate(0, 1.76, 0.39);
+  parts.push(awningRoof, valance, headerSign);
+
+  const material = new MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    emissive: new Color(0xffffff),
+    emissiveMap,
+    emissiveIntensity: 0.18,
+    roughness: 0.42,
+    metalness: 0.32,
+  });
+  material.name = 'world_interactions/snack_stall_fallback';
+
+  return {
+    geometry: merge(parts),
+    material,
+    textures: [map, emissiveMap],
+    emissive: { day: 0.18, night: 1.85 },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  9. Seoul Ddareungi Bike Rack (white frames + emerald baskets/chain guard) */
+/* -------------------------------------------------------------------------- */
+
+function buildBikeRackAsset(): ProceduralAsset {
+  const R = {
+    whiteFrame: { x: 0, y: 0, w: 192, h: 192 },
+    emerald: { x: 192, y: 0, w: 192, h: 192 },
+    tire: { x: 384, y: 0, w: 128, h: 192 },
+    dock: { x: 0, y: 192, w: 256, h: 192 },
+    sign: { x: 256, y: 192, w: 256, h: 192 },
+    saddle: { x: 0, y: 384, w: 512, h: 128 },
+  } as const;
+
+  const map = paintCanvasTexture(
+    (ctx) => {
+      // Crisp satin Seoul Ddareungi white frame tubing with signature green decal
+      const wg = ctx.createLinearGradient(0, 0, 192, 192);
+      wg.addColorStop(0, '#ffffff');
+      wg.addColorStop(0.5, '#eef3f6');
+      wg.addColorStop(1, '#dce4ea');
+      ctx.fillStyle = wg;
+      ctx.fillRect(R.whiteFrame.x, R.whiteFrame.y, R.whiteFrame.w, R.whiteFrame.h);
+      ctx.fillStyle = '#0ca86b';
+      ctx.fillRect(R.whiteFrame.x, R.whiteFrame.y + 84, R.whiteFrame.w, 18);
+
+      // Signature emerald-green wire basket & chain cover
+      const eg = ctx.createLinearGradient(R.emerald.x, R.emerald.y, R.emerald.x + R.emerald.w, R.emerald.y + R.emerald.h);
+      eg.addColorStop(0, '#14b878');
+      eg.addColorStop(0.5, '#0ca368');
+      eg.addColorStop(1, '#088755');
+      ctx.fillStyle = eg;
+      ctx.fillRect(R.emerald.x, R.emerald.y, R.emerald.w, R.emerald.h);
+      ctx.strokeStyle = 'rgba(220, 255, 240, 0.28)';
+      ctx.lineWidth = 2;
+      for (let gx = 16; gx < R.emerald.w; gx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(R.emerald.x + gx, R.emerald.y);
+        ctx.lineTo(R.emerald.x + gx, R.emerald.y + R.emerald.h);
+        ctx.stroke();
+      }
+      for (let gy = 16; gy < R.emerald.h; gy += 16) {
+        ctx.beginPath();
+        ctx.moveTo(R.emerald.x, R.emerald.y + gy);
+        ctx.lineTo(R.emerald.x + R.emerald.w, R.emerald.y + gy);
+        ctx.stroke();
+      }
+
+      // Dark rubber bicycle tire & silver alloy rim
+      ctx.fillStyle = '#1b2026';
+      ctx.fillRect(R.tire.x, R.tire.y, R.tire.w, R.tire.h);
+      const tcx = R.tire.x + R.tire.w / 2;
+      const tcy = R.tire.y + R.tire.h / 2;
+      ctx.strokeStyle = '#c4ced6';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(tcx, tcy, 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 8; s++) {
+        const ang = (s * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(tcx - Math.cos(ang) * 42, tcy - Math.sin(ang) * 42);
+        ctx.lineTo(tcx + Math.cos(ang) * 42, tcy + Math.sin(ang) * 42);
+        ctx.stroke();
+      }
+
+      // Charcoal steel smart-dock rail & bollard with green QR status LED
+      ctx.fillStyle = '#313942';
+      ctx.fillRect(R.dock.x, R.dock.y, R.dock.w, R.dock.h);
+      ctx.strokeStyle = '#5e6b78';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(R.dock.x + 6, R.dock.y + 6, R.dock.w - 12, R.dock.h - 12);
+      ctx.fillStyle = '#0ca368';
+      ctx.fillRect(R.dock.x + 24, R.dock.y + 24, R.dock.w - 48, 28);
+      ctx.fillStyle = '#38f5a3';
+      ctx.fillRect(R.dock.x + 48, R.dock.y + 32, R.dock.w - 96, 12);
+
+      // Seoul Bike 따릉이 station signboard
+      ctx.fillStyle = '#f5faf8';
+      ctx.fillRect(R.sign.x, R.sign.y, R.sign.w, R.sign.h);
+      ctx.fillStyle = '#0ca368';
+      ctx.fillRect(R.sign.x, R.sign.y, R.sign.w, 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 26px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('따릉이', R.sign.x + R.sign.w / 2, R.sign.y + 39);
+      ctx.fillStyle = '#0f6e49';
+      ctx.font = `800 18px ${FONT_STACK}`;
+      ctx.fillText('SEOUL BIKE', R.sign.x + R.sign.w / 2, R.sign.y + 92);
+      // Simple emerald bicycle icon + QR rental hint
+      ctx.strokeStyle = '#0ca368';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(R.sign.x + 92, R.sign.y + 132, 16, 0, Math.PI * 2);
+      ctx.arc(R.sign.x + 164, R.sign.y + 132, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#24303a';
+      ctx.font = `700 14px ${FONT_STACK}`;
+      ctx.fillText('QR 대여 · 반납 거치대', R.sign.x + R.sign.w / 2, R.sign.y + 174);
+
+      // Matte charcoal saddle & handlebar grip hardware
+      ctx.fillStyle = '#242a30';
+      ctx.fillRect(R.saddle.x, R.saddle.y, R.saddle.w, R.saddle.h);
+    },
+    [32, 168, 114],
+  );
+
+  const emissiveMap = paintCanvasTexture(
+    (ctx) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+      // Smart dock green lock-ready LED bar
+      ctx.fillStyle = '#38f5a3';
+      ctx.fillRect(R.dock.x + 48, R.dock.y + 32, R.dock.w - 96, 12);
+      // Station totem illuminated emerald header + subtle backlit info box
+      ctx.fillStyle = '#42e8a0';
+      ctx.fillRect(R.sign.x + 8, R.sign.y + 8, R.sign.w - 16, 44);
+      ctx.fillStyle = '#b4ffe0';
+      ctx.fillRect(R.sign.x + 20, R.sign.y + 66, R.sign.w - 40, 108);
+    },
+    [90, 235, 170],
+  );
+
+  const parts: BufferGeometry[] = [];
+  // Grounded heavy base docking rail (min.y = 0)
+  const dockRail = mapBoxUVs(new BoxGeometry(2.44, 0.07, 0.34), { all: R.dock });
+  dockRail.translate(-0.06, 0.035, -0.56);
+  parts.push(dockRail);
+
+  // Right-side Seoul Bike station totem post + signboard (grounded at y = 0)
+  const totemPost = mapBoxUVs(new BoxGeometry(0.14, 1.56, 0.14), { all: R.dock });
+  totemPost.translate(1.16, 0.78, -0.56);
+  const totemCap = mapBoxUVs(new BoxGeometry(0.24, 0.14, 0.18), { all: R.emerald });
+  totemCap.translate(1.16, 1.61, -0.56);
+  const totemSign = mapBoxUVs(new BoxGeometry(0.42, 0.56, 0.06), {
+    all: R.emerald,
+    front: R.sign,
+    back: R.sign,
+  });
+  totemSign.translate(1.16, 1.24, -0.52);
+  parts.push(totemPost, totemCap, totemSign);
+
+  // 3 docked Seoul Ddareungi bikes (white step-through frame + emerald basket & chain cover)
+  const bikeXs = [-0.82, -0.1, 0.62];
+  for (const bx of bikeXs) {
+    // Individual smart-lock docking bollard
+    const bollard = mapBoxUVs(new BoxGeometry(0.12, 0.58, 0.14), { all: R.dock, front: R.dock, top: R.dock });
+    bollard.translate(bx, 0.32, -0.6);
+    parts.push(bollard);
+
+    // Front & rear bicycle wheels (radius 0.29m, center y = 0.29m -> min.y = 0)
+    const wheelF = mapAllUVs(new CylinderGeometry(0.29, 0.29, 0.055, 12), R.tire);
+    wheelF.rotateZ(Math.PI / 2);
+    wheelF.translate(bx, 0.29, -0.34);
+    const wheelR = mapAllUVs(new CylinderGeometry(0.29, 0.29, 0.055, 12), R.tire);
+    wheelR.rotateZ(Math.PI / 2);
+    wheelR.translate(bx, 0.29, 0.48);
+    parts.push(wheelF, wheelR);
+
+    // Signature white step-through frame tubes
+    const forkTube = mapBoxUVs(new BoxGeometry(0.05, 0.56, 0.055), { all: R.whiteFrame });
+    forkTube.rotateX(-0.24);
+    forkTube.translate(bx, 0.56, -0.28);
+    const downTube = mapBoxUVs(new BoxGeometry(0.048, 0.055, 0.62), { all: R.whiteFrame });
+    downTube.rotateX(0.42);
+    downTube.translate(bx, 0.44, 0.02);
+    const seatTube = mapBoxUVs(new BoxGeometry(0.048, 0.52, 0.048), { all: R.whiteFrame });
+    seatTube.rotateX(-0.18);
+    seatTube.translate(bx, 0.56, 0.24);
+    const rearStay = mapBoxUVs(new BoxGeometry(0.07, 0.04, 0.36), { all: R.whiteFrame });
+    rearStay.rotateX(0.35);
+    rearStay.translate(bx, 0.38, 0.38);
+    parts.push(forkTube, downTube, seatTube, rearStay);
+
+    // Signature emerald-green front basket, chain guard & rear mudguard accent
+    const basket = mapBoxUVs(new BoxGeometry(0.27, 0.21, 0.22), { all: R.emerald });
+    basket.translate(bx, 0.78, -0.38);
+    const chainGuard = mapBoxUVs(new BoxGeometry(0.075, 0.14, 0.44), { all: R.emerald });
+    chainGuard.translate(bx + 0.02, 0.31, 0.31);
+    const rearFender = mapBoxUVs(new BoxGeometry(0.065, 0.04, 0.3), { all: R.emerald });
+    rearFender.translate(bx, 0.6, 0.48);
+    parts.push(basket, chainGuard, rearFender);
+
+    // Matte charcoal handlebar crossbar & saddle
+    const handlebar = mapBoxUVs(new BoxGeometry(0.46, 0.036, 0.04), { all: R.saddle });
+    handlebar.translate(bx, 0.9, -0.24);
+    const saddle = mapBoxUVs(new BoxGeometry(0.14, 0.055, 0.22), { all: R.saddle });
+    saddle.translate(bx, 0.84, 0.26);
+    parts.push(handlebar, saddle);
+  }
+
+  const material = new MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    emissive: new Color(0xffffff),
+    emissiveMap,
+    emissiveIntensity: 0.12,
+    roughness: 0.46,
+    metalness: 0.26,
+  });
+  material.name = 'world_interactions/bike_rack_fallback';
+
+  return {
+    geometry: merge(parts),
+    material,
+    textures: [map, emissiveMap],
+    emissive: { day: 0.12, night: 1.15 },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  10. Seoul Bus BIT Kiosk (charcoal pillar + Seoul Blue cap + LED arrivals) */
+/* -------------------------------------------------------------------------- */
+
+function buildBusBitAsset(): ProceduralAsset {
+  const R = {
+    charcoal: { x: 0, y: 0, w: 192, h: 256 },
+    seoulBlue: { x: 192, y: 0, w: 320, h: 128 },
+    ledScreen: { x: 192, y: 128, w: 320, h: 256 },
+    lowerPanel: { x: 0, y: 256, w: 192, h: 256 },
+    trim: { x: 192, y: 384, w: 320, h: 128 },
+  } as const;
+
+  const map = paintCanvasTexture(
+    (ctx) => {
+      // Matte dark charcoal Seoul BIT structural pillar
+      const cg = ctx.createLinearGradient(0, 0, 192, 256);
+      cg.addColorStop(0, '#2c323b');
+      cg.addColorStop(0.5, '#22272f');
+      cg.addColorStop(1, '#191d24');
+      ctx.fillStyle = cg;
+      ctx.fillRect(R.charcoal.x, R.charcoal.y, R.charcoal.w, R.charcoal.h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(R.charcoal.x + 8, R.charcoal.y + 8, R.charcoal.w - 16, R.charcoal.h - 16);
+
+      // Iconic Seoul Bus Blue top cap & bus-stop header badge
+      const bg = ctx.createLinearGradient(R.seoulBlue.x, R.seoulBlue.y, R.seoulBlue.x + R.seoulBlue.w, R.seoulBlue.y + R.seoulBlue.h);
+      bg.addColorStop(0, '#2468c8');
+      bg.addColorStop(0.5, '#1954ad');
+      bg.addColorStop(1, '#12408a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(R.seoulBlue.x, R.seoulBlue.y, R.seoulBlue.w, R.seoulBlue.h);
+      ctx.fillStyle = '#8cc2ff';
+      ctx.fillRect(R.seoulBlue.x + 12, R.seoulBlue.y + 12, R.seoulBlue.w - 24, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 32px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('SEOUL BUS · BIT', R.seoulBlue.x + R.seoulBlue.w / 2, R.seoulBlue.y + 66);
+      ctx.fillStyle = '#cfe5ff';
+      ctx.font = `700 18px ${FONT_STACK}`;
+      ctx.fillText('안암 · 고려대 정류소', R.seoulBlue.x + R.seoulBlue.w / 2, R.seoulBlue.y + 102);
+
+      // High-contrast LED arrival display (amber & emerald-green Seoul BIT rows)
+      ctx.fillStyle = '#141920';
+      ctx.fillRect(R.ledScreen.x, R.ledScreen.y, R.ledScreen.w, R.ledScreen.h);
+      ctx.fillStyle = '#080b0f';
+      ctx.fillRect(R.ledScreen.x + 12, R.ledScreen.y + 12, R.ledScreen.w - 24, R.ledScreen.h - 24);
+      // Top green LED header bar
+      ctx.fillStyle = '#12261c';
+      ctx.fillRect(R.ledScreen.x + 16, R.ledScreen.y + 16, R.ledScreen.w - 32, 32);
+      ctx.fillStyle = '#48f290';
+      ctx.font = `800 17px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('버스 도착 예정 정보 · 21:30', R.ledScreen.x + R.ledScreen.w / 2, R.ledScreen.y + 38);
+
+      // 3 authentic Seoul bus arrival rows
+      const rows: readonly [string, string, string, string, string][] = [
+        ['#2672d6', '273', '곧 도착', '#ffb833', '여유'],
+        ['#2672d6', '144', '4분 [2전]', '#ffb833', '보통'],
+        ['#28a85c', '성북04', '2분 [1전]', '#4df28b', '곧'],
+      ];
+      for (let i = 0; i < rows.length; i++) {
+        const [badgeBg, route, eta, etaColor, crowd] = rows[i]!;
+        const ry = R.ledScreen.y + 60 + i * 48;
+        ctx.fillStyle = '#11161d';
+        ctx.fillRect(R.ledScreen.x + 18, ry, R.ledScreen.w - 36, 40);
+        // Route number pill
+        ctx.fillStyle = badgeBg;
+        ctx.fillRect(R.ledScreen.x + 24, ry + 6, 76, 28);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 17px ${FONT_STACK}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(route, R.ledScreen.x + 62, ry + 26);
+        // Amber/green LED ETA text
+        ctx.fillStyle = etaColor;
+        ctx.font = `800 19px ${FONT_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(eta, R.ledScreen.x + 112, ry + 27);
+        // Right congestion badge
+        ctx.fillStyle = '#4df28b';
+        ctx.font = `700 15px ${FONT_STACK}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(crowd, R.ledScreen.x + R.ledScreen.w - 28, ry + 26);
+      }
+
+      // Bottom amber LED ticker strip
+      ctx.fillStyle = '#1c1509';
+      ctx.fillRect(R.ledScreen.x + 18, R.ledScreen.y + 206, R.ledScreen.w - 36, 28);
+      ctx.fillStyle = '#ffae2b';
+      ctx.font = `700 14px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('저상버스 운행중 · 교통카드 태그', R.ledScreen.x + R.ledScreen.w / 2, R.ledScreen.y + 225);
+
+      // Lower panel: backlit route strip + speaker louvers
+      ctx.fillStyle = '#252b34';
+      ctx.fillRect(R.lowerPanel.x, R.lowerPanel.y, R.lowerPanel.w, R.lowerPanel.h);
+      ctx.fillStyle = '#d9e6f5';
+      ctx.fillRect(R.lowerPanel.x + 22, R.lowerPanel.y + 24, R.lowerPanel.w - 44, 104);
+      ctx.fillStyle = '#1b5bb8';
+      ctx.fillRect(R.lowerPanel.x + 22, R.lowerPanel.y + 24, R.lowerPanel.w - 44, 24);
+      ctx.fillStyle = '#28a85c';
+      ctx.fillRect(R.lowerPanel.x + 36, R.lowerPanel.y + 68, R.lowerPanel.w - 72, 8);
+      ctx.fillStyle = '#1b5bb8';
+      ctx.fillRect(R.lowerPanel.x + 36, R.lowerPanel.y + 92, R.lowerPanel.w - 72, 8);
+      // Speaker grille slits
+      ctx.fillStyle = '#14181e';
+      for (let i = 0; i < 7; i++) {
+        ctx.fillRect(R.lowerPanel.x + 36, R.lowerPanel.y + 154 + i * 11, R.lowerPanel.w - 72, 5);
+      }
+
+      // Gunmetal bezel & bolted base trim
+      ctx.fillStyle = '#3c444e';
+      ctx.fillRect(R.trim.x, R.trim.y, R.trim.w, R.trim.h);
+      ctx.strokeStyle = '#626d7a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(R.trim.x + 6, R.trim.y + 6, R.trim.w - 12, R.trim.h - 12);
+    },
+    [36, 48, 64],
+  );
+
+  const emissiveMap = paintCanvasTexture(
+    (ctx) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+      // Illuminated Seoul Blue top cap fascia
+      ctx.fillStyle = '#4a94ff';
+      ctx.fillRect(R.seoulBlue.x + 12, R.seoulBlue.y + 12, R.seoulBlue.w - 24, R.seoulBlue.h - 24);
+      // Bright amber & green LED arrival rows inside black matrix
+      ctx.fillStyle = '#48f290';
+      ctx.fillRect(R.ledScreen.x + 22, R.ledScreen.y + 20, R.ledScreen.w - 44, 24);
+      const rowGlows = ['#ffb833', '#ffb833', '#4df28b'] as const;
+      for (let i = 0; i < 3; i++) {
+        const ry = R.ledScreen.y + 64 + i * 48;
+        ctx.fillStyle = i < 2 ? '#4d98ff' : '#3ee082';
+        ctx.fillRect(R.ledScreen.x + 24, ry + 2, 76, 28);
+        ctx.fillStyle = rowGlows[i]!;
+        ctx.fillRect(R.ledScreen.x + 110, ry + 6, 178, 22);
+      }
+      ctx.fillStyle = '#ffae2b';
+      ctx.fillRect(R.ledScreen.x + 22, R.ledScreen.y + 210, R.ledScreen.w - 44, 20);
+      // Gentle lower backlit route-map panel
+      ctx.fillStyle = '#6898cc';
+      ctx.fillRect(R.lowerPanel.x + 24, R.lowerPanel.y + 26, R.lowerPanel.w - 48, 100);
+    },
+    [255, 190, 80],
+  );
+
+  const parts: BufferGeometry[] = [];
+  // Heavy bolted gunmetal plinth base (grounded at y = 0)
+  const base = mapBoxUVs(new BoxGeometry(0.64, 0.12, 0.42), { all: R.trim });
+  base.translate(0, 0.06, 0);
+  parts.push(base);
+
+  // Lower charcoal pillar with route diagram & speaker panel
+  const lowerCol = mapBoxUVs(new BoxGeometry(0.46, 0.92, 0.24), {
+    all: R.charcoal,
+    front: R.lowerPanel,
+    back: R.lowerPanel,
+  });
+  lowerCol.translate(0, 0.58, 0);
+  parts.push(lowerCol);
+
+  // Left & right vertical gunmetal structural side fins
+  for (const sx of [-0.275, 0.275]) {
+    const fin = mapBoxUVs(new BoxGeometry(0.05, 2.08, 0.28), { all: R.trim });
+    fin.translate(sx, 1.16, 0);
+    parts.push(fin);
+  }
+
+  // Upper dark charcoal LED arrival screen housing
+  const displayBox = mapBoxUVs(new BoxGeometry(0.54, 1.06, 0.26), {
+    all: R.charcoal,
+    front: R.ledScreen,
+    back: R.lowerPanel,
+  });
+  displayBox.translate(0, 1.57, 0);
+  parts.push(displayBox);
+
+  // Protective top visor hood & bottom screen bezel lip
+  const visor = mapBoxUVs(new BoxGeometry(0.58, 0.05, 0.14), { all: R.charcoal });
+  visor.translate(0, 2.09, 0.16);
+  const lip = mapBoxUVs(new BoxGeometry(0.58, 0.04, 0.09), { all: R.trim });
+  lip.translate(0, 1.05, 0.14);
+  parts.push(visor, lip);
+
+  // Iconic Seoul Blue top header cap + beveled crown + roof GPS antenna
+  const blueCap = mapBoxUVs(new BoxGeometry(0.6, 0.28, 0.3), { all: R.seoulBlue });
+  blueCap.translate(0, 2.24, 0);
+  const crown = mapBoxUVs(new BoxGeometry(0.54, 0.07, 0.26), { all: R.seoulBlue });
+  crown.translate(0, 2.415, 0);
+  const antenna = mapAllUVs(new CylinderGeometry(0.018, 0.024, 0.14, 8), R.trim);
+  antenna.translate(0.16, 2.5, -0.04);
+  parts.push(blueCap, crown, antenna);
+
+  const material = new MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    emissive: new Color(0xffffff),
+    emissiveMap,
+    emissiveIntensity: 0.32,
+    roughness: 0.38,
+    metalness: 0.34,
+  });
+  material.name = 'world_interactions/bus_bit_fallback';
+
+  return {
+    geometry: merge(parts),
+    material,
+    textures: [map, emissiveMap],
+    emissive: { day: 0.32, night: 2.05 },
+  };
+}
+
 function createProceduralAsset(kind: VisualKind): ProceduralAsset {
   switch (kind) {
     case 'vending':
@@ -1466,6 +2179,12 @@ function createProceduralAsset(kind: VisualKind): ProceduralAsset {
       return buildMonumentPlaqueAsset();
     case 'photo_booth':
       return buildPhotoBoothAsset();
+    case 'snack_stall':
+      return buildSnackStallAsset();
+    case 'bike_rack':
+      return buildBikeRackAsset();
+    case 'bus_bit':
+      return buildBusBitAsset();
   }
 }
 
@@ -1536,6 +2255,7 @@ function disposeResourceSets(
 function collectCatalogSpots(
   s: Pick<Services, 'world'>,
   extraSpots?: readonly VisualSpotPlacement[],
+  includeExistingTransitProps = false,
 ): Map<VisualKind, VisualSpotPlacement[]> {
   const byKind = new Map<VisualKind, VisualSpotPlacement[]>();
   for (const k of ALL_KINDS) byKind.set(k, []);
@@ -1582,9 +2302,21 @@ function collectCatalogSpots(
   }
 
   for (const t of TRANSIT_SPOTS) {
-    if (t.kind !== 'photo_booth' || t.hasProp) continue;
-    const booth = t as StreetBoothSpot;
-    placeBehind(booth.id, 'photo_booth', booth.at, booth.yaw, 0.85);
+    if (t.hasProp && !includeExistingTransitProps) continue;
+    switch (t.kind) {
+      case 'photo_booth':
+        placeBehind(t.id, 'photo_booth', t.at, t.yaw, 0.85);
+        break;
+      case 'snack_stall':
+        placeBehind(t.id, 'snack_stall', t.at, t.yaw, 0.9);
+        break;
+      case 'bike':
+        placeBehind(t.id, 'bike_rack', t.at, t.yaw, 0.9);
+        break;
+      case 'bit':
+        placeBehind(t.id, 'bus_bit', t.at, t.yaw, 0.85);
+        break;
+    }
   }
 
   if (extraSpots) {
@@ -1600,7 +2332,7 @@ function collectCatalogSpots(
  * 3D visuals for `world_interactions` spots:
  * - Upgrades to real async GLB models (`props.ku_*`) whenever `s.assets.has(assetId)` is true,
  *   with 90m distance culling, `castShadow = false`, `receiveShadow = true`, and zero-leak dispose.
- * - Falls back to multi-part procedural CanvasTexture + EmissiveMap InstancedMeshes (strictly <= 6
+ * - Falls back to multi-part procedural CanvasTexture + EmissiveMap InstancedMeshes (strictly <= 9
  *   fallback draw calls, 0 PointLights) synchronized to `s.environment.night`.
  */
 export class WorldInteractionVisuals {
@@ -1625,7 +2357,7 @@ export class WorldInteractionVisuals {
       return;
     }
 
-    const byKind = collectCatalogSpots(s, options.extraSpots);
+    const byKind = collectCatalogSpots(s, options.extraSpots, options.includeExistingTransitProps ?? false);
     const created: InstancedMesh[] = [];
     const m = new Matrix4();
     const q = new Quaternion();
@@ -1789,7 +2521,7 @@ export class WorldInteractionVisuals {
     }
   }
 
-  /** Number of currently visible fallback InstancedMesh draw calls (strictly <= 6). */
+  /** Number of currently visible fallback InstancedMesh draw calls (strictly <= 9). */
   get drawCalls(): number {
     let count = 0;
     for (const fb of this.fallbacks.values()) {
