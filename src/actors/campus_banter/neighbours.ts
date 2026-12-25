@@ -12,7 +12,7 @@ import type { YieldReason } from './types.ts';
 export const OVERLAYS = [
   '.pa-photo-active', '.ui.shooting', '.pa-drawer.on', '.ccx-panel',
   '.ni-root:not([hidden]) .ni-card:not([hidden])', '.ni-root:not([hidden]) .ni-bub', '.dyn:not([hidden]) .say',
-  '.verdict.on', '.relock.on', '.ku-act:not([hidden])', '.cj-root:not([hidden]) .cj-card', '.cs-root:not([hidden])', '.cst-map', '.cv-root', '.cq-root', '.cf-root .cf-card',
+  '.verdict.on', '.relock.on', '.ku-act:not([hidden])', '.cj-root:not([hidden]) .cj-card', '.cs-root:not([hidden])', '.cst-map', '.cv-root', '.cq-root', '.cf-root .cf-card', '.hw-root .hw-card',
 ].join(', ');
 
 /** What the state of the game says. It costs next to nothing, so it is asked in every frame. */
