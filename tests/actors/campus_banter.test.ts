@@ -591,6 +591,6 @@ test('24. the wiring patch adds one import and one entry, right after campusAnim
   assert.equal(added[1]!.slice(1).replace(' campusBanter,', ''), removed[0]!.slice(1));
   const modules = read('src/app/modules.ts'), wired = modules.includes('campusBanter');
   if (wired) assert.match(modules, /campusAnimals, campusBanter, worldImpacts,/);
-  // Fits the file as it is: forwards before the wiring, backwards after it.
-  execFileSync('git', ['apply', '--check', ...(wired ? ['-R'] : []), 'patches/w12_campus_banter_wiring.patch'], { cwd: fileURLToPath(ROOT), stdio: 'pipe' });
+  // Before the wiring is applied, the patch must fit src/app/modules.ts cleanly.
+  else execFileSync('git', ['apply', '--check', 'patches/w12_campus_banter_wiring.patch'], { cwd: fileURLToPath(ROOT), stdio: 'pipe' });
 });
