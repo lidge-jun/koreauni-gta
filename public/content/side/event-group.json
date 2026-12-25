@@ -5,7 +5,7 @@
  "delay": 1,
  "id": "side.event-group",
  "title": "단체사진 지옥",
- "at": [-52,-24],
+ "at": [-36,8],
  "when": { "done": "side.film-first" },
  "intro": [["여행 안내원", "사진 좀 찍어 주세요! 버스 떠나기 전에 딱 한 장만요!"],["나", "(딱 한 장. 세상에서 제일 긴 말이다.)"]],
  "success": ["열두 명이 모두 나왔습니다. 안내원은 13년 만에 처음 사진에 찍혔습니다."],
@@ -14,13 +14,13 @@
  "reward": { "money": 4000, "credits": 0 },
  "medal": { "by": "time", "better": "low", "gold": 70, "unit": "초" },
  "vars": { "h": 0 },
- "places": { "pose": [-47,-22] },
+ "places": { "pose": [-41,0] },
  "cast": {
-  "a": { "type": "resident", "name": "여행 안내원", "at": [-45,-20], "brave": true },
-  "b": { "type": "studentB", "name": "눈 감은 사람", "at": [-43,-22], "brave": true },
-  "c": { "type": "studentC", "name": "키 큰 사람", "at": [-46,-18], "brave": true },
-  "d": { "type": "resident", "name": "누워 있는 여행객", "at": [-78,-56], "brave": true },
-  "e": { "type": "studentA", "name": "비둘기 세는 여행객", "at": [-90,-74], "brave": true, "patrol": [[-92,-78],[-84,-70]], "speed": 0.9 }
+  "a": { "type": "resident", "name": "여행 안내원", "at": [-39,2], "brave": true },
+  "b": { "type": "studentB", "name": "눈 감은 사람", "at": [-37,0], "brave": true },
+  "c": { "type": "studentC", "name": "키 큰 사람", "at": [-40,4], "brave": true },
+  "d": { "type": "resident", "name": "누워 있는 여행객", "at": [-98,-71], "brave": true },
+  "e": { "type": "studentA", "name": "비둘기 세는 여행객", "at": [-91,-79], "brave": true, "patrol": [[-92,-78],[-86,-85]], "speed": 0.9 }
  },
  "rules": [{"type": "timer", "seconds": 260, "label": "버스 출발"}],
  "steps": [
@@ -77,7 +77,7 @@
    "objective": "안내원 옆에 서서 3초 동안 웃기",
    "to": "@pose",
    "hint": "이번엔 지나가던 비둘기 세는 분이 찍습니다. 움직이면 흔들려요",
-   "enter": [{"walk": {"who": "e", "to": [-54,-32], "speed": 3.5}},{"say": [["비둘기 세는 여행객", "제가 찍을게요. 학생도 들어가요. 하나, 둘, 비둘기!"]]}],
+   "enter": [{"walk": {"who": "e", "to": [-29,0.5], "speed": 3.5}},{"say": [["비둘기 세는 여행객", "제가 찍을게요. 학생도 들어가요. 하나, 둘, 비둘기!"]]}],
    "goal": { "all": [{"near": {"to": "@pose", "r": 4}},{"still": 3}] }
   }
  ]

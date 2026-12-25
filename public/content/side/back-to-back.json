@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.back-to-back",
  "title": "등 뒤의 펜팔",
- "at": [-45,-28],
+ "at": [-42,1.5],
  "prompt": "벤치 밑의 편지 줍기",
  "when": { "done": "story.s4-train" },
  "medal": { "by": "time", "better": "low", "gold": 280, "unit": "초" },
@@ -14,7 +14,7 @@
  "cast": {
   "g": { "type": "studentA", "name": "초록 가방", "at": [-140,-122], "brave": true },
   "b": { "type": "studentC", "name": "파란 모자", "at": [-19,-290], "brave": true },
-  "o": { "type": "resident", "name": "벤치 할아버지", "at": [-43,-30], "brave": true }
+  "o": { "type": "resident", "name": "벤치 할아버지", "at": [-40,-0.5], "brave": true }
  },
  "steps": [
   {
@@ -87,8 +87,8 @@
    "id": "w4",
    "objective": "광장의 벤치로 돌아가기",
    "checkpoint": true,
-   "to": [-47,-30],
-   "goal": { "near": {"to": [-47,-30], "r": 4} },
+   "to": [-44,-0.5],
+   "goal": { "near": {"to": [-44,-0.5], "r": 4} },
    "on": [
     { "when": {"after": 7}, "do": [{"say": [["초록 가방", "(뒤에서) 거기서 기다리면 되나요? 저는 늘 뒤쪽에 앉아요!"]]}] },
     { "when": {"after": 17}, "do": [{"say": [["파란 모자", "(반대쪽에서) 저는 늘 앞쪽이요!"]]}] }

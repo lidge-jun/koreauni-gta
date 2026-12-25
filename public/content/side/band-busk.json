@@ -2,30 +2,91 @@
  "format": 1,
  "id": "side.band-busk",
  "title": "눈치 버스킹",
- "at": [-298,196],
+ "at": [-297.5,198],
  "prompt": "후문에서 몰래 공연하기",
- "when": { "done": "story.s1-shout" },
- "intro": [["베이스", "여기 공연 금지 구역이래요. 조교가 볼 때만 안 하면 되죠."],["드러머", "조교가 돌아서면 치고, 돌아보면 악보 떨어뜨린 사람 하기!"]],
+ "when": {"done": "story.s1-shout"},
+ "vars": {"p": 0, "there": 0, "flyer": 0},
+ "intro": [["베이스","여기 공연 금지 구역이래요. 조교가 볼 때만 안 하면 되죠."],["드러머","조교가 돌아서면 치고, 돌아보면 악보 떨어뜨린 사람 하기!"]],
  "success": ["공연 성공. 조교는 끝까지 악보를 줍는 사람들만 봤습니다. 본인 악보도요."],
  "gold": ["조교가 돌아서서 박자를 맞추고 있었습니다. 어깨가 증거입니다."],
- "fail": { "seen": "눈이 마주쳤습니다. 베이스가 \"라디오예요\"라고 했습니다. 안 통했습니다.", "time": "관객이 하나둘 떠났습니다. 비둘기만 남았습니다.", "downed": "무대 매너가 과했습니다.", "caught": "앵콜은 상담실에서 했습니다." },
- "reward": { "money": 10000, "credits": 0, "flags": ["cap-radio3"], "note": "라디오에 새 방송이 나옵니다" },
- "medal": { "by": "time", "better": "low", "gold": 95, "unit": "초" },
- "vars": { "p": 0 },
- "cast": {
-  "gu": { "type": "assistant", "name": "야간 조교", "at": [-306,205], "brave": true, "yaw": 2.6 },
-  "b": { "type": "studentA", "name": "베이스", "at": [-295.6,197.7], "brave": true },
-  "d": { "type": "studentC", "name": "드러머", "at": [-300,193], "brave": true }
+ "fail": {"seen": "눈이 마주쳤습니다. 베이스가 \"라디오예요\"라고 했습니다. 안 통했습니다.", "time": "관객이 하나둘 떠났습니다. 비둘기만 남았습니다.", "downed": "무대 매너가 과했습니다.", "caught": "앵콜은 상담실에서 했습니다."},
+ "reward": {
+  "money": 10000,
+  "credits": 0,
+  "flags": ["cap-radio3"],
+  "note": "라디오에 새 방송이 나옵니다",
+  "branches": [
+   {"when": {"flag": "busk-radio"}, "money": 1500, "note": "야간 조교의 순찰 일지. \"수상한 라디오 1대. 선곡 우수\""},
+   {"when": {"flag": "busk-sheet"}, "money": 1500, "note": "악보 여백에 조교의 메모. \"3마디는 G7이 낫습니다\""}
+  ]
  },
- "rules": [{"type": "gauge", "id": "show", "label": "공연", "start": 0, "good": "high"},{"type": "gauge", "id": "sus", "label": "의심", "start": 0, "good": "low", "perSecond": -7}],
+ "medal": {"by": "time", "better": "low", "gold": 110, "unit": "초"},
+ "places": {"stage": [-326,198], "flyer": [-309,198], "away": [-342,224.5]},
+ "cast": {
+  "gu": {"type": "assistant", "name": "야간 조교", "at": [-334,211], "brave": true, "yaw": 2.6},
+  "b": {"type": "studentA", "name": "베이스", "at": [-323,199.5], "brave": true},
+  "d": {"type": "studentC", "name": "드러머", "at": [-296,199.5], "brave": true}
+ },
+ "rules": [
+  {"type": "gauge", "id": "show", "label": "공연", "start": 0, "good": "high"},
+  {"type": "gauge", "id": "sus", "label": "의심", "start": 0, "good": "low", "perSecond": -7}
+ ],
+ "on": [{"when": {"gauge": {"id": "sus", "atLeast": 98}}, "do": [{"fail": "seen"}], "again": 2}],
  "steps": [
+  {
+   "id": "setup",
+   "objective": "드러머와 심벌을 정후 담장 앞 무대로 옮기기",
+   "checkpoint": true,
+   "to": "@stage",
+   "hint": "너무 앞서가면 놓칩니다. 심벌은 뛰면 웁니다",
+   "enter": [{"clock": "20:30"},{"weather": {"to": "clear", "seconds": 5}}],
+   "ask": {
+    "who": "gu",
+    "text": "거기 두 분. 그 동그란 쇠붙이는 뭡니까? 공연은 아니시죠?",
+    "seconds": 16,
+    "answers": [
+     {
+      "text": "라디오 안테나예요",
+      "do": [{"flag": {"name": "busk-radio"}},{"flag": {"name": "busk-sheet", "value": false}},{"say": [["야간 조교","…수신이 아주 잘되겠군요. 정후는 전파가 약하니까요."]]}]
+     },
+     {
+      "text": "악보 정리하러 왔어요",
+      "do": [{"flag": {"name": "busk-sheet"}},{"flag": {"name": "busk-radio", "value": false}},{"say": [["야간 조교","이 시간에요? 훌륭한 정리 정신입니다. 저도 정리를 좋아합니다."]]}]
+     }
+    ]
+   },
+   "rules": [
+    {
+     "type": "escort",
+     "who": "d",
+     "to": "@stage",
+     "r": 4,
+     "gap": 1.8,
+     "speed": 4.4,
+     "stray": 12,
+     "warn": "기다려! 심벌이 \"챙\" 하면 우리 끝이야!",
+     "arrive": [{"set": {"there": 1}}]
+    }
+   ],
+   "talk": [{"at": "@flyer", "text": "떨어진 공연 전단 주워 숨기기", "do": [{"set": {"flyer": 1}},{"say": [[null,"전단. \"오늘 밤 정후 비밀 공연!!!\" 느낌표가 비밀을 다 말하고 있습니다."]]}]}],
+   "bonus": [
+    {
+     "id": "busk-flyer",
+     "label": "조교가 보기 전에 전단 회수하기",
+     "when": {"var": {"name": "flyer", "is": 1}},
+     "money": 1000,
+     "line": ["베이스","그거 내가 백 장 뿌렸는데. …나머지 아흔아홉 장은 어디 있지?"]
+    }
+   ],
+   "goal": {"var": {"name": "there", "is": 1}}
+  },
   {
    "id": "p1",
    "objective": "조교가 등을 돌린 동안만 A·D로 연주하기",
    "hint": "등을 보일 때 연주, 돌아보면 손 떼기",
-   "enter": [{"freeze": true},{"face": {"who": "gu", "to": [-330,212]}}],
-   "rules": [{"type": "mash", "keys": ["A", "D"], "gauge": "show", "add": 1.2}],
-   "on": [{"when": {"after": 5.8}, "do": [{"say": [["드러머", "(속삭임) 온다, 온다, 온다…"]]}]},{"when": {"after": 7}, "do": [{"goto": "l1"}]}],
+   "enter": [{"freeze": true},{"place": {"to": "@stage", "yaw": 3.1}},{"freeze": true},{"face": {"who": "gu", "to": "@away"}}],
+   "rules": [{"type": "mash", "keys": ["A","D"], "gauge": "show", "add": 1.2}],
+   "on": [{"when": {"after": 5.8}, "do": [{"say": [["드러머","(속삭임) 온다, 온다, 온다…"]]}]},{"when": {"after": 7}, "do": [{"goto": "l1"}]}],
    "checkpoint": true
   },
   {
@@ -34,69 +95,75 @@
    "hint": "돌아봤습니다. 아무것도 누르지 마세요",
    "enter": [{"freeze": true},{"face": {"who": "gu", "to": "player"}}],
    "on": [
-    { "when": {"any": [{"pressed": "moveLeft"},{"pressed": "moveRight"}]}, "do": [{"gauge": {"sus": 34}},{"say": [["야간 조교", "방금 무슨 소리가…"]]}], "again": 0.4 },
-    { "when": {"after": 2.8}, "do": [{"say": [["야간 조교", "…바람 소리군."]]},{"goto": "p2"}] }
+    {"when": {"any": [{"pressed": "moveLeft"},{"pressed": "moveRight"}]}, "do": [{"gauge": {"sus": 34}},{"say": [["야간 조교","방금 무슨 소리가…"]]}], "again": 0.4},
+    {"when": {"after": 2.8}, "do": [{"say": [["야간 조교","…바람 소리군."]]},{"goto": "p2"}]}
    ]
   },
   {
    "id": "p2",
-   "objective": "다시 A·D로 연주하기",
+   "objective": "조교가 다시 돌아섰다! 이어서 연주하기",
    "hint": "등을 보일 때 연주, 돌아보면 손 떼기",
-   "enter": [{"freeze": true},{"face": {"who": "gu", "to": [-330,212]}}],
-   "rules": [{"type": "mash", "keys": ["A", "D"], "gauge": "show", "add": 1.2}],
-   "on": [{"when": {"after": 3.8}, "do": [{"say": [["베이스", "관객이 늘었어요! 근데 다들 숨죽이고 있어요!"]]}]},{"when": {"after": 5}, "do": [{"goto": "l2"}]}]
-  },
-  {
-   "id": "l2",
-   "objective": "멈춰! 이번엔 오래 봅니다",
-   "hint": "돌아봤습니다. 아무것도 누르지 마세요",
-   "enter": [{"freeze": true},{"face": {"who": "gu", "to": "player"}}],
+   "enter": [{"freeze": true},{"face": {"who": "gu", "to": "@away"}}],
+   "rules": [{"type": "mash", "keys": ["A","D"], "gauge": "show", "add": 1.2}],
    "on": [
-    { "when": {"any": [{"pressed": "moveLeft"},{"pressed": "moveRight"}]}, "do": [{"gauge": {"sus": 34}},{"say": [["야간 조교", "거기 악보 줍는 분, 리듬이 좋으시네요?"]]}], "again": 0.4 },
-    { "when": {"after": 4.4}, "do": [{"say": [["야간 조교", "악보가 참 많으시네요."]]},{"goto": "p3"}] }
+    {"when": {"after": 3.8}, "do": [{"say": [["베이스","관객이 늘었어요! 근데 다들 숨죽이고 있어요!"]]}]},
+    {"when": {"after": 7.2}, "do": [{"say": [["드러머","조교님 어깨 봐요. 움직이고 있죠? 움직이죠?"]]}]},
+    {"when": {"after": 9}, "do": [{"goto": "wind"}]}
+   ],
+   "checkpoint": true,
+   "bonus": [
+    {
+     "id": "busk-unseen",
+     "label": "의심 없이 두 번째 곡까지",
+     "on": "leave",
+     "when": {"gauge": {"id": "sus", "atMost": 20}},
+     "money": 1500,
+     "line": ["드러머","완전 범죄다! 아니, 완전 합주다!"]
+    }
    ]
-  },
-  {
-   "id": "p3",
-   "objective": "관객이 발로 박자를 맞춘다! 이어서 연주하기",
-   "hint": "등을 보일 때 연주, 돌아보면 손 떼기",
-   "enter": [{"freeze": true},{"face": {"who": "gu", "to": [-330,212]}}],
-   "rules": [{"type": "mash", "keys": ["A", "D"], "gauge": "show", "add": 1.2}],
-   "on": [{"when": {"after": 4.8}, "do": [{"say": [["드러머", "조교님 어깨 봐요. 움직이고 있죠? 움직이죠?"]]}]},{"when": {"after": 6}, "do": [{"goto": "wind"}]}],
-   "checkpoint": true
   },
   {
    "id": "wind",
    "objective": "바람에 날린 악보 다섯 장 줍기",
    "hint": "조교가 정말로 도와주러 옵니다. 먼저 주우세요",
-   "enter": [{"freeze": false},{"say": [["베이스", "이번엔 진짜 떨어졌어요! 진짜 악보예요!"]]}],
+   "enter": [{"freeze": false},{"say": [["베이스","이번엔 진짜 떨어졌어요! 진짜 악보예요!"],["야간 조교","도와드리죠. …이 부분 코드가 틀렸는데요? 라디오치고는 자세하네요."]]}],
    "rules": [
-    { "type": "collect", "items": [[-292,200],[-286,206],[-296,212],[-304,210],[-310,206]], "label": "악보", "count": "p" },
-    { "type": "wind", "x": 1.4, "z": 0.8, "gust": 0.8 }
+    {"type": "collect", "items": [[-321,212],[-318,216],[-330,212],[-321,221],[-309,198]], "label": "악보", "count": "p"},
+    {"type": "wind", "x": 1.4, "z": 0.8, "gust": 0.8}
    ],
-   "goal": { "var": {"name": "p", "is": 5} }
-  },
-  {
-   "id": "ask",
-   "objective": "조교가 악보 한 장을 들고 있다",
+   "goal": {"var": {"name": "p", "is": 5}},
    "checkpoint": true,
-   "ask": {
-    "who": "gu",
-    "text": "이 부분… 코드가 틀렸는데요. 라디오치고는 자세하네요.",
-    "seconds": 14,
-    "answers": [{"text": "고쳐 주실래요?", "do": [{"say": [["야간 조교", "…저는 근무 중입니다. 딱 네 마디만요."]]},{"goto": "enc"}]},{"text": "라디오 악보예요", "do": [{"say": [["야간 조교", "그럼 라디오가 다음 곡도 하겠군요. 저는 등을 돌리겠습니다."]]},{"goto": "enc"}]}]
-   }
+   "bonus": [
+    {
+     "id": "busk-sheets",
+     "label": "악보 다섯 장을 25초 안에",
+     "on": "leave",
+     "when": {"not": {"after": 25}},
+     "money": 1500,
+     "line": ["야간 조교","빠르시군요. 제가 뒷장을 다 읽기도 전에. …후렴이 좋던데요."]
+    }
+   ]
   },
   {
    "id": "enc",
-   "objective": "조교가 등을 돌렸다. 마지막 곡!",
+   "objective": "조교가 등을 돌려 줬다. 마지막 곡!",
    "hint": "박자에 맞춰 누르세요",
-   "enter": [{"freeze": true},{"face": {"who": "gu", "to": [-330,212]}}],
-   "rules": [{"type": "rhythm", "bpm": 100, "keys": ["A", "D", "W"], "gauge": "show", "hit": 7, "miss": 2}],
-   "on": [{"when": {"after": 16}, "do": [{"say": [["드러머", "저 어깨는 이제 숨길 생각이 없네요."]]}]}],
-   "goal": { "after": 20 },
-   "leave": [{"freeze": false}]
+   "enter": [
+    {"freeze": true},
+    {"face": {"who": "gu", "to": "@away"}},
+    {
+     "if": {
+      "when": {"flag": "busk-radio"},
+      "then": [{"say": [["야간 조교","라디오가 다음 곡도 하겠군요. 저는 등을 돌리겠습니다."]]}],
+      "else": [{"say": [["야간 조교","정리는 소리로도 할 수 있죠. 딱 한 곡만요. 저는 못 봤습니다."]]}]
+     }
+    }
+   ],
+   "rules": [{"type": "rhythm", "bpm": 100, "keys": ["A","D","W"], "gauge": "show", "hit": 7, "miss": 2}],
+   "on": [{"when": {"after": 16}, "do": [{"say": [["드러머","저 어깨는 이제 숨길 생각이 없네요."]]}]}],
+   "goal": {"after": 20},
+   "leave": [{"freeze": false}],
+   "checkpoint": true
   }
- ],
- "on": [{"when": {"gauge": {"id": "sus", "atLeast": 98}}, "do": [{"fail": "seen"}], "again": 2}]
+ ]
 }

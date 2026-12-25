@@ -14,7 +14,7 @@
  "vars": { "n": 0 },
  "places": { "goalp": [-181,-190], "back": [-205,-108] },
  "cast": {
-  "ghost": { "type": "resident", "name": "발소리", "at": [-222,-96], "brave": true, "solid": false },
+  "ghost": { "type": "resident", "name": "발소리", "at": [-221.5,-97], "brave": true, "solid": false },
   "club": { "type": "studentD", "name": "설마 회장", "at": [-203,-105], "brave": true }
  },
  "steps": [

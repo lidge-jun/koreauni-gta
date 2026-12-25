@@ -13,7 +13,7 @@
  "reward": { "money": 8000, "credits": 0, "flags": ["rival-1"] },
  "medal": { "by": "var:win", "better": "high", "gold": 3, "unit": "점" },
  "vars": { "win": 0, "lose": 0, "zn": 0 },
- "places": { "o": [-120,-104], "x": [-72,-76] },
+ "places": { "o": [-120,-104], "x": [-102.5,-66] },
  "cast": {
   "su": { "type": "studentB", "name": "모수진", "at": [-93,-92], "brave": true, "solid": false },
   "zs": { "type": "studentB", "name": "모수진", "at": [-104,-84], "brave": true, "later": true }
@@ -23,7 +23,7 @@
   {
    "id": "q1",
    "objective": "\"이 학교 다람쥐길에는 다람쥐보다 청설모가 많다\"",
-   "hint": "O는 본관 쪽, X는 정문 쪽. 먼저 도착해야 이깁니다",
+   "hint": "O는 본관 쪽, X는 광장 쪽. 먼저 도착해야 이깁니다",
    "rules": [
     { "type": "rival", "who": "su", "to": "@o", "speed": 5.6, "delay": 3.2, "arrive": [{"add": {"lose": 1}},{"say": [["모수진", "정답은 O. 2024년 관찰 기록이 있어요."]]},{"goto": "q2"}] }
    ],
@@ -88,12 +88,12 @@
   {
    "id": "z4",
    "objective": "마지막 문제. 광장까지 누가 먼저?",
-   "to": [-94,-57],
+   "to": [-102.5,-66],
    "enter": [{"boost": {"seconds": 2, "speed": 8.6}},{"say": [["모수진", "보너스 문제. 답은 광장에 있어요. 준비, 저 먼저 갈게요!"]]}],
    "rules": [
-    { "type": "rival", "who": "zs", "to": [-94,-57], "speed": 4.6, "delay": 0.5, "arrive": [{"say": [["모수진", "제가 이겼어요. 반칙이었지만요. 처음 해 봤는데 재밌네요, 반칙."]]},{"finish": true}] }
+    { "type": "rival", "who": "zs", "to": [-102.5,-66], "speed": 4.6, "delay": 0.5, "arrive": [{"say": [["모수진", "제가 이겼어요. 반칙이었지만요. 처음 해 봤는데 재밌네요, 반칙."]]},{"finish": true}] }
    ],
-   "goal": { "near": {"to": [-94,-57], "r": 5} }
+   "goal": { "near": {"to": [-102.5,-66], "r": 5} }
   }
  ],
  "rules": []

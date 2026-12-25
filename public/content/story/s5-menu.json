@@ -17,7 +17,7 @@
  "cast": {
   "b": { "type": "shopkeeper", "name": "복자 이모", "at": [-420,352], "brave": true },
   "a": { "type": "resident", "name": "단골 할아버지", "at": [-424,264], "brave": true },
-  "c": { "type": "shopkeeper", "name": "단골 이삿짐 사장님", "at": [-396,207], "brave": true },
+  "c": { "type": "shopkeeper", "name": "단골 이삿짐 사장님", "at": [-396,202.0], "brave": true },
   "d": { "type": "studentD", "name": "휴가 나온 단골", "at": [-512,206], "brave": true },
   "gu": { "type": "assistant", "name": "구 조교", "at": [-418,408], "brave": true }
  },

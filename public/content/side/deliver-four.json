@@ -18,7 +18,7 @@
   "o1": { "type": "resident", "name": "빙수 손님", "at": [-339,199], "brave": true },
   "o2": { "type": "studentA", "name": "국밥 손님", "at": [-421,262], "brave": true },
   "o3": { "type": "studentB", "name": "김밥 손님", "at": [-429.9,59.5], "brave": true },
-  "o4": { "type": "studentD", "name": "떡볶이 손님", "at": [-396,204], "brave": true }
+  "o4": { "type": "studentD", "name": "떡볶이 손님", "at": [-396,202.5], "brave": true }
  },
  "rules": [
   {

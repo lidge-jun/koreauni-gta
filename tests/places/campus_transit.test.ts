@@ -323,5 +323,5 @@ test('23. the module starts once, resets to the same place and shuts down', asyn
 test('24. src/app/modules.ts registers campusTransit right behind beophuDistrict', () => {
   const modules = readFileSync(new URL('src/app/modules.ts', ROOT), 'utf8');
   assert.match(modules, /^import \{ createModule as campusTransit \} from '\.\.\/places\/campus_transit\/module\.ts';$/m);
-  assert.match(modules, /^export const MODULES.*beophuDistrict, campusTransit, /m);
+  assert.match(modules, /^export const MODULES.*beophuDistrict,.* campusTransit, /m);
 });

@@ -1,45 +1,80 @@
 /**
- * Progressive post-title activation and shader warming for origin-rooted Wave 4
- * architectural detail layers (`campus_arch_detail` and `landmark_craft` shop/plaza).
+ * Progressive post-title activation and shader warming for origin-rooted detail layers: the architectural details of
+ * Wave 4 and the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8.
  *
- * Behind the initial loading curtain (`hidden === true`), these non-core detail
- * meshes stay hidden so cold startup only compiles starting-view + LG-POSCO shaders.
- * Once the title opens, meshes activate and warm strictly one mesh at a time within
- * the 4 ms idle frame budget so no frame incurs a Long Task spike.
+ * Behind the initial loading curtain (`hidden === true`) these non-core meshes stay hidden, so cold startup only compiles
+ * the starting view and LG-POSCO. Once the title is open they are warmed strictly one mesh at a time, and a new one begins
+ * only in a frame that has time left.
  */
 import type { Object3D, Scene } from 'three/webgpu';
 import { FIRST_DRAWS_MS } from './compile.ts';
 import type { Rehearsal } from './compile.ts';
 
-/** Idle frame budget in ms for progressive detail mesh warming (matches FIRST_DRAWS_MS = 4 ms). */
+/** Idle frame budget in ms for progressive detail mesh warming (3.5 ms, the same as for all first draws). */
 export const DETAIL_WARMUP_BUDGET_MS = FIRST_DRAWS_MS;
 /** Maximum frames a single detail mesh may remain in rehearsal before activating anyway. */
 export const DETAIL_WARMUP_MAX_FRAMES = 180;
+/**
+ * Frames over budget in a row after which one mesh begins all the same. On a computer that needs more than the budget for
+ * every frame the details would otherwise never appear. What the mesh costs is still limited by Shaders.budget.
+ */
+export const DETAIL_WARMUP_PATIENCE = 30;
+/**
+ * Idle frames without a visible detail left to warm after which the ones their owners keep hidden are got ready as well: rooms nobody has
+ * entered, night lights by day, puddles on a dry day. They are not seen meanwhile.
+ */
+export const DETAIL_WARMUP_QUIET = 30;
 
 const LANDMARK_DEFERRED_RE = /(?:^|[\s._-])(?:shop|plaza)/i;
+/** The 4.18 monument is a landmark of its own. Its GLB has meshes with any name, so the groups above them count as well. */
+const MONUMENT_418_RE = /(?:^|[\s._-])418(?:[\s._-]|$)/;
+const always = (): boolean => true;
 
-/** Whether a top-level origin-rooted scene group contains deferrable Wave 4 detail meshes. */
+const within = (mesh: Object3D, root: Object3D, name: RegExp): boolean => {
+  for (let o: Object3D | null = mesh; o && o !== root; o = o.parent) if (name.test(o.name)) return true;
+  return false;
+};
+
+/** Origin-rooted scene groups with details that can wait, and which of their meshes do. */
+const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean> = new Map([
+  ['campus_arch_detail', always],
+  // The subway exits beside LG-POSCO are part of the first view of the game.
+  ['landmark_craft', (mesh: Object3D) => LANDMARK_DEFERRED_RE.test(mesh.name)],
+  ['campus_flora', always],
+  ['night_campus', always],
+  ['weather_life', always],
+  ['campus_transit', always],
+  ['interior_life', always],
+  ['campus_monuments', (mesh: Object3D, root: Object3D) => !within(mesh, root, MONUMENT_418_RE)],
+]);
+
+/** Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there. */
+const REVEALED_TOGETHER: ReadonlySet<string> = new Set(['campus_transit']);
+
+/** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
 export function isDeferredDetailRoot(o: Object3D): boolean {
-  return o.name === 'campus_arch_detail' || o.name === 'landmark_craft';
+  return DEFERRED.has(o.name);
 }
 
 /** Whether a mesh under a deferred detail root should defer behind the initial loading curtain. */
 export function isDeferredDetailMesh(root: Object3D, mesh: Object3D): boolean {
   if (!(mesh as { isMesh?: boolean }).isMesh) return false;
-  if (root.name === 'campus_arch_detail') return true;
-  if (root.name === 'landmark_craft') return LANDMARK_DEFERRED_RE.test(mesh.name);
-  return false;
+  return DEFERRED.get(root.name)?.(mesh, root) ?? false;
 }
 
-/** Collects all origin-rooted Wave 4 detail meshes (campus_arch_detail + landmark_craft shop/plaza). */
-export function collectDeferredDetailMeshes(scene: Pick<Scene, 'children'>): Object3D[] {
-  const out: Object3D[] = [];
+const eachDeferred = (scene: Pick<Scene, 'children'>, found: (mesh: Object3D, root: Object3D) => void): void => {
   for (const o of scene.children) {
     if (!isDeferredDetailRoot(o) || o.position.lengthSq() !== 0) continue;
     o.traverse((c) => {
-      if (isDeferredDetailMesh(o, c)) out.push(c);
+      if (isDeferredDetailMesh(o, c)) found(c, o);
     });
   }
+};
+
+/** Collects all origin-rooted detail meshes that wait behind the initial loading curtain. */
+export function collectDeferredDetailMeshes(scene: Pick<Scene, 'children'>): Object3D[] {
+  const out: Object3D[] = [];
+  eachDeferred(scene, (mesh) => { out.push(mesh); });
   return out;
 }
 
@@ -47,34 +82,44 @@ const isEmptyInstanced = (o: Object3D): boolean =>
   (o as { isInstancedMesh?: boolean; count?: number }).isInstancedMesh === true &&
   ((o as { count?: number }).count ?? 0) <= 0;
 
+/** Whether the owner lets it be drawn. A mesh in a hidden group is never drawn, so a rehearsal of it would compile nothing. */
+const isShown = (mesh: Object3D): boolean => {
+  if (isEmptyInstanced(mesh)) return false;
+  for (let o: Object3D | null = mesh; o; o = o.parent) if (!o.visible) return false;
+  return true;
+};
+
 export interface DetailWarmupBudget {
   /** True while behind the initial loading cover or closed curtain. */
   hidden: boolean;
   /** Milliseconds already spent in the current frame before DetailWarmup runs. */
   spentMs?: number;
-  /** Idle frame budget in ms; defaults to DETAIL_WARMUP_BUDGET_MS (4 ms). */
+  /** Idle frame budget in ms; defaults to DETAIL_WARMUP_BUDGET_MS. */
   budgetMs?: number;
   /** True when higher-priority shader, street arrival, or landmark swap work is active. */
   busy?: boolean;
 }
 
 export class DetailWarmup {
-  private readonly seen = new WeakSet<Object3D>();
+  private readonly rootOf = new WeakMap<Object3D, Object3D>();
   private readonly activated = new WeakSet<Object3D>();
   private readonly queue: Object3D[] = [];
-  private now: { mesh: Object3D; play: Rehearsal; since: number } | null = null;
+  /** Warmed meshes that stay hidden until the rest of their thing is warm as well. */
+  private readonly ready: Object3D[] = [];
+  private now: { mesh: Object3D; play: Rehearsal; since: number; /** kept hidden by its owner */ unseen: boolean } | null = null;
   private readonly undo: [Object3D, 'visible' | 'frustumCulled', boolean][] = [];
   private frame = 0;
-  private lastScan = -Infinity;
+  private over = 0;
+  private quiet = 0;
   private readonly rehearse: (meshes: readonly Object3D[]) => Rehearsal;
 
   constructor(rehearse: (meshes: readonly Object3D[]) => Rehearsal) {
     this.rehearse = rehearse;
   }
 
-  /** Number of discovered detail meshes not yet activated (waiting + currently warming). */
+  /** Number of discovered detail meshes not yet activated (waiting, warming, or warm and waiting for the others). */
   get pending(): number {
-    return this.queue.length + (this.now ? 1 : 0);
+    return this.queue.length + this.ready.length + (this.now ? 1 : 0);
   }
 
   /** Whether a detail mesh is currently rehearsing its shader. */
@@ -92,91 +137,107 @@ export class DetailWarmup {
     return this.activated.has(mesh);
   }
 
+  /** Runs in every frame: a model that has just been loaded would be seen for a moment and then disappear again. */
   private scan(scene: Pick<Scene, 'children'>): void {
-    this.lastScan = this.frame;
-    for (const mesh of collectDeferredDetailMeshes(scene)) {
-      if (this.seen.has(mesh)) continue;
-      this.seen.add(mesh);
+    eachDeferred(scene, (mesh, root) => {
+      if (this.rootOf.has(mesh)) return;
+      this.rootOf.set(mesh, root);
       this.queue.push(mesh);
+    });
+  }
+
+  private static prune(list: Object3D[]): void {
+    for (let i = list.length - 1; i >= 0; i--) if (list[i]!.parent === null) list.splice(i, 1);
+  }
+
+  /** Ends the current rehearsal. The mesh is warm, or goes back into the queue. */
+  private finish(outcome: 'warm' | 'first' | 'last' | 'gone'): void {
+    const { mesh, play } = this.now!;
+    play.end();
+    this.now = null;
+    if (outcome === 'first') this.queue.unshift(mesh);
+    else if (outcome === 'last') this.queue.push(mesh);
+    else if (outcome === 'warm') {
+      if (REVEALED_TOGETHER.has(this.rootOf.get(mesh)!.name)) this.ready.push(mesh);
+      else this.activated.add(mesh);
     }
   }
 
-  private pruneQueue(): void {
-    for (let i = this.queue.length - 1; i >= 0; i--) {
-      if (this.queue[i]!.parent === null) this.queue.splice(i, 1);
+  /** Shows warmed meshes once nothing of the same thing is still to be warmed. */
+  private reveal(): void {
+    if (this.ready.length === 0) return;
+    const waiting = new Set<Object3D>();
+    if (this.now) waiting.add(this.rootOf.get(this.now.mesh)!);
+    for (const m of this.queue) if (isShown(m)) waiting.add(this.rootOf.get(m)!);
+    for (let i = this.ready.length - 1; i >= 0; i--) {
+      const mesh = this.ready[i]!;
+      if (waiting.has(this.rootOf.get(mesh)!)) continue;
+      this.activated.add(mesh);
+      this.ready.splice(i, 1);
     }
+  }
+
+  private hide(mesh: Object3D): void {
+    if (!mesh.visible) return;
+    this.undo.push([mesh, 'visible', true]);
+    mesh.visible = false;
+  }
+
+  /** Lets three.js come across a mesh its owner keeps hidden. Shaders holds it back while it rehearses, and all else in its group stays hidden. */
+  private uncover(mesh: Object3D): void {
+    let top: Object3D | null = null;
+    for (let o: Object3D | null = mesh; o; o = o.parent) {
+      if (o.visible) continue;
+      this.undo.push([o, 'visible', false]);
+      o.visible = true;
+      top = o;
+    }
+    if (top && top !== mesh) top.traverse((o) => { if (o !== mesh && (o as { isMesh?: boolean }).isMesh) this.hide(o); });
   }
 
   /** Call right before rendering a frame; restores temporary visibility/culling changes in after(). */
   before(scene: Pick<Scene, 'children'>, opts: DetailWarmupBudget): void {
     this.frame++;
-    if (this.lastScan < 0 || this.frame - this.lastScan >= 30) {
-      this.scan(scene);
-    }
-    this.pruneQueue();
+    this.scan(scene);
+    DetailWarmup.prune(this.queue);
+    DetailWarmup.prune(this.ready);
 
     if (this.now) {
       const { mesh, play, since } = this.now;
-      if (mesh.parent === null) {
-        play.end();
-        this.now = null;
-      } else if (!mesh.visible || isEmptyInstanced(mesh)) {
-        // Owner hid or emptied this mesh mid-rehearsal; defer until it becomes active again.
-        play.end();
-        this.queue.push(mesh);
-        this.now = null;
-      } else if (play.ready() || this.frame - since >= DETAIL_WARMUP_MAX_FRAMES) {
-        play.end();
-        this.activated.add(mesh);
-        this.now = null;
-      }
+      if (mesh.parent === null) this.finish('gone');
+      // Behind the curtain it is not drawn, so its shaders are not asked for. It begins again once the picture is back.
+      else if (opts.hidden) this.finish('first');
+      // Owner hid or emptied this mesh mid-rehearsal; defer until it becomes active again.
+      else if (!this.now.unseen && !isShown(mesh)) this.finish('last');
+      else if (play.ready() || this.frame - since >= DETAIL_WARMUP_MAX_FRAMES) this.finish('warm');
     }
 
-    if (opts.hidden) {
-      if (this.now && this.now.mesh.visible) {
-        this.undo.push([this.now.mesh, 'visible', true]);
-        this.now.mesh.visible = false;
-      }
-      for (const m of this.queue) {
-        if (m.visible) {
-          this.undo.push([m, 'visible', true]);
-          m.visible = false;
+    if (!opts.hidden) {
+      const limit = opts.budgetMs ?? DETAIL_WARMUP_BUDGET_MS, late = opts.spentMs !== undefined && opts.spentMs >= limit;
+      this.over = late && opts.busy !== true ? this.over + 1 : 0;
+      if (!this.now && opts.busy !== true && (!late || this.over > DETAIL_WARMUP_PATIENCE)) {
+        // Strictly 1 mesh per idle frame, and what can be seen goes first.
+        let pick = this.queue.findIndex(isShown);
+        const unseen = pick < 0;
+        this.quiet = unseen ? this.quiet + 1 : 0;
+        if (unseen && this.queue.length > 0 && this.quiet > DETAIL_WARMUP_QUIET) pick = 0;
+        if (pick >= 0) {
+          const [mesh] = this.queue.splice(pick, 1);
+          this.now = { mesh: mesh!, play: this.rehearse([mesh!]), since: this.frame, unseen };
+          this.over = 0;
         }
       }
-      return;
-    }
-
-    const limit = opts.budgetMs ?? DETAIL_WARMUP_BUDGET_MS;
-    const canStart = opts.busy !== true && (opts.spentMs === undefined || opts.spentMs < limit);
-
-    if (!this.now && canStart && this.queue.length > 0) {
-      // Strictly 1 eligible visible mesh per idle frame.
-      let pickIdx = -1;
-      for (let i = 0; i < this.queue.length; i++) {
-        const m = this.queue[i]!;
-        if (m.parent !== null && m.visible && !isEmptyInstanced(m)) {
-          pickIdx = i;
-          break;
-        }
+      if (this.now?.unseen) this.uncover(this.now.mesh);
+      if (this.now && this.now.mesh.frustumCulled) {
+        this.undo.push([this.now.mesh, 'frustumCulled', true]);
+        this.now.mesh.frustumCulled = false;
       }
-      if (pickIdx >= 0) {
-        const [mesh] = this.queue.splice(pickIdx, 1);
-        this.now = { mesh: mesh!, play: this.rehearse([mesh!]), since: this.frame };
-      }
+      this.reveal();
     }
 
-    if (this.now && this.now.mesh.frustumCulled) {
-      this.undo.push([this.now.mesh, 'frustumCulled', true]);
-      this.now.mesh.frustumCulled = false;
-    }
-
-    // Keep all remaining queued detail meshes hidden during render until their turn.
-    for (const m of this.queue) {
-      if (m.visible) {
-        this.undo.push([m, 'visible', true]);
-        m.visible = false;
-      }
-    }
+    // Everything that is not activated stays hidden during render until its turn.
+    for (const m of this.queue) this.hide(m);
+    for (const m of this.ready) this.hide(m);
   }
 
   /** Call in finally right after pipeline.render() so owners always see their own visibility/culling state. */

@@ -1,0 +1,179 @@
+/** The explorer map: its places against the modules that build them, stamps, search, toggles and clicks that mark a destination. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, test } from 'node:test';
+import { PerspectiveCamera, Scene } from 'three/webgpu';
+import type { HudState } from '../../src/contracts/hud.ts';
+import { emptyHud } from '../../src/contracts/hud.ts';
+import type { Services } from '../../src/contracts/loop.ts';
+import type { SavePort } from '../../src/contracts/save.ts';
+import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_KEY, PHOTO_COUNT_KEY, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
+import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
+import { LINES } from '../../src/places/campus_transit/routes.ts';
+import { createLandmarkCraft } from '../../src/places/landmark_craft/module.ts';
+import { Carto } from '../../src/ui/carto.ts';
+import type { HallMark } from '../../src/ui/halls.ts';
+import { HALLS } from '../../src/ui/halls.ts';
+import { exitPois, indexIn, mapPois, photoPois, search, stampedIn, stopPois } from '../../src/ui/map_pois.ts';
+import { MapScreen } from '../../src/ui/mapscreen.ts';
+import { Guide } from '../../src/ui/waypoint.ts';
+import { world } from '../world/load.ts';
+
+// ---- a page small enough for this screen
+type Handler = (e: Record<string, unknown>) => void;
+class Style { value = ''; }
+class Ctx {
+  readonly drawn: { image: El; x: number; y: number }[] = []; readonly texts: string[] = []; font = ''; fillStyle = ''; strokeStyle = ''; lineWidth = 1; lineCap = ''; lineJoin = ''; textAlign = ''; textBaseline = '';
+  readonly fills: string[] = [];
+  drawImage(image: El, x: number, y: number, w: number, h: number): void { this.drawn.push({ image, x: x + w / 2, y: y + h / 2 }); }
+  fillText(t: string): void { this.texts.push(t); } strokeText(): void {} measureText(t: string): { width: number } { return { width: t.length * 12 }; }
+  fill(): void { this.fills.push(this.fillStyle); } stroke(): void {} fillRect(): void {} strokeRect(): void {} setTransform(): void {} save(): void {} restore(): void {} beginPath(): void {} closePath(): void {} rect(): void {} clip(): void {}
+  moveTo(): void {} lineTo(): void {} arc(): void {} roundRect(): void {} bezierCurveTo(): void {} translate(): void {} rotate(): void {} scale(): void {}
+}
+class El {
+  readonly tag: string; readonly attrs = new Map<string, string>(); readonly on = new Map<string, Handler[]>(); kids: (El | string)[] = []; parent: El | null = null; readonly style = new Style();
+  checked = false; disabled = false; value = ''; scrollTop = 0; width = 0; height = 0; clientWidth = 0; clientHeight = 0; readonly ctx = new Ctx();
+  constructor(tag: string) { this.tag = tag; if (tag === 'canvas') { this.clientWidth = 400; this.clientHeight = 300; } }
+  setAttribute(k: string, v: string): void { this.attrs.set(k, v); if (k === 'checked') this.checked = true; }
+  addEventListener(k: string, f: Handler): void { this.on.set(k, [...(this.on.get(k) ?? []), f]); }
+  fire(k: string, e: Record<string, unknown> = {}): void { for (const f of this.on.get(k) ?? []) f({ target: this, preventDefault() {}, ...e }); }
+  append(...n: (El | string)[]): void { for (const q of n) { if (q instanceof El) q.parent = this; this.kids.push(q); } }
+  replaceChildren(...n: (El | string)[]): void { this.kids = []; this.append(...n); }
+  get textContent(): string { return this.kids.map((q) => (typeof q === 'string' ? q : q.textContent)).join(''); }
+  set textContent(v: string) { this.kids = v ? [v] : []; }
+  get isConnected(): boolean { return this.parent ? this.parent.isConnected : this === page.body; }
+  remove(): void { if (this.parent) this.parent.kids = this.parent.kids.filter((q) => q !== this); this.parent = null; }
+  getContext(): Ctx { return this.ctx; } getBoundingClientRect(): { x: number; y: number } { return { x: 0, y: 0 }; } setPointerCapture(): void {} matches(): boolean { return false; }
+  all(f: (e: El) => boolean): El[] { return this.kids.flatMap((q) => (typeof q === 'string' ? [] : [...(f(q) ? [q] : []), ...q.all(f)])); }
+  has(c: string): boolean { return (this.attrs.get('class') ?? '').split(' ').includes(c); }
+}
+const page = { body: new El('body'), head: new El('head'), keys: [] as Handler[], active: null as El | null };
+const globals: Record<string, unknown> = {
+  document: { createElement: (t: string) => new El(t), createElementNS: (_: string, t: string) => new El(t), get head() { return page.head; }, getElementById: (id: string) => page.head.all((e) => e.attrs.get('id') === id)[0] ?? null, get activeElement() { return page.active; } },
+  addEventListener: (k: string, f: Handler) => { if (k === 'keydown') page.keys.push(f); }, removeEventListener: (_: string, f: Handler) => { page.keys = page.keys.filter((q) => q !== f); },
+  Path2D: class { moveTo(): void {} lineTo(): void {} closePath(): void {} }, devicePixelRatio: 1,
+};
+const kept = new Map<string, PropertyDescriptor | undefined>();
+before(() => { for (const [k, v] of Object.entries(globals)) { kept.set(k, Object.getOwnPropertyDescriptor(globalThis, k)); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); } });
+after(() => { for (const [k, d] of kept) { if (d) Object.defineProperty(globalThis, k, d); else delete (globalThis as Record<string, unknown>)[k]; } });
+beforeEach(() => { page.body = new El('body'); page.head = new El('head'); page.keys = []; page.active = null; });
+
+// ---- the screen over the real map
+const saved = (progress: Record<string, number> | null): Pick<SavePort, 'read'> => ({ read: () => (progress ? { status: 'ok', save: { progress } as never } : { status: 'empty' }) });
+const START = { x: -60, z: 40 }, W = 400, H = 300;
+const inside = (id: string): { x: number; z: number } => { const ring = world.buildings.find((b) => b.id === id)!.ring, xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 }; };
+function open(o: { progress?: Record<string, number> | null; markers?: HudState['markers']; at?: { x: number; z: number }; halls?: boolean } = {}) {
+  const progress = { now: o.progress ?? null }, hud = emptyHud(); hud.markers.push(...(o.markers ?? [])); const player = { position: { x: (o.at ?? START).x, y: 0, z: (o.at ?? START).z }, yaw: 0, vehicle: null };
+  const s = { world, hud, entities: { playerId: 1, get: () => player }, save: { read: () => saved(progress.now).read() } } as unknown as Services;
+  const halls: HallMark[] = o.halls === false ? [] : HALLS.filter((q) => q.buildings.length && world.buildings.some((b) => b.id === q.buildings[0])).map((hall) => { const at = inside(hall.buildings[0]); return { hall, ...at, doors: [at] }; });
+  const guide = new Guide(s), closed = { times: 0 }, map = new MapScreen(s, new Carto(world), guide, halls, () => { closed.times++; }), root = map.root as unknown as El; page.body.append(root); map.open(); map.frame();
+  const canvas = root.all((e) => e.tag === 'canvas')[0], find = root.all((e) => e.tag === 'input' && e.attrs.get('type') === 'search')[0];
+  return {
+    map, root, guide, hud, progress, canvas, find, closed,
+    places: () => root.all((e) => e.has('place')), group: (k: string) => root.all((e) => e.attrs.get('data-group') === k)[0], heading: () => root.all((e) => e.tag === 'h3')[0].textContent,
+    ask(q: string) { find.value = q; find.fire('input'); return this.places(); },
+    toggle(row: El, on: boolean) { const box = row.all((e) => e.tag === 'input')[0]; box.checked = on; box.fire('change'); canvas.ctx.drawn.length = canvas.ctx.texts.length = 0; map.frame(); },
+    click(x: number, y: number) { canvas.fire('pointerdown', { clientX: x, clientY: y, pointerId: 1 }); canvas.fire('pointerup', { clientX: x, clientY: y, pointerId: 1 }); },
+    repaint() { canvas.ctx.drawn.length = canvas.ctx.texts.length = 0; map.pan(0, 0); map.frame(); return canvas.ctx; },
+    key(e: Record<string, unknown>) { const seen = { stopped: false, prevented: false }; for (const f of [...page.keys]) f({ isComposing: false, keyCode: 0, repeat: false, target: find, stopImmediatePropagation() { seen.stopped = true; }, preventDefault() { seen.prevented = true; }, ...e }); return seen; },
+  };
+}
+const label = (row: El): string => { const q = row.all((e) => e.has('mx-label'))[0].kids[0]; return typeof q === 'string' ? q : q.textContent; };
+const near = (a: { x: number; z: number } | null, b: { x: number; z: number }, m = 0): void => { assert.ok(a && Math.hypot(a.x - b.x, a.z - b.z) <= m, JSON.stringify([a, b])); };
+
+// ---- one source for every coordinate
+test('the twelve landmarks stand where photo_challenge has them, in its order', () => {
+  const list = photoPois(); assert.equal(list.length, 12);
+  list.forEach((p, i) => { const l = ANAM_12_LANDMARKS[i]; assert.deepEqual([p.id, p.name, p.x, p.z, p.group], [l.id, l.name, l.at[0], l.at[1], 'photo12']); });
+});
+test('the 4.18 monument is one mark, at the place where campus_monuments builds it', () => {
+  const list = mapPois(world).filter((p) => p.name.includes('기념탑')); assert.equal(list.length, 1); near(list[0], MONUMENT_418_SITE); assert.equal(list[0].id, MONUMENT_418_SITE.id);
+});
+test('the ten subway exits are those that landmark_craft builds canopies for', async () => {
+  const craft = createLandmarkCraft({ scene: new Scene(), world, camera: new PerspectiveCamera(), environment: { night: 0, wetness: 0 } } as unknown as Services); await craft.init();
+  const built = [...craft.system!.subwayExits].sort((a, b) => (a.id < b.id ? -1 : 1)), list = exitPois(world); craft.dispose(); assert.equal(list.length, 10);
+  assert.deepEqual(list.map((p) => [p.id, p.name, p.x, p.z, p.number]), built.map((e) => [e.id, `${e.stationName} ${e.exitRef}번 출구`, e.rawX, e.rawZ, e.exitRef]));
+});
+test('every stop of the shuttle, 273 and 144 is on the map, and a shared kerb has one mark', () => {
+  const list = stopPois(), all = LINES.flatMap((l) => l.stops.map((q) => ({ l, q })));
+  for (const { l, q } of all) { const p = list.filter((v) => v.x === q.at[0] && v.z === q.at[1]); assert.equal(p.length, 1, q.name); assert.ok(p[0].words.includes(l.label) && p[0].words.includes(q.name), q.name); }
+  assert.equal(list.length, new Set(all.map(({ q }) => q.at.join())).size); assert.equal(list.find((p) => p.name.startsWith('안암역(정경대학후문)'))?.note, '셔틀 · 273번 버스');
+});
+test('all places have ids of their own, lie on the map and can be walked to', () => {
+  const list = mapPois(world), b = world.bounds; assert.equal(new Set(list.map((p) => p.id)).size, list.length);
+  for (const p of list) { assert.ok(p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ, p.name); }
+  const m = open({ halls: false }); for (const p of list) { m.ask(p.name).find((e) => label(e) === p.name)!.fire('click'); assert.equal(m.guide.target?.label, p.name); near(m.guide.target, p, 1.5); assert.ok(m.guide.route, p.name); }
+});
+test('the catalogue holds no coordinate of its own', () => { assert.doesNotMatch(readFileSync(new URL('../../src/ui/map_pois.ts', import.meta.url), 'utf8'), /\b(?:x|z|at)\s*:\s*\[?\s*-?\d|\[\s*-?\d+\.\d+\s*,/); });
+
+// ---- stamps
+test('stamps come from the photo12 keys of the save, and a missing or damaged save has none', () => {
+  assert.deepEqual([...stampedIn(saved({ [photoStampKey('main_gate')]: 1, [photoStampKey('squirrel_statue')]: 0, [PHOTO_COUNT_KEY]: 7, [PHOTO_COMPLETE_KEY]: 1, 'shop.cu': 1 }))], ['main_gate']);
+  assert.equal(stampedIn(saved(null)).size, 0); assert.equal(stampedIn({ read: () => ({ status: 'corrupt' }) }).size, 0);
+});
+test('the sidebar counts the stamps and the list says which landmarks are done', () => {
+  const m = open({ progress: { 'photo12.main_gate': 1, 'photo12.tiger_statue': 1 } }); assert.ok(m.group('photo12').textContent.endsWith('안암 12경2/12'));
+  const row = (n: string): string => m.places().find((e) => label(e) === n)!.textContent; assert.match(row('고려대 정문'), /✓.*촬영 완료/); assert.match(row('다람쥐상'), /미촬영/); assert.doesNotMatch(row('다람쥐상'), /✓/);
+});
+test('a stamp that arrives while the map is open shows without opening it again', (t) => {
+  let now = 1000; t.mock.method(performance, 'now', () => now); const m = open(); assert.ok(m.group('photo12').textContent.endsWith('0/12'));
+  m.progress.now = { 'photo12.main_hall': 1 }; now += 200; m.map.frame(); assert.ok(m.group('photo12').textContent.endsWith('0/12')); now += 1200; m.map.frame(); assert.ok(m.group('photo12').textContent.endsWith('1/12'));
+});
+test('a photographed landmark has a golden seal and one still to photograph a crimson one', () => {
+  const m = open({ progress: { 'photo12.monument_418': 1 }, at: MONUMENT_418_SITE, halls: false }), at = (x: number, y: number) => m.canvas.ctx.drawn.find((d) => Math.hypot(d.x - x, d.y - y) < 2)!.image.ctx.fills;
+  assert.ok(at(W / 2, H / 2).includes('#b98a2b')); const p = photoPois().find((q) => q.id === 'tiger_statue')!, k = 1.25, fills = at(W / 2 + (p.x - MONUMENT_418_SITE.x) * k, H / 2 + (p.z - MONUMENT_418_SITE.z) * k); assert.ok(fills.includes('#8b0029') && !fills.includes('#b98a2b'));
+});
+
+// ---- search
+test('hangul is found by syllables, by initials and while the last syllable is still being typed', () => {
+  assert.equal(indexIn('중앙도서관', '도서'), 2); assert.equal(indexIn('중앙도서관', 'ㅈㅇㄷㅅㄱ'), 0); assert.equal(indexIn('안암병원', '안아'), 0); assert.equal(indexIn('아마추어', '암'), 0); assert.equal(indexIn('4.18 기념탑', '418기념'), 0); assert.equal(indexIn('LG-POSCO경영관', 'lg posco'), 0);
+  assert.equal(indexIn('안암병원', '아암'), -1); assert.equal(indexIn('본관', '  '), -1); assert.equal(indexIn('본관', '본관앞'), -1);
+});
+test('the exact name comes first, then beginnings, then what contains it, then other words', () => {
+  const v = (label: string, d: number, words: string[] = []) => ({ label, d, words }); assert.deepEqual(search([v('카페', 1, ['정문']), v('고려대 정문', 2), v('정문 광장', 9), v('정문', 50)], '정문').map((q) => q.label), ['정문', '정문 광장', '고려대 정문', '카페']);
+});
+test('the search finds buildings, landmarks, stations, stops and markers, also those that are not ticked', () => {
+  const m = open({ markers: [{ id: 'a', kind: 'shop', position: { x: -400, y: 0, z: 400 }, label: '팡이네 분식' }] }); m.toggle(m.group('photo12'), false); m.toggle(m.group('transit'), false);
+  const first = (q: string): string => label(m.ask(q)[0]); assert.equal(first('본관'), '본관'); assert.equal(first('화정체육관'), '화정체육관'); assert.equal(first('다람쥐'), '다람쥐상'); assert.equal(first('고려대역 3'), '고려대역 3번 출구'); assert.equal(first('팡이'), '팡이네 분식'); assert.equal(first('참살이길'), '참살이길');
+  const bus = m.ask('144').map(label); assert.deepEqual(bus.sort(), stopPois().filter((p) => p.note.includes('144')).map((p) => p.name).sort()); assert.equal(m.heading(), `검색 결과 ${bus.length}곳`);
+  assert.equal(m.ask('없는곳이다').length, 0); assert.match(m.root.all((e) => e.has('empty'))[0].textContent, /없는곳이다/); m.ask(''); assert.equal(m.heading(), '가까운 곳'); assert.ok(m.places().length > 20);
+});
+test('a click on a result moves the sheet there and marks the destination', () => {
+  const m = open({ halls: false }), stop = stopPois().find((p) => p.name.startsWith('안암오거리'))!; m.ask('안암오거리')[0].fire('click'); near(m.guide.target, stop); assert.equal(m.guide.target!.label, stop.name); assert.ok(m.guide.route!.length > 1);
+  m.map.frame(); m.guide.set(null); m.map.confirm(); near(m.guide.target, stop);
+});
+test('a closed building is marked at the street beside it, so that a way leads there', () => {
+  const m = open(); for (const n of ['화정체육관', '우당교양관', '일반대학원']) { m.ask(n)[0].fire('click'); assert.equal(m.guide.target!.label, n); assert.equal(world.buildingAt(m.guide.target!.x, m.guide.target!.z)?.name === n, false, n); assert.ok(m.guide.route, n); }
+});
+
+// ---- toggles and clicks
+test('the two new toggles take their seals and list entries away and bring them back', () => {
+  const m = open({ halls: false }), size = (g: string): number => { const names = new Set(mapPois(world).filter((p) => p.group === g).map((p) => p.name)); return m.places().filter((e) => names.has(label(e))).length; }, full = m.repaint().drawn.length;
+  assert.deepEqual([size('photo12'), size('transit')], [12, 20]); m.toggle(m.group('photo12'), false); const less = m.canvas.ctx.drawn.length; assert.ok(less < full); assert.deepEqual([size('photo12'), size('transit')], [0, 20]);
+  m.toggle(m.group('transit'), false); assert.equal(m.canvas.ctx.drawn.length, 0); assert.deepEqual([size('photo12'), size('transit')], [0, 0]); m.toggle(m.group('photo12'), true); m.toggle(m.group('transit'), true); assert.equal(m.canvas.ctx.drawn.length, full); assert.deepEqual([size('photo12'), size('transit')], [12, 20]);
+});
+test('a click on the seal of a landmark, an exit or a stop marks it at once', () => {
+  for (const p of [photoPois()[8], exitPois(world)[1], stopPois().find((q) => q.name.startsWith('북문'))!]) { const m = open({ at: p, halls: false }); m.click(W / 2 + 6, H / 2 - 6); assert.equal(m.guide.target?.label, p.name); near(m.guide.target, p); m.click(W / 2, H / 2); near(m.guide.target, p); }
+});
+test('a seal that is not shown cannot be clicked', () => { const p = photoPois()[8], m = open({ at: p, halls: false }); m.toggle(m.group('photo12'), false); m.click(W / 2, H / 2); assert.notEqual(m.guide.target?.label, p.name); });
+test('a marker of the game keeps its click beside a landmark', () => {
+  const p = photoPois()[8], m = open({ at: p, halls: false, markers: [{ id: 'o', kind: 'objective', position: { x: p.x, y: 0, z: p.z }, label: '할 일' }] }); m.click(W / 2, H / 2); assert.equal(m.guide.target?.label, '할 일');
+});
+
+// ---- what was there before
+test('the screen keeps its interface: open, focused, pan, zoom, confirm, frame, and the button that closes it', () => {
+  const m = open({ halls: false }); assert.equal((m.root.attrs.get('class') ?? '').includes('mapscreen'), true); assert.equal(m.map.focused, false); page.active = m.canvas; assert.equal(m.map.focused, true);
+  m.toggle(m.group('photo12'), false); m.toggle(m.group('transit'), false); m.map.confirm(); near(m.guide.target, START, 0.01); m.guide.set(null); m.map.zoom(2); m.map.pan(1, 0); m.map.frame(); m.map.confirm(); near(m.guide.target, { x: START.x + 70 / 2.5, z: START.z }, 0.01);
+  m.map.confirm(); assert.equal(m.guide.target, null); m.root.all((e) => e.has('main'))[0].fire('click'); assert.equal(m.closed.times, 1);
+});
+test('opening the map again starts with an empty search around the player', () => { const m = open(); m.ask('본관'); m.map.open(); assert.equal(m.find.value, ''); assert.equal(m.heading(), '가까운 곳'); });
+test('M types into the search instead of closing the map, and the keys that move or leave still pass', () => {
+  const m = open(); assert.ok(m.key({ code: 'KeyM' }).stopped); assert.ok(m.key({ code: 'ArrowLeft' }).stopped); assert.ok(m.key({ code: 'Enter', isComposing: true }).stopped); assert.equal(m.guide.target === null, true);
+  for (const code of ['Tab', 'ArrowDown', 'ArrowUp', 'Escape']) assert.equal(m.key({ code }).stopped, false, code); assert.equal(m.key({ code: 'KeyM', target: m.canvas }).stopped, false);
+  m.ask('다람쥐상'); assert.ok(m.key({ code: 'Enter' }).stopped); assert.equal(m.guide.target?.label, '다람쥐상'); assert.ok(m.key({ code: 'Escape' }).stopped); assert.equal(m.find.value, ''); assert.equal(m.key({ code: 'Escape' }).stopped, false);
+});
+test('the key listener goes when the screen has left the page', () => { const m = open(); m.key({ code: 'KeyA' }); assert.equal(page.keys.length, 1); m.root.remove(); m.key({ code: 'KeyA' }); assert.equal(page.keys.length, 0); });
+test('one style sheet serves every screen, and its rules stay inside the map', () => {
+  open(); open(); const sheets = page.head.all((e) => e.tag === 'style'); assert.equal(sheets.length, 1); const css = sheets[0].textContent; for (const c of ['#8b0029', '#f6f1e7', '#1a1715']) assert.ok(css.includes(c), c);
+  for (const [, rule] of css.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)) for (const part of rule.split(/,(?![^(]*\))/)) assert.ok(part.trim().startsWith(':where(.mapscreen) '), part);
+});

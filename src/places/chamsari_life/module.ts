@@ -33,6 +33,7 @@ export const createModule: ModuleFactory = (s): GameModule => {
           [cx - hx * cos - hz * sin, cz + hx * sin - hz * cos],
         ];
         for (const [px, pz] of pts) {
+          if (typeof s.world.nearestRoad !== 'function') return true;
           const hit = s.world.nearestRoad(px, pz, { drivable: true, maxDistance: 16 });
           if (!hit) continue;
           const margin = hit.width <= 7.5 ? 2.2 : 1.3;

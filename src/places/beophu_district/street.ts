@@ -59,7 +59,7 @@ export function createStreet(s: Services, mats: Materials, placed: readonly Plac
       const found: Mesh[] = []; scene.updateMatrixWorld(true); scene.traverse((o) => { if (o instanceof Mesh) found.push(o); }); if (!found.length) throw new Error(assetId(lod) + ' has no mesh');
       p.pieces = found.map((one): TripoPiece => {
         const own = mats.scan(one.material as MeshStandardMaterial), m = new InstancedMesh(one.geometry, own, list.length), unpack = one.matrixWorld.clone();
-        m.name = assetId(lod); m.castShadow = lod === 0; m.receiveShadow = true; m.count = 0; m.visible = false; m.frustumCulled = lod === 1;
+        m.name = assetId(lod); m.castShadow = false; m.receiveShadow = true; m.count = 0; m.visible = false; m.frustumCulled = lod === 1;
         list.forEach((l, i) => { m.setMatrixAt(i, at.multiplyMatrices(l.matrix, unpack)); }); s.scene.add(m); return { mesh: m, unpack, own };
       });
       p.warm = TRIPO_WARM;

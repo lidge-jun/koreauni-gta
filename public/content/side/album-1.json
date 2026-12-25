@@ -38,8 +38,8 @@
    "checkpoint": true,
    "objective": "\"2002. 다 같이 빨간 옷. 광장 물줄기 앞\"",
    "hint": "정문에 들어서면 보이는 물",
-   "to": [-31,-29],
-   "rules": [{"type": "photo", "subjects": {"axis": {"of": [-31,-29], "label": "분수", "min": 5, "max": 24}}}],
+   "to": [-34,0],
+   "rules": [{"type": "photo", "subjects": {"axis": {"of": [-34,0], "label": "광장", "min": 5, "max": 24}}}],
    "goal": { "photo": "axis" },
    "leave": [{"say": [[null,"뒷면: \"그때 옆에 있던 사람과 지금도 산다.\""]]}]
   },

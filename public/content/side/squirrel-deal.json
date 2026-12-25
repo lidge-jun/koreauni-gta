@@ -4,102 +4,197 @@
  "title": "청설모 평화 회담",
  "at": [-210,-129],
  "prompt": "다람쥐길의 분쟁 듣기",
- "when": { "done": "story.s3-cook" },
- "intro": [["산책하는 학생", "제 이어폰이요! 청설모가 물고 갔어요!"],["도시락 든 학생", "저는 방울토마토요. 세 번째예요."],["나", "…협상이 필요하겠네."]],
+ "when": {"done": "story.s3-cook"},
+ "vars": {"n": 0, "gold": 0, "there": 0},
+ "intro": [["산책하는 학생","제 이어폰이요! 청설모가 물고 갔어요!"],["도시락 든 학생","저는 방울토마토요. 세 번째예요."],["나","…협상이 필요하겠네."]],
  "success": ["평화 협정이 맺어졌습니다. 조항은 하나, \"도토리는 도토리의 것\"."],
  "gold": ["청설모가 배웅했습니다. 이어폰 한 쪽을 끼고요."],
- "fail": { "flee": "협상 대표가 나무 위로 돌아갔습니다. 대답은 솔방울이었습니다.", "downed": "솔방울에 맞았습니다. 정확했습니다.", "caught": "다람쥐와 이야기하는 사람으로 기록됐습니다." },
- "reward": { "money": 7000, "credits": 0, "flags": ["squirrel-deal"] },
- "medal": { "by": "time", "better": "low", "gold": 120, "unit": "초" },
- "vars": { "n": 0, "k": 0 },
- "places": { "t": [-157,-191] },
+ "fail": {"flee": "협상 대표가 나무 위로 돌아갔습니다. 대답은 솔방울이었습니다.", "downed": "솔방울에 맞았습니다. 정확했습니다.", "caught": "다람쥐와 이야기하는 사람으로 기록됐습니다."},
+ "reward": {
+  "money": 7000,
+  "credits": 0,
+  "flags": ["squirrel-deal"],
+  "branches": [
+   {"when": {"flag": "squirrel-garden"}, "money": 1500, "note": "다람쥐길에 방울토마토 싹이 났습니다. 경비는 청설모 여덟 마리"},
+   {"when": {"flag": "squirrel-apple"}, "money": 1000, "note": "출처를 묻지 않기로 한 사과 한 알"},
+   {"when": {"gauge": {"id": "trust", "atLeast": 80}}, "money": 1000, "note": "명예 청설모 위촉장. 도장은 앞발"}
+  ]
+ },
+ "medal": {"by": "time", "better": "low", "gold": 120, "unit": "초"},
+ "places": {"t": [-157,-191], "watch": [-176,-168], "camp": [-210,-129], "gold": [-194,-146]},
  "cast": {
-  "a": { "type": "studentA", "name": "산책하는 학생", "at": [-208,-127], "brave": true },
-  "b": { "type": "studentB", "name": "도시락 든 학생", "at": [-206,-131], "brave": true },
-  "sq": { "type": "drone", "name": "청설모 대표", "at": [-157,-191], "brave": true, "solid": false, "later": true },
-  "pr": { "type": "resident", "name": "다람쥐 연구 교수님", "at": [-183,-105], "brave": true }
+  "a": {"type": "studentA", "name": "산책하는 학생", "at": [-208,-127], "brave": true},
+  "b": {"type": "studentB", "name": "도시락 든 학생", "at": [-206,-131], "brave": true},
+  "sq": {"type": "drone", "name": "청설모 대표", "at": [-157,-191], "brave": true, "solid": false, "later": true},
+  "pr": {"type": "resident", "name": "다람쥐 연구 교수님", "at": [-183,-105], "brave": true}
  },
  "rules": [{"type": "gauge", "id": "trust", "label": "신뢰", "start": 35, "good": "high", "empty": [{"fail": "flee"}]}],
  "steps": [
   {
    "id": "acorn",
-   "objective": "선물로 줄 도토리 다섯 개 모으기",
+   "objective": "다람쥐길에서 선물로 줄 도토리 다섯 개 모으기",
    "checkpoint": true,
    "hint": "굵은 도토리는 나무 밑동 가까이에 있습니다",
    "enter": [{"clock": "16:30"},{"weather": {"to": "clear", "seconds": 5}}],
-   "rules": [{"type": "collect", "items": [[-216,-124],[-196,-145],[-192,-124],[-183,-105],[-176,-168]], "label": "도토리", "count": "n", "take": [{"gauge": {"trust": 4}}]}],
-   "on": [
-    { "when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["도시락 든 학생", "쟤네 지금 보고 있어요. 나무마다 하나씩. 여덟 마리."]]}] },
-    { "when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [[null,"솔방울 하나가 발 앞에 떨어졌습니다. 경고인지 인사인지 모르겠습니다."]]}] }
+   "rules": [
+    {
+     "type": "collect",
+     "items": [[-216,-124],[-196,-145],[-192,-124],[-183,-105],[-176,-168]],
+     "label": "도토리",
+     "count": "n",
+     "take": [{"gauge": {"trust": 4}}]
+    }
    ],
-   "goal": { "var": {"name": "n", "is": 5} }
+   "on": [
+    {"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["도시락 든 학생","쟤네 지금 보고 있어요. 나무마다 하나씩. 여덟 마리."]]}]},
+    {"when": {"var": {"name": "n", "is": 4}}, "do": [{"say": [[null,"솔방울 하나가 발 앞에 떨어졌습니다. 경고인지 인사인지 모르겠습니다."]]}]}
+   ],
+   "goal": {"var": {"name": "n", "is": 5}},
+   "bonus": [
+    {
+     "id": "squirrel-fast",
+     "label": "도토리 다섯 개를 40초 안에",
+     "on": "leave",
+     "when": {"not": {"after": 40}},
+     "money": 1000,
+     "line": ["산책하는 학생","방금 다람쥐보다 빨랐어요. 쟤네 표정 봤어요?"]
+    }
+   ]
   },
-  { "id": "prof", "objective": "다람쥐 연구 교수님께 자문 구하기", "checkpoint": true, "talk": [{"who": "pr", "text": "협상 방법 묻기", "do": [{"goto": "pq"}]}] },
+  {"id": "prof", "objective": "다람쥐 연구 교수님께 자문 구하기", "checkpoint": true, "talk": [{"who": "pr", "text": "협상 방법 묻기", "do": [{"goto": "path"}]}]},
   {
-   "id": "pq",
-   "objective": "교수님의 시험",
+   "id": "path",
+   "objective": "교수님과 관찰 지점까지 숲길 오르기",
    "checkpoint": true,
+   "to": "@watch",
+   "hint": "너무 앞서가면 놓칩니다. 교수님은 나무마다 인사를 합니다",
    "ask": {
     "who": "pr",
     "text": "청설모가 꼬리를 세 번 흔들면 무슨 뜻일까?",
     "seconds": 18,
-    "answers": [{"text": "반갑다", "do": [{"gauge": {"trust": -4}},{"say": [["다람쥐 연구 교수님", "\"가까이 오면 던진다\"일세. 나는 논문으로 맞았어. 솔방울로도."]]},{"goto": "sneak"}]},{"text": "물러서라", "do": [{"gauge": {"trust": 10}},{"say": [["다람쥐 연구 교수님", "훌륭하군! 다들 반갑다인 줄 알고 병원에 가지."]]},{"goto": "sneak"}]},{"text": "꼬리가 간지럽다", "do": [{"gauge": {"trust": 4}},{"say": [["다람쥐 연구 교수님", "…그 가설은 아무도 검증하지 않았네. 공동 연구 하겠나?"]]},{"goto": "sneak"}]}]
-   }
+    "answers": [
+     {"text": "반갑다", "do": [{"gauge": {"trust": -4}},{"say": [["다람쥐 연구 교수님","\"가까이 오면 던진다\"일세. 나는 논문으로 맞았어. 솔방울로도."]]}]},
+     {"text": "물러서라", "do": [{"gauge": {"trust": 10}},{"say": [["다람쥐 연구 교수님","훌륭하군! 다들 반갑다인 줄 알고 병원에 가지."]]}]},
+     {"text": "꼬리가 간지럽다", "do": [{"gauge": {"trust": 4}},{"say": [["다람쥐 연구 교수님","…그 가설은 아무도 검증하지 않았네. 공동 연구 하겠나?"]]}]}
+    ]
+   },
+   "rules": [
+    {
+     "type": "escort",
+     "who": "pr",
+     "to": "@watch",
+     "r": 4,
+     "gap": 1.8,
+     "speed": 3.8,
+     "stray": 12,
+     "warn": "기다리게! 방금 그 나무에 석사 과정 청설모가 있었네!",
+     "arrive": [{"set": {"there": 1}}]
+    }
+   ],
+   "talk": [{"at": "@gold", "text": "반짝이는 도토리 살펴보기", "do": [{"set": {"gold": 1}},{"say": [[null,"은박지로 싼 도토리입니다. 누군가 청설모에게 먼저 사과한 흔적입니다."]]}]}],
+   "bonus": [
+    {
+     "id": "squirrel-gold",
+     "label": "숲길의 은박 도토리 찾기",
+     "when": {"var": {"name": "gold", "is": 1}},
+     "money": 1500,
+     "line": ["다람쥐 연구 교수님","오! 그건 저쪽 세계의 수표일세. 잘 챙겨 두게."],
+     "do": [{"gauge": {"trust": 8}}]
+    }
+   ],
+   "goal": {"var": {"name": "there", "is": 1}}
   },
   {
    "id": "sneak",
-   "objective": "협상 장소까지 조용히 다가가기",
+   "objective": "협상 장소까지 조용히 다가가 5초 기다리기",
    "checkpoint": true,
    "to": "@t",
-   "hint": "뛰면 놀라 달아납니다. 솔방울이 날아오면 잠깐 멈추세요",
-   "enter": [{"spawn": ["sq"]}],
+   "hint": "뛰면 놀라 달아납니다. 도착하면 먼저 움직이지 마세요",
+   "enter": [{"spawn": ["sq"]},{"say": [["다람쥐 연구 교수님","여기부터는 자네 혼자 가게. 나는 저 친구들한테 신용이 없어."]]}],
    "rules": [
-    { "type": "limit", "speed": 3.4 },
-    { "type": "gauge", "id": "fear", "label": "경계", "start": 0, "good": "low", "perSecond": -4, "changes": [{"while": {"speed": {"atLeast": 3}}, "add": 9}] },
-    { "type": "random", "every": [7,10], "most": 3, "pick": [{"do": [{"say": [[null,"솔방울 투하. 2m 옆. 사격 실력을 보여 주는 겁니다."]]}]},{"do": [{"say": [["산책하는 학생 (멀리서)", "제 이어폰에서 노래 나와요? 뭐 듣고 있어요?"]]}]}] }
+    {"type": "limit", "speed": 3.4},
+    {
+     "type": "gauge",
+     "id": "fear",
+     "label": "경계",
+     "start": 0,
+     "good": "low",
+     "perSecond": -4,
+     "changes": [{"while": {"speed": {"atLeast": 3}}, "add": 9}]
+    },
+    {
+     "type": "random",
+     "every": [7,10],
+     "most": 3,
+     "pick": [{"do": [{"say": [[null,"솔방울 투하. 2m 옆. 사격 실력을 보여 주는 겁니다."]]}]},{"do": [{"say": [["산책하는 학생 (멀리서)","제 이어폰에서 노래 나와요? 뭐 듣고 있어요?"]]}]}]
+    }
    ],
-   "goal": { "near": {"to": "@t", "r": 3} },
+   "goal": {"all": [{"near": {"to": "@t", "r": 5}},{"still": 5}]},
    "on": [
-    { "when": {"gauge": {"id": "fear", "atLeast": 98}}, "do": [{"gauge": {"fear": -60, "trust": -12}},{"say": [[null,"나무 위에서 일제히 \"찍!\" 회의가 잠시 중단됐습니다."]]}], "again": 2 }
-   ]
-  },
-  {
-   "id": "wait",
-   "objective": "대표가 내려올 때까지 5초 가만히 있기",
-   "checkpoint": true,
-   "to": "@t",
-   "hint": "먼저 움직이는 쪽이 지는 겁니다",
-   "goal": { "all": [{"near": {"to": "@t", "r": 5}},{"still": 5}] },
+    {
+     "when": {"gauge": {"id": "fear", "atLeast": 98}},
+     "do": [{"gauge": {"fear": -60, "trust": -12}},{"say": [[null,"나무 위에서 일제히 \"찍!\" 회의가 잠시 중단됐습니다."]]}],
+     "again": 2
+    }
+   ],
+   "bonus": [
+    {
+     "id": "squirrel-soft",
+     "label": "경계심 50% 아래로 도착하기",
+     "on": "leave",
+     "when": {"gauge": {"id": "fear", "atMost": 50}},
+     "money": 1500,
+     "line": ["다람쥐 연구 교수님","(멀리서 속삭임) 저 발소리… 논문에 싣고 싶군!"]
+    }
+   ],
    "leave": [{"gauge": {"trust": 12}},{"say": [[null,"청설모 대표가 이어폰을 목에 걸고 내려왔습니다. 정장 같습니다."]]}]
   },
   {
-   "id": "d1",
+   "id": "deal",
    "objective": "첫 번째 안건. 이어폰",
    "checkpoint": true,
    "ask": {
     "text": "대표가 이어폰을 툭툭 칩니다. 도토리 쪽도 봅니다.",
     "seconds": 18,
-    "answers": [{"text": "도토리 다섯 개와 교환", "do": [{"gauge": {"trust": 8}},{"say": [[null,"대표가 하나를 깨물어 보고 고개를 끄덕였습니다. 품질 검사입니다."]]},{"goto": "d2"}]},{"text": "한 쪽만 돌려줘", "do": [{"gauge": {"trust": 14}},{"say": [[null,"한 쪽을 내밀고 한 쪽은 도로 낍니다. 같은 노래를 듣고 싶은가 봅니다."]]},{"goto": "d2"}]}]
-   }
-  },
-  {
-   "id": "d2",
-   "objective": "두 번째 안건. 방울토마토",
-   "checkpoint": true,
-   "ask": {
-    "text": "대표가 빈 도시락통을 끌고 왔습니다. 안에 씨앗이 세 개.",
-    "seconds": 18,
-    "answers": [{"text": "같이 심자", "do": [{"gauge": {"trust": 14}},{"say": [[null,"앞발로 흙을 팝니다. 내년 도시락이 여기서 자랄 예정입니다."]]},{"goto": "back"}]},{"text": "사과를 받겠다", "do": [{"gauge": {"trust": 4}},{"say": [[null,"대표가 정말로 사과를 가져왔습니다. 과일이요. 이것도 훔친 겁니다."]]},{"goto": "back"}]}]
+    "answers": [
+     {"text": "도토리 다섯 개와 교환", "do": [{"gauge": {"trust": 8}},{"say": [[null,"대표가 하나를 깨물어 보고 고개를 끄덕였습니다. 품질 검사입니다."]]},{"goto": "back"}]},
+     {"text": "한 쪽만 돌려줘", "do": [{"gauge": {"trust": 14}},{"say": [[null,"한 쪽을 내밀고 한 쪽은 도로 낍니다. 같은 노래를 듣고 싶은가 봅니다."]]},{"goto": "back"}]}
+    ]
    }
   },
   {
    "id": "back",
-   "objective": "협정문을 들고 돌아가기",
-   "to": [-210,-129],
+   "objective": "방울토마토 안건을 매듭짓고 다람쥐길로 돌아가기",
+   "to": "@camp",
    "hint": "뒤에서 여덟 마리가 배웅합니다. 뛰어도 됩니다",
-   "rules": [{"type": "crowd", "style": "standing", "from": "@t", "to": [-210,-129], "count": 2}],
-   "goal": { "near": {"to": [-210,-129], "r": 5} },
-   "leave": [{"say": [["산책하는 학생", "한 쪽만요? …아, 지금 쟤랑 같은 노래 듣는 거예요? 그럼 됐어요."]]}]
+   "rules": [{"type": "crowd", "style": "standing", "from": "@t", "to": "@camp", "count": 2}],
+   "goal": {"near": {"to": "@camp", "r": 5}},
+   "leave": [{"say": [["산책하는 학생","한 쪽만요? …아, 지금 쟤랑 같은 노래 듣는 거예요? 그럼 됐어요."]]}],
+   "checkpoint": true,
+   "ask": {
+    "text": "대표가 빈 도시락통을 끌고 왔습니다. 안에 씨앗이 세 개.",
+    "seconds": 18,
+    "answers": [
+     {
+      "text": "같이 심자",
+      "do": [
+       {"flag": {"name": "squirrel-garden"}},
+       {"flag": {"name": "squirrel-apple", "value": false}},
+       {"gauge": {"trust": 14}},
+       {"say": [[null,"앞발로 흙을 팝니다. 내년 도시락이 여기서 자랄 예정입니다."]]}
+      ]
+     },
+     {
+      "text": "사과를 받겠다",
+      "do": [
+       {"flag": {"name": "squirrel-apple"}},
+       {"flag": {"name": "squirrel-garden", "value": false}},
+       {"gauge": {"trust": 4}},
+       {"say": [[null,"대표가 정말로 사과를 가져왔습니다. 과일이요. 이것도 훔친 겁니다."]]}
+      ]
+     }
+    ]
+   }
   }
  ]
 }

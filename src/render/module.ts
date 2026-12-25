@@ -8,7 +8,7 @@ import type { ErrorLog } from '../app/errors.ts';
 import { Ahead } from './ahead.ts';
 import { AmbientNode } from './ambient.ts';
 import { Baked, signature } from './baked.ts';
-import { FIRST_DRAWS_MS, HIDDEN_AT_ONCE, HIDDEN_DRAWS_MS, LOADING_AT_ONCE, LOADING_DRAWS_MS, NEW_AT_ONCE, Shaders } from './compile.ts';
+import { FIRST_DRAWS_MS, HIDDEN_AT_ONCE, HIDDEN_DRAWS_MS, LOADING_AT_ONCE, LOADING_DRAWS_MS, NEW_AT_ONCE, Shaders, startUp } from './compile.ts';
 import { Curtain } from './curtain.ts';
 import { collectDeferredDetailMeshes, DETAIL_WARMUP_BUDGET_MS, DETAIL_WARMUP_MAX_FRAMES, DetailWarmup, isDeferredDetailMesh, isDeferredDetailRoot } from './detail_warmup.ts';
 import { Halo } from './halo.ts';
@@ -54,7 +54,7 @@ const STILL = 300;
 export const STARTUP_NEAR_RADIUS = 220;
 const EXTRA_NEAR_RADIUS = 150;
 
-/** Temporarily hides positioned non-city scene roots beyond radius and origin-rooted Wave 4 detail meshes (campus_arch_detail + landmark_craft shop/plaza) while behind the initial loading curtain; caller restores visibility after rendering. */
+/** Temporarily hides positioned non-city scene roots beyond radius and origin-rooted detail meshes (see detail_warmup.ts) while behind the initial loading curtain; caller restores visibility after rendering. */
 export function deferFarObjects(scene: Pick<Scene, 'children'>, eye: { x: number; z: number }, radius = STARTUP_NEAR_RADIUS, extra?: { x: number; z: number } | null): Object3D[] {
   const limitSq = radius * radius, extraLimitSq = EXTRA_NEAR_RADIUS * EXTRA_NEAR_RADIUS, hidden: Object3D[] = [];
   for (const o of scene.children) {
@@ -192,7 +192,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, errors: ErrorLog
       const unculled = pace.covered ? uncullNear(s.scene, cityNext) : null;
       swaps.before(s.scene, (curtain.open || curtain.jumped) && arrived);
       const busyShaders = shaders.waiting > 0 || shaders.pending > NEW_AT_ONCE;
-      detailWarmup.before(s.scene, { hidden: hidden(), spentMs: performance.now() - frameStart, budgetMs: FIRST_DRAWS_MS, busy: !(around()?.near ?? true) || swaps.busy > 0 || busyShaders });
+      detailWarmup.before(s.scene, { hidden: hidden(), spentMs: performance.now() - frameStart, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: !(around()?.near ?? true) || swaps.busy > 0 || busyShaders });
       if (!hidden() && (around()?.near ?? true) && swaps.busy === 0) ahead.before(s.scene, { spentMs: performance.now() - frameStart, budgetMs: FIRST_DRAWS_MS, busy: detailWarmup.active || busyShaders });
       if (timed) timer.begin();
       // Nothing moves while a frame is drawn, but three.js works out where everything is again for each picture of the town.
@@ -218,7 +218,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, errors: ErrorLog
         if (test) window.__render = { scene: s.scene, air: rain.scene, renderer, sun, uniforms: U, environment: s.environment, signature, baked: () => ({ pending: baked?.pending ?? 0, stale: [...(baked?.stale ?? [])] }), shaders: () => ({ pending: shaders.pending, requested: shaders.requested, hurried: shaders.hurried, curtain: !curtain.open, putOff: shaders.putOff, longest: shaders.longest, swaps: swaps.busy, ahead: ahead.left }), sheets: (m) => { const found: unknown[] = []; const c = (m.material as unknown as { colorNode?: { traverse(f: (n: { isTextureNode?: boolean; value?: { image?: unknown } }) => void): void } }).colorNode; c?.traverse((n) => { if (n.isTextureNode && n.value?.image && !(n.value as { isDataTexture?: boolean }).isDataTexture) found.push(n.value.image); }); return found; } };
         s.scene.add(sun, sun.target); setShadows(); lamps = new Lamps(s.scene, effects.lamps); off = s.quality.onChange(() => { setShadows(); lamps.dispose(); lamps = new Lamps(s.scene, effectsOf(s.quality.current).lamps); scale = resolutionOf(s.quality.current, canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio).scale; rebuild(); });
         // The first frames write and compile core starting-view shaders; far landmarks and vehicle variants warm on idle frames once the title is up.
-        frameStart = performance.now(); for (let i = 0; i < 3; i++) { const before = shaders.requested; draw(0); await shaders.settled(); if (i >= 1 && shaders.requested === before && shaders.waiting === 0) break; } cpu.length = gpu.length = 0;
+        await startUp(shaders, () => { frameStart = performance.now(); draw(0); }); cpu.length = gpu.length = 0;
       },
       frame: { camera() { frameStart = performance.now(); }, render({ frameDt }) { draw(frameDt); } },
       dispose() { shade?.dispose(); off(); pipeline?.dispose(); lamps.dispose(); halo?.dispose(); baked?.dispose(); signs.dispose(); rain.dispose(); sky.dispose(); renderer.dispose(); },

@@ -15,7 +15,7 @@
  "cast": {
   "a": { "type": "studentA", "name": "휴대폰 든 손님", "at": [-417,440], "brave": true },
   "b": { "type": "resident", "name": "냅킨 접는 손님", "at": [-411,428], "brave": true },
-  "c": { "type": "studentC", "name": "눈 감은 손님", "at": [-419,420], "brave": true },
+  "c": { "type": "studentC", "name": "눈 감은 손님", "at": [-418,420], "brave": true },
   "zp": { "type": "drone", "name": "별점 종이", "at": [-420,384], "brave": true, "solid": false, "later": true },
   "zm": { "type": "resident", "name": "미식가", "at": [-419,397], "brave": true }
  },

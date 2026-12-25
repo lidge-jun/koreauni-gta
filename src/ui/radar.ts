@@ -219,6 +219,11 @@ export class Radar {
       g.fillRect(0, 0, this.#city.width, this.#city.height);
       g.setTransform(BAKE, 0, 0, BAKE, -b.minX * BAKE, -b.minZ * BAKE);
       carto.draw(g, BAKE);
+      // The browser only notes what is drawn and paints it when the picture is first read: a large part of a quarter of a second in the first frame
+      // of the game. Reading one pixel here does that behind the loading screen.
+      const probe = document.createElement('canvas');
+      probe.width = probe.height = 1;
+      probe.getContext('2d')?.drawImage(this.#city, 0, 0, 1, 1, 0, 0, 1, 1);
     }
   }
 

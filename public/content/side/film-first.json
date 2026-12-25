@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.film-first",
  "title": "첫 컷",
- "at": [-262,66],
+ "at": [-256,70],
  "prompt": "영화 동아리 \"필름 넷\" 돕기",
  "intro": [["감독", "배우가 도망갔어요. 카메라 들 줄 알죠? 누르면 찍혀요."],["나", "감독님은 뭐 해요?"],["감독", "고뇌요."]],
  "success": ["첫 컷 완성. 감독이 \"다시\"를 두 번밖에 안 외쳤습니다."],
@@ -12,10 +12,10 @@
  "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
  "vars": { "zn": 0 },
  "cast": {
-  "dir": { "type": "studentB", "name": "감독", "at": [-262,66], "brave": true },
-  "runner": { "type": "studentA", "name": "달리는 배우", "at": [-240,40], "brave": true, "patrol": [[-234,34],[-248,40]], "speed": 3.4 },
+  "dir": { "type": "studentB", "name": "감독", "at": [-256,70], "brave": true },
+  "runner": { "type": "studentA", "name": "달리는 배우", "at": [-240,40], "brave": true, "patrol": [[-234,34],[-244.5,36.5]], "speed": 3.4 },
   "cat": { "type": "tiger", "name": "길고양이 역", "at": [-248,76], "brave": true, "later": true },
-  "zd": { "type": "studentC", "name": "영화 감독", "at": [-258,68], "brave": true },
+  "zd": { "type": "studentC", "name": "영화 감독", "at": [-252,72], "brave": true },
   "zc": { "type": "drone", "name": "고양이 주연", "at": [-250,72], "brave": true, "solid": false, "later": true }
  },
  "rules": [],

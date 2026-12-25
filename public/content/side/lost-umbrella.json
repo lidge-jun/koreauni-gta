@@ -16,7 +16,7 @@
  "reward": { "money": 4000, "credits": 0, "flags": ["umbrella-returned"], "note": "선배의 전화번호" },
  "medal": { "by": "gauge:dry", "better": "high", "gold": 70, "unit": "%" },
  "vars": { "lied": 0 },
- "places": { "door": [-419.5, 303], "alley": [-396, 204] },
+ "places": { "door": [-419.5, 303], "alley": [-396, 202.5] },
  "cast": {
   "junior": { "type": "studentB", "name": "후배", "at": [-413.5, 468], "brave": true },
   "senior": { "type": "studentC", "name": "선배", "at": "@door", "brave": true },

@@ -12,7 +12,7 @@
  "reward": { "money": 0, "credits": 0, "flags": ["sujin-day"], "note": "모수진이 가끔 먼저 연락합니다" },
  "medal": { "by": "time", "better": "low", "gold": 90, "unit": "초" },
  "vars": { "n": 0, "w": 0 },
- "places": { "l": [-216,-112], "r": [-30,-60], "l2": [-262,-40], "r2": [-89,65] },
+ "places": { "l": [-216,-112], "r": [-4,-46.5], "l2": [-262,-40], "r2": [-89,65] },
  "cast": { "su": {"type": "studentB", "name": "모수진", "at": [-124,-104], "brave": true, "solid": false} },
  "rules": [{"type": "followers", "who": ["su"], "count": "n", "gap": 1.3, "speed": 4.6, "stray": 20, "lost": [{"fail": "lost"}]}],
  "steps": [

@@ -28,11 +28,22 @@ export const WARM_FRAMES = 6;
  * Milliseconds of one frame that go into things drawn for the first time. three.js writes the source of their shaders, uploads their pictures
  * and their corners at that moment. A landmark needs a hundred such steps, half a second when they all fall into one frame.
  */
-export const FIRST_DRAWS_MS = 4;
+export const FIRST_DRAWS_MS = 3.5;
 /** The same while nobody sees the picture. The page still has to answer, so this has an end as well: without one a single frame took 1.6 s. */
 export const HIDDEN_DRAWS_MS = 16;
 /** The same behind the loading screen, where nobody plays yet: only the pictures and the bar there have to move. */
 export const LOADING_DRAWS_MS = 50;
+/** Frames drawn behind the loading screen before the first wait for the driver, see startUp(). */
+export const START_ROUNDS = 3;
+/**
+ * Asks for the shaders of the starting view and waits for the driver once. Each frame hands over only so many shaders, and waiting after every
+ * frame let the driver run dry in between. Here the frames follow one another, with a break for the page, and all of their shaders are awaited together.
+ */
+export async function startUp(shaders: Pick<Shaders, 'requested' | 'waiting' | 'settled'>, draw: () => void, pause: () => Promise<void> = () => new Promise((next) => { setTimeout(next, 0); }), rounds = START_ROUNDS): Promise<number> {
+  let drawn = 0;
+  while (drawn < rounds) { const before = shaders.requested; draw(); drawn++; if (drawn >= 2 && shaders.requested === before && shaders.waiting === 0) break; if (drawn < rounds) await pause(); }
+  await shaders.settled(); return drawn;
+}
 /** Frames without a sight of the thing after which its half-written shader is dropped. The furthest shadow map is drawn every fourth frame. */
 const PATIENT = 8;
 /** Shaders compiled on the spot in one frame at most. The rest of what is missing waits for the next frame, so the picture cannot stand still for long. */

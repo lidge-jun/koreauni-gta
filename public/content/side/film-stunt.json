@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.film-stunt",
  "title": "스턴트 대역",
- "at": [-265,70],
+ "at": [-260,75],
  "prompt": "한 번에 찍는 추격 장면 맡기",
  "when": { "done": "side.film-first" },
  "intro": [["감독", "원테이크예요. 멈추면 처음부터. 사인이 들리면 바로 하세요."],["나", "대본은요?"],["감독", "방금 먹었어요. 긴장해서."]],
@@ -13,7 +13,7 @@
  "medal": { "by": "gauge:thrill", "better": "high", "gold": 80, "unit": "%" },
  "vars": {  },
  "places": { "m1": [-234,34], "m2": [-215,-18], "m3": [-218,-112] },
- "cast": { "dir": {"type": "studentB", "name": "감독", "at": [-265,72], "brave": true}, "villain": {"type": "studentC", "name": "악당 역", "at": [-269,74], "brave": true} },
+ "cast": { "dir": {"type": "studentB", "name": "감독", "at": [-260,77], "brave": true}, "villain": {"type": "studentC", "name": "악당 역", "at": [-264,79], "brave": true} },
  "rules": [
   {
    "type": "gauge",

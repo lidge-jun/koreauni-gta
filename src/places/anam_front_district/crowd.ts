@@ -35,7 +35,7 @@ export function createCrowd(s: Services, mats: DistrictMaterials, shared: Shared
     const found: Mesh[] = []; scene.updateMatrixWorld(true); scene.traverse((o) => { if (o instanceof Mesh) found.push(o); }); if (!found.length) throw new Error(idOf(lod) + ' has no mesh');
     p.pieces = found.map((one): Piece => {
       const glass = one.name.startsWith('glass'), own = kind.style === 'scan' ? mats.scan(one.material as MeshStandardMaterial) : null, m = new InstancedMesh(one.geometry, own ?? (glass ? shared.pane : shared.street), list.length), unpack = one.matrixWorld.clone(); m.name = idOf(lod) + (glass ? '.glass' : '');
-      m.castShadow = !glass && (lod === 0 || kind.gone >= TALL); m.receiveShadow = !glass; if (glass) m.renderOrder = 3; m.count = 0; m.visible = false; m.frustumCulled = lod === 1; if (kind.style === 'kit') one.geometry.setAttribute('aShift', new InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
+      m.castShadow = !glass && kind.style !== 'scan' && (lod === 0 || kind.gone >= TALL); m.receiveShadow = !glass; if (glass) m.renderOrder = 3; m.count = 0; m.visible = false; m.frustumCulled = lod === 1; if (kind.style === 'kit') one.geometry.setAttribute('aShift', new InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
       list.forEach((l, i) => { m.setMatrixAt(i, at.multiplyMatrices(l.matrix, unpack)); }); s.scene.add(m); return { mesh: m, unpack, own };
     });
     p.warm = WARM;

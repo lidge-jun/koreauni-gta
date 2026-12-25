@@ -3,13 +3,14 @@
  * shaders. Here they are got ready a few at a time once the game runs, so neither the loading screen nor the first bus has to wait for them.
  */
 import type { Object3D, Scene } from 'three/webgpu';
+import { FIRST_DRAWS_MS } from './compile.ts';
 import type { Rehearsal } from './compile.ts';
 import { isDeferredDetailRoot } from './detail_warmup.ts';
 
 /** Hidden things that are got ready at the same time. One that comes into view meanwhile is seen a few frames late, so it is only a handful. */
 export const TOGETHER = 4;
 /** Idle frame budget in ms for background warming after the title screen is visible. Matches FIRST_DRAWS_MS so no frame stalls past budget. */
-export const IDLE_BUDGET_MS = 4;
+export const IDLE_BUDGET_MS = FIRST_DRAWS_MS;
 /** Smaller batch size while warming under an idle frame budget so shader handoffs stay smooth. */
 export const IDLE_TOGETHER = 2;
 /** Frames after which a handful is given up on. */
@@ -21,7 +22,7 @@ const lit = (o: Object3D): boolean => (o as { isLight?: boolean }).isLight === t
 export interface AheadBudget {
   /** Milliseconds already spent in this frame before Ahead runs. */
   spentMs?: number;
-  /** Idle frame budget in ms; defaults to IDLE_BUDGET_MS (4 ms). */
+  /** Idle frame budget in ms; defaults to IDLE_BUDGET_MS. */
   budgetMs?: number;
   /** True when higher-priority shader or swap work is already active on this frame. */
   busy?: boolean;

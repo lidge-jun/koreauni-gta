@@ -14,9 +14,9 @@
  "cast": {
   "o": { "type": "studentC", "name": "위원장", "at": [-7,26], "brave": true },
   "a": { "type": "studentA", "name": "뛰어가는 학생", "at": [-47,94], "brave": true, "patrol": [[-28,71],[-66,117]], "speed": 2.4 },
-  "b": { "type": "resident", "name": "언덕 위 교수님", "at": [-62,-30], "brave": true },
+  "b": { "type": "resident", "name": "언덕 위 교수님", "at": [-44,-0.5], "brave": true },
   "c": { "type": "shopkeeper", "name": "언덕 밑 김밥 아저씨", "at": [-85,140], "brave": true },
-  "d": { "type": "shopkeeper", "name": "학과장님", "at": [-94,-57], "brave": true }
+  "d": { "type": "shopkeeper", "name": "학과장님", "at": [-102.5,-66], "brave": true }
  },
  "steps": [
   {
@@ -36,16 +36,16 @@
    "id": "tray",
    "objective": "실험. 식판을 들고 언덕 오르기",
    "checkpoint": true,
-   "to": [-41,-11],
+   "to": [-36,0],
    "hint": "위원회의 증거 자료입니다. 국물을 흘리지 마세요",
    "enter": [{"give": {"item": "tray", "label": "국물 식판"}},{"place": {"to": [-9,24]}}],
    "rules": [
     { "type": "gauge", "id": "soup", "label": "국물", "start": 100, "good": "high", "changes": [{"on": "bump", "add": -15}], "empty": [{"gauge": {"soup": 60}},{"say": [["위원장", "국물 유실! 기록하세요! 이것도 증거입니다!"]]}] },
     { "type": "carry", "item": "tray", "label": "국물 식판", "top": 4.4 },
     { "type": "balance", "id": "soup", "sway": 1.3, "spill": 5 },
-    { "type": "crowd", "style": "oncoming", "from": [-9,24], "to": [-41,-11], "count": 3 }
+    { "type": "crowd", "style": "oncoming", "from": [-9,24], "to": [-36,0], "count": 3 }
    ],
-   "goal": { "near": {"to": [-41,-11], "r": 4} },
+   "goal": { "near": {"to": [-36,0], "r": 4} },
    "leave": [{"drop": true}]
   },
   { "id": "d", "objective": "학과장님을 만나다", "checkpoint": true, "talk": [{"who": "d", "text": "결과 보고하기", "do": [{"goto": "dq"}]}] },

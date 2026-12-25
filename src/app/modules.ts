@@ -21,12 +21,16 @@ import { createModule as campusFlora } from '../places/campus_flora/module.ts';
 import { createModule as landmarkCraft } from '../places/landmark_craft/module.ts';
 import { createModule as campusMonuments } from '../places/campus_monuments/module.ts';
 import { createModule as nightCampus } from '../places/night_campus/module.ts';
+import { createModule as campusFestival } from '../places/campus_festival/module.ts';
 import { createModule as weatherLife } from '../places/weather_life/module.ts';
 import { createModule as beophuDistrict } from '../places/beophu_district/module.ts';
+import { createModule as skylineCraft } from '../places/skyline_craft/module.ts';
 import { createModule as campusTransit } from '../places/campus_transit/module.ts';
+import { createModule as roadCraft } from '../places/road_craft/module.ts';
 import { createModule as humanitiesHall } from '../places/humanities_hall/module.ts';
 import { createModule as worldImpacts } from '../places/world_impacts/module.ts';
 import { createModule as anamAtmosphere } from '../places/anam_atmosphere/module.ts';
+import { createModule as campusLivingFx } from '../places/campus_living_fx/module.ts';
 import { createModule as missionBeacons } from '../places/mission_beacons/module.ts';
 import { createModule as medice } from '../places/medice/module.ts';
 import { createModule as hospitalDistrict } from '../places/hospital_district/module.ts';
@@ -44,10 +48,11 @@ import { createModule as worldInteractions } from '../gameplay/world_interaction
 import { createModule as npcInteractions } from '../gameplay/npc_interactions/module.ts';
 import { createModule as photoChallenge } from '../gameplay/photo_challenge/module.ts';
 import { createModule as campusCodex } from '../gameplay/campus_codex/module.ts';
+import { createModule as campusJobs } from '../gameplay/campus_jobs/module.ts';
 import { createModule as ui } from '../ui/module.ts';
 import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, photoChallenge, campusCodex, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, landmarkCraft, campusMonuments, nightCampus, weatherLife, beophuDistrict, campusTransit, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, photoChallenge, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, landmarkCraft, campusMonuments, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, campusLivingFx, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience];

@@ -4,76 +4,159 @@
  "title": "호랑이 대 오토바이 대 버스",
  "at": [-430,227],
  "prompt": "등굣길 삼파전 참가하기",
- "when": { "done": "story.s3-team" },
- "vars": { "n": 0 },
- "intro": [["퀵 기사님", "이 동네에서 제일 빠른 건 나야."],["셔틀 신입 기사", "아니죠, 저는 신호를 다 외웠어요."],["나", "(과제가 하품을 한다. 하겠다는 뜻이다.)"]],
+ "when": {"done": "story.s3-team"},
+ "vars": {"n": 0, "there": 0},
+ "intro": [["퀵 기사님","이 동네에서 제일 빠른 건 나야."],["셔틀 신입 기사","아니죠, 저는 신호를 다 외웠어요."],["나","(과제가 하품을 한다. 하겠다는 뜻이다.)"]],
  "success": ["과제가 1등으로 들어와 결승선에 누웠습니다. 아무도 시상대에 못 섰습니다."],
  "gold": ["압도적 1등. 과제가 우승 상품인 참치를 돌아보지도 않았습니다. 한 번만 봤습니다."],
- "fail": { "lose": "졌습니다. 과제가 중간에 나비를 봤습니다. 나비가 예뻤답니다.", "downed": "호랑이가 당신을 물고 결승선을 넘었습니다. 규정 위반은 아닙니다.", "caught": "호랑이 과속은 새로운 항목으로 기록됐습니다." },
+ "fail": {"lose": "졌습니다. 과제가 중간에 나비를 봤습니다. 나비가 예뻤답니다.", "downed": "호랑이가 당신을 물고 결승선을 넘었습니다. 규정 위반은 아닙니다.", "caught": "호랑이 과속은 새로운 항목으로 기록됐습니다."},
+ "reward": {
+  "money": 9000,
+  "credits": 0,
+  "branches": [
+   {"when": {"flag": "derby-sausage"}, "money": 500, "note": "소시지 협찬 계약. 모델은 과제, 매니저는 당신"},
+   {"when": {"flag": "derby-share"}, "money": 2000, "note": "퀵 기사님과 셔틀 기사님이 과제 팬클럽을 만들었습니다"},
+   {"when": {"flag": "derby-tuna"}, "money": 1000, "note": "과제의 꼬리가 하루 종일 서 있었습니다"}
+  ]
+ },
+ "medal": {"by": "time", "better": "low", "gold": 120, "unit": "초"},
+ "places": {"gate": [-512,205], "ridge": [-593,295], "goal": [-581,349], "podium": [-578,379]},
  "cast": {
-  "t": { "type": "tiger", "name": "과제", "at": [-432,225], "brave": true },
-  "q": { "type": "studentA", "name": "퀵 기사님", "at": [-427,229], "brave": true },
-  "s": { "type": "studentC", "name": "셔틀 신입 기사", "at": [-425,226], "brave": true },
-  "v": { "type": "resident", "name": "참치 든 심판", "at": [-581,349], "brave": true }
+  "t": {"type": "tiger", "name": "과제", "at": [-432,225], "brave": true},
+  "q": {"type": "studentA", "name": "퀵 기사님", "at": [-427,229], "brave": true},
+  "s": {"type": "studentC", "name": "셔틀 신입 기사", "at": [-425,226], "brave": true},
+  "v": {"type": "resident", "name": "참치 든 심판", "at": [-581,349], "brave": true}
  },
  "steps": [
   {
    "id": "one",
    "objective": "호랑이를 타고 첫 관문까지",
    "checkpoint": true,
-   "to": [-512,205],
-   "hint": "Shift로 질주, Space로 도약",
+   "to": "@gate",
+   "hint": "Shift로 질주, Space로 도약. Q로 포효하면 관중이 깹니다",
    "enter": [{"clock": "08:10"},{"weather": {"to": "clear", "seconds": 5}}],
    "rules": [
-    { "type": "ride", "profile": "tiger", "who": "t" },
-    { "type": "rival", "who": "q", "to": [-512,205], "speed": 6, "delay": 1, "arrive": [{"say": [["퀵 기사님", "먼저 갑니다! 어, 빨간불. 아… 초록불. 아, 또 빨간불!"]]}] }
+    {"type": "ride", "profile": "tiger", "who": "t"},
+    {"type": "rival", "who": "q", "to": "@gate", "speed": 6, "delay": 1, "arrive": [{"say": [["퀵 기사님","먼저 갑니다! 어, 빨간불. 아… 초록불. 아, 또 빨간불!"]]}]}
    ],
-   "goal": { "near": {"to": [-512,205], "r": 7} }
-  },
-  {
-   "id": "snack",
-   "objective": "길에 간식이 떨어져 있다!",
-   "checkpoint": true,
-   "ask": {
-    "text": "과제가 멈췄습니다. 소시지입니다. 함정 같습니다.",
-    "seconds": 10,
-    "answers": [{"text": "먹고 가자", "do": [{"boost": {"seconds": 3, "speed": 9}},{"say": [[null,"과제가 두 배 빨라졌습니다. 함정이 아니라 연료였습니다."]]},{"goto": "two"}]},{"text": "참고 가자", "do": [{"say": [[null,"과제가 당신을 5초 동안 노려봤습니다. 기억하겠다는 뜻입니다."]]},{"goto": "two"}]}]
-   }
+   "goal": {"near": {"to": "@gate", "r": 7}},
+   "bonus": [{"id": "derby-roar", "label": "첫 관문 전에 포효하기", "when": {"event": "shout"}, "money": 1000, "line": ["퀵 기사님","방금 뭐야?! 내 오토바이가 저절로 시동이 꺼졌어!"]}]
   },
   {
    "id": "two",
-   "objective": "언덕을 넘어 마지막 구간",
+   "objective": "안암병원 언덕을 넘으며 깃발 세 개 따기",
    "checkpoint": true,
-   "to": [-593,295],
+   "to": "@ridge",
    "hint": "Shift로 질주, Space로 도약",
    "rules": [
-    { "type": "ride", "profile": "tiger", "who": "t" },
-    { "type": "rival", "who": "s", "to": [-593,295], "speed": 6, "delay": 4, "arrive": [{"say": [["셔틀 신입 기사", "승객 여러분, 지금 호랑이를 추월합니다. 왼쪽을 봐 주세요!"]]}] },
-    { "type": "collect", "items": [[-542,206],[-572,204],[-603,225]], "label": "지름길 깃발", "count": "n" }
+    {"type": "ride", "profile": "tiger", "who": "t"},
+    {"type": "rival", "who": "s", "to": "@ridge", "speed": 6, "delay": 4, "arrive": [{"say": [["셔틀 신입 기사","승객 여러분, 지금 호랑이를 추월합니다. 왼쪽을 봐 주세요!"]]}]},
+    {"type": "collect", "items": [[-542,206],[-572,204],[-603,225]], "label": "지름길 깃발", "count": "n"}
    ],
-   "goal": { "all": [{"var": {"name": "n", "is": 3}},{"near": {"to": [-593,295], "r": 7}}] }
+   "goal": {"all": [{"var": {"name": "n", "is": 3}},{"near": {"to": "@ridge", "r": 7}}]},
+   "ask": {
+    "text": "과제가 멈췄습니다. 소시지입니다. 함정 같습니다.",
+    "seconds": 10,
+    "answers": [
+     {
+      "text": "먹고 가자",
+      "do": [{"flag": {"name": "derby-sausage"}},{"boost": {"seconds": 3, "speed": 9}},{"say": [[null,"과제가 두 배 빨라졌습니다. 함정이 아니라 연료였습니다."]]}]
+     },
+     {"text": "참고 가자", "do": [{"flag": {"name": "derby-sausage", "value": false}},{"say": [[null,"과제가 당신을 5초 동안 노려봤습니다. 기억하겠다는 뜻입니다."]]}]}
+    ]
+   },
+   "bonus": [
+    {
+     "id": "derby-flags",
+     "label": "깃발 세 개를 25초 안에",
+     "on": "leave",
+     "when": {"not": {"after": 25}},
+     "money": 1500,
+     "line": ["셔틀 신입 기사","깃발은 셔틀 노선에 없는데요?! 저 호랑이는 노선이 없잖아요!"]
+    }
+   ]
   },
   {
    "id": "fin",
    "objective": "결승선까지 전력 질주",
    "checkpoint": true,
-   "to": [-581,349],
+   "to": "@goal",
    "hint": "Shift로 질주. 나비가 나오면 눈을 가려 주세요",
-   "rules": [{"type": "ride", "profile": "tiger", "who": "t"},{"type": "rival", "who": "q", "to": [-581,349], "speed": 5.4, "delay": 6, "arrive": [{"fail": "lose"}]}],
+   "rules": [
+    {"type": "ride", "profile": "tiger", "who": "t"},
+    {"type": "rival", "who": "q", "to": "@goal", "speed": 5.4, "delay": 6, "arrive": [{"fail": "lose"}]}
+   ],
    "on": [{"when": {"after": 3}, "do": [{"say": [[null,"나비 한 마리. 과제의 귀가 쫑긋 섰습니다. 제발."]]}]}],
-   "goal": { "near": {"to": [-581,349], "r": 7} }
+   "goal": {"near": {"to": "@goal", "r": 7}},
+   "bonus": [
+    {
+     "id": "derby-photo-finish",
+     "label": "12초 안에 결승선 통과",
+     "on": "leave",
+     "when": {"not": {"after": 12}},
+     "money": 1500,
+     "line": ["참치 든 심판","사진 판독 필요 없음! 사진에 과제밖에 안 나옴!"]
+    }
+   ]
   },
   {
-   "id": "end1",
-   "objective": "시상식",
+   "id": "podium",
+   "objective": "과제를 하나스퀘어 옆 시상대까지 데려가기",
+   "checkpoint": true,
+   "to": "@podium",
+   "hint": "너무 앞서가면 놓칩니다. 과제는 나비가 보이면 섭니다",
+   "enter": [{"say": [["참치 든 심판","우승자는 시상대로! 참치는 제가 아니라 과제가 보고 있네요."]]}],
    "ask": {
     "who": "v",
     "text": "우승자 인터뷰입니다. 비결이 뭡니까?",
     "seconds": 16,
-    "answers": [{"text": "과제가 했습니다", "do": [{"say": [["참치 든 심판", "과제를 미리 하셨다는 거죠? 훌륭한 학생이네요!"],[null,"오해는 풀리지 않았습니다."]]},{"goto": "end"}]},{"text": "(과제에게 마이크를 준다)", "do": [{"say": [[null,"\"어흥.\" 만장일치로 올해의 소감이 됐습니다."]]},{"goto": "end"}]}]
+    "answers": [
+     {"text": "과제가 했습니다", "do": [{"say": [["참치 든 심판","과제를 미리 하셨다는 거죠? 훌륭한 학생이네요!"],[null,"오해는 풀리지 않았습니다."]]}]},
+     {"text": "(과제에게 마이크를 준다)", "do": [{"say": [[null,"\"어흥.\" 만장일치로 올해의 소감이 됐습니다."]]}]}
+    ]
+   },
+   "rules": [
+    {
+     "type": "escort",
+     "who": "t",
+     "to": "@podium",
+     "r": 4.5,
+     "gap": 2.4,
+     "speed": 4.6,
+     "stray": 12,
+     "warn": "(앉아서 앞발을 핥는다. 기다리라는 뜻이다.)",
+     "arrive": [{"set": {"there": 1}}]
+    }
+   ],
+   "goal": {"var": {"name": "there", "is": 1}}
+  },
+  {
+   "id": "speech",
+   "objective": "부상으로 받은 참치",
+   "ask": {
+    "text": "과제가 참치 앞에서 멈췄습니다. 허락을 구하듯 당신을 봅니다.",
+    "seconds": 16,
+    "answers": [
+     {
+      "text": "다 같이 나눠 먹자",
+      "do": [
+       {"flag": {"name": "derby-share"}},
+       {"flag": {"name": "derby-tuna", "value": false}},
+       {"say": [["퀵 기사님","호랑이가 양보한 참치라니. 이건 평생 자랑할 거야."],["셔틀 신입 기사","다음 정류장은~ 참치, 참치입니다~"]]},
+       {"goto": "end"}
+      ]
+     },
+     {
+      "text": "먹어. 네가 이겼어",
+      "do": [
+       {"flag": {"name": "derby-tuna"}},
+       {"flag": {"name": "derby-share", "value": false}},
+       {"say": [[null,"과제가 참치를 물고 당신 옆에 앉았습니다. 반은 남겼습니다. 당신 몫입니다."]]},
+       {"goto": "end"}
+      ]
+     }
+    ]
    }
   }
- ],
- "reward": { "money": 9000, "credits": 0 },
- "medal": { "by": "time", "better": "low", "gold": 120, "unit": "초" }
+ ]
 }

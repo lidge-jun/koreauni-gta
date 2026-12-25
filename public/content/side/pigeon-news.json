@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.pigeon-news",
  "title": "비둘기 신문 특파원",
- "at": [-72,-37],
+ "at": [-108,-60],
  "prompt": "신문부 특종 취재 돕기",
  "when": { "done": "story.s1-fair" },
  "vars": { "n": 0, "k": 0 },
@@ -12,10 +12,10 @@
  "fail": { "time": "마감을 넘겼습니다. 1면은 \"날씨 맑음\"이었습니다. 비가 왔습니다.", "downed": "특종. \"취재원 앞에서 쓰러진 기자\".", "caught": "취재 수첩이 상담 일지로 바뀌었습니다." },
  "rules": [{"type": "timer", "seconds": 360, "label": "마감"}],
  "cast": {
-  "e": { "type": "studentB", "name": "신문부 편집장", "at": [-84,-44], "brave": true },
-  "a": { "type": "resident", "name": "빵 부스러기 할머니", "at": [-41,-11], "brave": true, "later": true },
+  "e": { "type": "studentB", "name": "신문부 편집장", "at": [-102.5,-66], "brave": true },
+  "a": { "type": "resident", "name": "빵 부스러기 할머니", "at": [-41,-0.5], "brave": true, "later": true },
   "b": { "type": "assistant", "name": "비둘기 담당 조교", "at": [-118,-74], "brave": true },
-  "p": { "type": "drone", "name": "1번 비둘기", "at": [-62,-30], "brave": true, "solid": false },
+  "p": { "type": "drone", "name": "1번 비둘기", "at": [-46,10], "brave": true, "solid": false },
   "pr": { "type": "shopkeeper", "name": "인쇄소 사장님", "at": [-66,117], "brave": true }
  },
  "steps": [
@@ -41,13 +41,13 @@
   },
   {
    "id": "wait",
-   "objective": "오후 한 시. 광장 가운데서 숨죽여 기다리기",
+   "objective": "오후 한 시. 광장 가장자리에서 숨죽여 기다리기",
    "checkpoint": true,
-   "to": [-62,-30],
+   "to": [-46,10],
    "hint": "움직이면 비둘기들이 흩어집니다. 7초",
-   "enter": [{"clock": "12:59"},{"spawn": ["a"]},{"walk": {"who": "p", "to": [-52,-20], "speed": 1.2}}],
+   "enter": [{"clock": "12:59"},{"spawn": ["a"]},{"walk": {"who": "p", "to": [-40,9], "speed": 1.2}}],
    "on": [{"when": {"after": 4}, "do": [{"say": [[null,"하나, 둘, 열, 스물. 비둘기들이 정문 쪽을 보고 줄을 섭니다."]]}]}],
-   "goal": { "all": [{"near": {"to": [-62,-30], "r": 5}},{"still": 7}] }
+   "goal": { "all": [{"near": {"to": [-46,10], "r": 5}},{"still": 7}] }
   },
   {
    "id": "a",

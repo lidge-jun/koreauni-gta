@@ -1,0 +1,17 @@
+diff --git a/src/app/modules.ts b/src/app/modules.ts
+index 3afeee5..ef01205 100644
+--- a/src/app/modules.ts
++++ b/src/app/modules.ts
+@@ -44,10 +44,11 @@ import { createModule as worldInteractions } from '../gameplay/world_interaction
+ import { createModule as npcInteractions } from '../gameplay/npc_interactions/module.ts';
+ import { createModule as photoChallenge } from '../gameplay/photo_challenge/module.ts';
+ import { createModule as campusCodex } from '../gameplay/campus_codex/module.ts';
++import { createModule as campusJobs } from '../gameplay/campus_jobs/module.ts';
+ import { createModule as ui } from '../ui/module.ts';
+ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
+ 
+ const sim = createSimModule();
+ 
+ /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
+-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, photoChallenge, campusCodex, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, landmarkCraft, campusMonuments, nightCampus, weatherLife, beophuDistrict, campusTransit, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience];
++export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, photoChallenge, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, landmarkCraft, campusMonuments, nightCampus, weatherLife, beophuDistrict, campusTransit, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience];

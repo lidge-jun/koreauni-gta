@@ -52,7 +52,7 @@ export function createProps(s: Services, mats: Materials, kinds: Readonly<Record
       const found: Mesh[] = []; scene.updateMatrixWorld(true); scene.traverse((o) => { if (o instanceof Mesh) found.push(o); }); if (!found.length) throw new Error(id + ' has no mesh');
       p.pieces = found.map((one): TripoPiece => {
         const own = mats.scan(one.material as MeshStandardMaterial), m = new InstancedMesh(one.geometry, own, list.length), unpack = one.matrixWorld.clone();
-        m.name = id; m.castShadow = lod === 0; m.receiveShadow = true; m.count = 0; m.visible = false; m.frustumCulled = lod === 1;
+        m.name = id; m.castShadow = false; m.receiveShadow = true; m.count = 0; m.visible = false; m.frustumCulled = lod === 1;
         list.forEach((l, i) => { m.setMatrixAt(i, at.multiplyMatrices(l.matrix, unpack)); }); s.scene.add(m); return { mesh: m, unpack, own };
       });
       p.warm = TRIPO_WARM;
