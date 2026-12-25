@@ -1,25 +1,27 @@
-import { BoxGeometry, BufferAttribute, Color, CylinderGeometry, DetachedBindMode, DoubleSide, Euler, Group, InstancedMesh, LatheGeometry, Matrix4, MeshStandardNodeMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector2, Vector3 } from 'three/webgpu';
-import type { Bone, BufferGeometry, MeshStandardMaterial, Scene } from 'three/webgpu';
+import { Bone, BoxGeometry, BufferAttribute, Color, CylinderGeometry, DetachedBindMode, DoubleSide, Euler, Group, InstancedMesh, LatheGeometry, Matrix4, MeshStandardMaterial, MeshStandardNodeMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector2, Vector3 } from 'three/webgpu';
+import type { AnimationClip, BufferGeometry, Object3D, Scene } from 'three/webgpu';
 import { attribute, float, interleavedGradientNoise, materialColor, materialRoughness, max, min, mix, screenCoordinate, smoothstep, userData, uv } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetPort } from '../contracts/assets.ts';
 import type { EntityStore } from '../contracts/entity.ts';
+import type { EnvironmentPort } from '../contracts/environment.ts';
 import type { QualityPort, QualityTier } from '../contracts/quality.ts';
 import { wrap } from './agents.ts';
 import type { Visual } from './agents.ts';
 import { turn } from './crowd.ts';
 import type { Placed } from './crowd.ts';
 import { crowdTime } from './crowd_material.ts';
-import { fitRig } from './fitted.ts';
+import { MIXAMO, fitRig, withOwn } from './fitted.ts';
 import type { Fitted, Joints } from './fitted.ts';
+import { footing, standing } from './gait.ts';
 import { FADE_S, selectLevel } from './lod.ts';
 import type { Frustum, Levels } from './lod.ts';
 import { bonesOf, seat } from './moves.ts';
 import type { Bones, Grip, Move, MoveSet, Seat } from './moves.ts';
-import { ROLES, quarters, roleOf, standIn } from './npc_roles.ts';
-import type { Quarter, Role, TownMap } from './npc_roles.ts';
+import { ROLES, quarters, roleOf, spots, standIn } from './npc_roles.ts';
+import type { Quarter, Role, SpotFlags, TownMap } from './npc_roles.ts';
 import { advance, createPerson, evaluate, holding } from './person.ts';
 import type { PersonState } from './person.ts';
 import { Dye } from './person_model.ts';
@@ -32,7 +34,10 @@ export const COMES = 28, LEAD = 3;
 /** Most of them at once, by quality. */
 export const MOST: Readonly<Record<QualityTier, number>> = { low: 8, medium: 16, high: 24, ultra: 24 };
 /** Bodies kept for each role. They are made while the model loads and never again. Beyond that the crowd stands in, which also keeps a street from filling with twins. */
-export const BODIES: Readonly<Record<Role, number>> = { student_m: 8, student_f: 8, student_padding: 8, professor: 3, guard: 6, doctor: 5, nurse: 5, shopkeeper: 4, rider: 5 };
+export const BODIES: Readonly<Record<Role, number>> = {
+  student_m: 8, student_f: 8, student_padding: 8, professor: 3, guard: 6, doctor: 5, nurse: 5, shopkeeper: 4, rider: 5,
+  cheerleader: 4, graduate: 4, barista: 3, ta: 4,
+};
 /** Nobody comes on this close beside a twin, metres; and at most so many come on in one frame. */
 const TWIN = 2, A_FRAME = 2;
 /** The near level of a model ends here. */ const FINE: Levels = { far: [8], end: 1e9 };
@@ -49,7 +54,15 @@ export interface Stage {
   end(): void; dispose(): void;
 }
 /** What the stage needs of the game. */
-export interface House { readonly scene: Scene; readonly assets: Pick<AssetPort, 'has' | 'load'>; readonly entities: Pick<EntityStore, 'get'>; readonly world: TownMap; readonly quality: Pick<QualityPort, 'current'>; readonly camera: { readonly position: { readonly x: number; readonly y: number; readonly z: number } } }
+export interface House {
+  readonly scene: Scene;
+  readonly assets: Pick<AssetPort, 'has' | 'load'>;
+  readonly entities: Pick<EntityStore, 'get'>;
+  readonly world: TownMap;
+  readonly quality: Pick<QualityPort, 'current'>;
+  readonly camera: { readonly position: { readonly x: number; readonly y: number; readonly z: number } };
+  readonly environment?: Pick<EnvironmentPort, 'clockMinutes'>;
+}
 
 // One set of nodes for all roles: what differs are pictures and two numbers per body, so everybody shares one shader.
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- the node types of three.js reject most mixed operators
@@ -57,9 +70,168 @@ const seen = userData('npcSeen', 'float') as N, tone = userData('npcTone', 'vec3
 /** The picture, and the colour of the vertices where a pixel covers a good part of a piece of the layout: see plainColours in assets-src/actors/npcs/pack_npcs.mjs. */
 const COLOUR = ((): N => { const plain = (attribute('_plain', 'vec4') as N).toVarying(), x = (uv() as N).dFdx(), y = (uv() as N).dFdy(), a = x.dot(x), b = y.dot(y), pixel = max(min(a, b), max(a, b).div(16)).sqrt(), wide = plain.w.sub(1).mul(12).exp2(); return mix(materialColor as N, plain.xyz.mul(plain.xyz), smoothstep(wide.mul(0.22), wide.mul(0.6), pixel)); })();
 const LOOKS = { color: COLOUR.mul(tone).mul(float(1).sub(bodyWet.mul(0.28))), rough: (materialRoughness as N).max(0.42).mul(float(1).sub(bodyWet.mul(0.3))), gloss: float(0.5), mask: (interleavedGradientNoise(screenCoordinate as never) as N).lessThan(seen), solid: seen.greaterThan(-1) };
-function materialOf(from: MeshStandardMaterial): BodyMaterial {
-  const m = new BodyMaterial(); m.name = 'npc ' + from.name; m.map = from.map; m.normalMap = from.normalMap; m.normalScale.copy(from.normalScale); m.roughnessMap = from.roughnessMap; m.aoMap = from.aoMap; m.metalness = 0; m.side = DoubleSide; for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 4;
+function materialOf(from?: MeshStandardMaterial): BodyMaterial {
+  const m = new BodyMaterial();
+  if (from) {
+    m.name = 'npc ' + from.name; m.map = from.map; m.normalMap = from.normalMap;
+    if (from.normalScale) m.normalScale.copy(from.normalScale);
+    if (from.color) m.color.copy(from.color);
+    m.roughnessMap = from.roughnessMap; m.aoMap = from.aoMap;
+  } else {
+    m.name = 'npc default';
+  }
+  m.metalness = 0; m.side = DoubleSide; for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 4;
   m.colorNode = LOOKS.color; m.roughnessNode = LOOKS.rough; m.gloss = LOOKS.gloss as never; m.maskNode = LOOKS.mask; m.maskShadowNode = LOOKS.solid; return m;
+}
+
+/** Optional finger bones that may be omitted in simplified/V3 rigs while keeping core 22 Mixamo bones intact. */
+const OPTIONAL_BONE = /^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/;
+const MIXAMO_PREFIX = /^mixamorig\d*[:_]?/;
+
+/**
+ * Prepares a loaded Mixamo scene (52-bone openmodeling V3 or 65-bone Tripo) before fitRig():
+ * - Leaves complete 52-bone / 65-bone rigs untouched.
+ * - Normalises Mixamo prefix variants (e.g. mixamorig1Hips / mixamorig_Hips) if exact names are absent.
+ * - Safely synthesises missing optional finger bones under their parent bone so fitRig() never crashes or produces NaN.
+ */
+export function prepareNpcScene(scene: Object3D, source: Rig, animations?: readonly AnimationClip[]): number {
+  scene.updateMatrixWorld(true);
+  const byExact = new Map<string, Object3D>();
+  const byStem = new Map<string, Object3D>();
+  scene.traverse((o) => {
+    if (!o.name) return;
+    if ((o as Bone).isBone || !byExact.has(o.name)) byExact.set(o.name, o);
+    const stripped = o.name.replace(MIXAMO_PREFIX, '');
+    if (stripped !== o.name && ((o as Bone).isBone || !byStem.has(stripped))) byStem.set(stripped, o);
+  });
+
+  // First pass: normalise prefix variants only when the canonical mixamorig* bone is missing.
+  const renamed = new Map<string, string>();
+  for (let i = 1; i < source.names.length; i++) {
+    const canon = MIXAMO.get(source.names[i]!);
+    if (!canon || byExact.has(canon)) continue;
+    const alt = byStem.get(canon.slice('mixamorig'.length));
+    if (alt) { renamed.set(alt.name, canon); alt.name = canon; byExact.set(canon, alt); }
+  }
+  if (renamed.size > 0 && animations) {
+    for (const clip of animations) {
+      for (const track of clip.tracks) {
+        const dot = track.name.indexOf('.');
+        if (dot <= 0) continue;
+        const target = track.name.slice(0, dot), next = renamed.get(target);
+        if (next) track.name = next + track.name.slice(dot);
+      }
+    }
+  }
+
+  // Second pass: synthesise missing optional finger bones in depth-first order using source bindT offsets.
+  let added = 0;
+  const pPos = new Vector3(), pQuat = new Quaternion(), pScale = new Vector3(), invQ = new Quaternion(), delta = new Vector3();
+  for (let i = 1; i < source.names.length; i++) {
+    const name = source.names[i]!, canon = MIXAMO.get(name);
+    if (!canon || byExact.has(canon) || !OPTIONAL_BONE.test(name)) continue;
+    const p = source.parent[i]!;
+    if (p <= 0) continue;
+    const parentCanon = MIXAMO.get(source.names[p]!);
+    const parentObj = parentCanon ? byExact.get(parentCanon) : undefined;
+    if (!parentObj) continue;
+
+    parentObj.updateMatrixWorld(true);
+    parentObj.matrixWorld.decompose(pPos, pQuat, pScale);
+    delta.set(
+      source.bindT[i * 3]! - source.bindT[p * 3]!,
+      source.bindT[i * 3 + 1]! - source.bindT[p * 3 + 1]!,
+      source.bindT[i * 3 + 2]! - source.bindT[p * 3 + 2]!,
+    );
+    invQ.copy(pQuat).invert();
+    delta.applyQuaternion(invQ);
+    delta.set(
+      delta.x / (Math.abs(pScale.x) > 1e-6 ? pScale.x : 1),
+      delta.y / (Math.abs(pScale.y) > 1e-6 ? pScale.y : 1),
+      delta.z / (Math.abs(pScale.z) > 1e-6 ? pScale.z : 1),
+    );
+    const proxy = new Bone();
+    proxy.name = canon;
+    proxy.position.copy(delta);
+    parentObj.add(proxy);
+    byExact.set(canon, proxy);
+    added++;
+  }
+  if (added > 0) scene.updateMatrixWorld(true);
+  return added;
+}
+
+/** True when a GLB carries its own Idle/Walk/Run animation clips (case-insensitive, e.g. openmodeling V3). */
+export function hasOwnMovements(animations: readonly AnimationClip[] | undefined): boolean {
+  if (!animations || animations.length === 0) return false;
+  const names = new Set(animations.map((a) => a.name.toLowerCase()));
+  return names.has('idle') && names.has('walk') && names.has('run');
+}
+
+/**
+ * Fits an NPC GLB (both 52-bone openmodeling V3 with 1-step-pair Idle/Walk/Run clips and 65-bone Tripo)
+ * to the shared rig, recomputing footing/rest tables when own clips are applied so feet stay planted.
+ */
+export function fitNpcModel(
+  file: Pick<GLTF, 'scene' | 'animations'>,
+  source: Rig,
+  movesFor: (rig: Rig) => MoveSet,
+): { readonly fit: Fitted; readonly moves: MoveSet; readonly usedOwnClips: boolean } {
+  prepareNpcScene(file.scene, source, file.animations);
+  const fit = fitRig(file.scene, source);
+  const base = movesFor(fit.rig);
+  if (!hasOwnMovements(file.animations)) return { fit, moves: base, usedOwnClips: false };
+  try {
+    const own = withOwn(base, fit, file.animations);
+    const valid =
+      Number.isFinite(own.stride.walk) && own.stride.walk > 0.1 &&
+      Number.isFinite(own.stride.jog) && own.stride.jog > 0.1 &&
+      Number.isFinite(own.stride.sprint) && own.stride.sprint > 0.1;
+    if (!valid) return { fit, moves: base, usedOwnClips: false };
+    const moves: MoveSet = {
+      ...own,
+      footing: {
+        ...own.footing,
+        walk: footing(fit.rig, own.clips.walk),
+        jog: footing(fit.rig, own.clips.jog),
+        sprint: footing(fit.rig, own.clips.sprint),
+      },
+      rest: {
+        ...own.rest,
+        idle: standing(fit.rig, own.clips.idle),
+      },
+    };
+    return { fit, moves, usedOwnClips: true };
+  } catch (e) {
+    console.warn('actors: own clips could not be used, keeping shared movements: ' + (e instanceof Error ? e.message : String(e)));
+    return { fit, moves: base, usedOwnClips: false };
+  }
+}
+
+function resolveLevels(meshes: readonly SkinnedMesh[]): readonly [SkinnedMesh, SkinnedMesh, SkinnedMesh] {
+  const byName = (n: string): SkinnedMesh | undefined => meshes.find((o) => o.name.replace('.', '') === 'npc' + n);
+  const near = byName('near'), far = byName('far'), shadow = byName('shadow');
+  if (near && far && shadow) return [near, far, shadow];
+  if (meshes.length === 0) throw new Error('it has no skinned mesh and cannot be cast');
+  let primary = meshes[0]!;
+  let best = primary.geometry.index?.count ?? primary.geometry.getAttribute('position')?.count ?? 0;
+  for (let i = 1; i < meshes.length; i++) {
+    const m = meshes[i]!, c = m.geometry.index?.count ?? m.geometry.getAttribute('position')?.count ?? 0;
+    if (c > best) { primary = m; best = c; }
+  }
+  return [primary, primary, primary];
+}
+
+function ensurePlainAttribute(g: BufferGeometry): void {
+  if (g.getAttribute('_plain')) return;
+  const pos = g.getAttribute('position');
+  if (!pos) return;
+  const data = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const o = i * 4;
+    data[o] = 1; data[o + 1] = 1; data[o + 2] = 1; data[o + 3] = 2;
+  }
+  g.setAttribute('_plain', new BufferAttribute(data, 4));
 }
 
 const Q = new Float32Array(4), HALF = new Matrix4(), TURN = new Quaternion(), REST = new Quaternion(), GRIP = new Quaternion(), AT = new Vector3(), FROM = new Vector3(), ONE = new Vector3(1, 1, 1), NONE = new Matrix4().makeScale(0, 0, 0), TINT = new Color(), LEVEL = new Euler(0, 0, 0, 'YXZ');
@@ -82,10 +254,14 @@ class Sight {
 export interface Body { readonly model: Model; readonly root: Group; readonly joints: Joints; readonly skeleton: Skeleton; readonly near: SkinnedMesh; readonly far: SkinnedMesh; /** never seen, throws the shadow of both */ readonly shadow: SkinnedMesh; readonly nearSight: Sight; readonly farSight: Sight; readonly ball: Sphere; level: number; /** the frame before belongs to somebody else */ fresh: boolean }
 /** Everything the bodies of a role share. */
 export class Model {
-  readonly role: Role; readonly rig: Rig; readonly moves: MoveSet; readonly bones: Bones; readonly pose: PoseData; readonly material: BodyMaterial; readonly bodies: Body[] = []; readonly free: Body[] = []; readonly geometries: readonly BufferGeometry[]; readonly study: { r: Float32Array; hip: Float32Array }; /** what the arm of this body is short of EAR in a call */ private readonly ear = new Vector3();
+  readonly role: Role; readonly rig: Rig; readonly moves: MoveSet; readonly bones: Bones; readonly pose: PoseData; readonly material: BodyMaterial; readonly bodies: Body[] = []; readonly free: Body[] = []; readonly geometries: readonly BufferGeometry[]; readonly study: { r: Float32Array; hip: Float32Array }; readonly usedOwnClips: boolean; /** what the arm of this body is short of EAR in a call */ private readonly ear = new Vector3();
   constructor(role: Role, file: GLTF, source: Rig, movesFor: (rig: Rig) => MoveSet, scene: Scene) {
-    const fit: Fitted = fitRig(file.scene, source), meshes: SkinnedMesh[] = []; file.scene.traverse((o) => { if (o instanceof SkinnedMesh) meshes.push(o); }); const levels = (['near', 'far', 'shadow'] as const).map((n) => { const m = meshes.find((o) => o.name.replace('.', '') === 'npc' + n); if (!m) throw new Error('it has no ' + n + ' level and did not go through pack_npcs.mjs'); return m; }), near = levels[0]!;
-    this.role = role; this.rig = fit.rig; this.moves = movesFor(fit.rig); this.bones = bonesOf(fit.rig); this.pose = createPose(fit.rig); this.material = materialOf(near.material as MeshStandardMaterial); this.geometries = levels.map((m) => m.geometry);
+    const { fit, moves, usedOwnClips } = fitNpcModel(file, source, movesFor);
+    const meshes: SkinnedMesh[] = []; file.scene.traverse((o) => { if (o instanceof SkinnedMesh) meshes.push(o); });
+    const levels = resolveLevels(meshes), near = levels[0];
+    for (const g of new Set(levels.map((m) => m.geometry))) ensurePlainAttribute(g);
+    const rawMat = Array.isArray(near.material) ? near.material[0] : near.material;
+    this.role = role; this.rig = fit.rig; this.moves = moves; this.usedOwnClips = usedOwnClips; this.bones = bonesOf(fit.rig); this.pose = createPose(fit.rig); this.material = materialOf(rawMat instanceof MeshStandardMaterial ? rawMat : undefined); this.geometries = levels.map((m) => m.geometry);
     const { pose } = this; sample(pose, this.moves.clips.sit, 0); forwardKinematics(this.rig, pose); seat(this.rig, this.bones, pose, STUDY); this.study = { r: pose.r.slice(), hip: pose.hip.slice() };
     sample(pose, this.moves.clips.call, 0.25); forwardKinematics(this.rig, pose); this.ear.copy(EAR).sub(this.fromHead(AT, TURN));
     for (let i = 0; i < BODIES[role]; i++) { const b = this.make(fit, file, levels); this.bodies.push(b); this.free.unshift(b); }
@@ -101,7 +277,7 @@ export class Model {
     const { pose, bones: { head, r }, rig } = this, w = pose.wt; this.fromHead(AT, TURN).add(this.ear).applyQuaternion(TURN); reach(rig, pose, r.upperarm, r.lowerarm, r.hand, w[head * 3]! + AT.x, w[head * 3 + 1]! + AT.y, w[head * 3 + 2]! + AT.z, -0.8, -0.8, -0.1);
   }
   private make(fit: Fitted, file: GLTF, levels: readonly SkinnedMesh[]): Body {
-    const root = new Group(), copy = clone(file.scene), found = new Map<string, Bone>(), drawn: SkinnedMesh[] = []; copy.traverse((o) => { if (o instanceof SkinnedMesh) drawn.push(o); else found.set(o.name, o as Bone); }); for (const o of drawn) o.removeFromParent(); root.add(copy);
+    const root = new Group(), copy = clone(file.scene), found = new Map<string, Bone>(), drawn: SkinnedMesh[] = []; copy.traverse((o) => { if (o instanceof SkinnedMesh) drawn.push(o); else if ((o as Bone).isBone || !found.has(o.name)) found.set(o.name, o as Bone); }); for (const o of drawn) o.removeFromParent(); root.add(copy);
     const find = (n: string): Bone => { const b = found.get(n); if (!b) throw new Error('the copy of ' + this.role + ' has no bone ' + n); return b; }, from = levels[0]!.skeleton, skeleton = new Skeleton(from.bones.map((b) => find(b.name)), from.boneInverses), ball = new Sphere(new Vector3(), 1.35), own = { npcSeen: 0, npcTone: new Vector3(1, 1, 1) };
     const hang = (level: number, name: string): SkinnedMesh => {
       const m = new SkinnedMesh(this.geometries[level]!, this.material); m.name = 'npc ' + this.role + ' ' + name; m.bindMode = DetachedBindMode; m.bind(skeleton, new Matrix4()); m.boundingSphere = ball; m.userData = own; m.matrixAutoUpdate = false; m.visible = false; m.receiveShadow = true; m.castShadow = false; return m;
@@ -111,11 +287,11 @@ export class Model {
     const nearSight = new Sight(), farSight = new Sight(); nearSight.watch(near); farSight.watch(far);
     return { model: this, root, joints: fit.joints(find), skeleton, near, far, shadow, nearSight, farSight, ball, level: -1, fresh: true };
   }
-  dispose(): void { for (const b of this.bodies) { for (const m of [b.near, b.far, b.shadow]) m.removeFromParent(); b.skeleton.dispose(); } for (const g of this.geometries) g.dispose(); this.material.dispose(); }
+  dispose(): void { for (const b of this.bodies) { for (const m of [b.near, b.far, b.shadow]) m.removeFromParent(); b.skeleton.dispose(); } for (const g of new Set(this.geometries)) g.dispose(); this.material.dispose(); }
 }
 
 /** Somebody who has been close enough to be asked who they are. */
-interface Entry { p: PersonState; role: Role | null; body: Body | null; leaving: boolean; /** 0..1 how much of the body is there */ seen: number; distance: number; x: number; z: number; stamp: number; /** number of the chair of somebody who studies, or -1 */ chair: number }
+interface Entry { p: PersonState; key: string; role: Role | null; body: Body | null; leaving: boolean; /** 0..1 how much of the body is there */ seen: number; distance: number; x: number; z: number; stamp: number; /** number of the chair of somebody who studies, or -1 */ chair: number }
 
 const join = (b: Body, scene: Scene): void => { if (!b.near.parent) scene.add(b.near, b.far, b.shadow); };
 const hide = (b: Body): void => { b.near.visible = b.far.visible = b.shadow.visible = false; };
@@ -129,7 +305,7 @@ export class NpcCast implements Stage {
   handover = 0;
   /** for tests and measurements */ readonly stats = { on: 0, near: 0, seated: 0, changes: 0 };
   private readonly house: House; private readonly source: Rig; private readonly movesFor: (rig: Rig) => MoveSet; private readonly expected = new Set<Role>(); private readonly known = new Map<PersonState, Entry>(); private readonly list: Entry[] = []; private readonly pool: Entry[] = [];
-  private stamp = 0; private clock = crowdTime.value; private gone = false; private map: ((x: number, z: number) => Quarter) | null = null; private readonly phones: InstancedMesh; private readonly canopies: InstancedMesh; private readonly chairs: Chairs;
+  private stamp = 0; private clock = crowdTime.value; private gone = false; private map: ((x: number, z: number) => Quarter) | null = null; private spotMap: ((x: number, z: number) => SpotFlags) | null = null; private readonly phones: InstancedMesh; private readonly canopies: InstancedMesh; private readonly chairs: Chairs;
 
   /** source: the shared skeleton. movesFor: all moves for a skeleton of the same bones. */
   constructor(house: House, source: Rig, movesFor: (rig: Rig) => MoveSet) {
@@ -140,19 +316,42 @@ export class NpcCast implements Stage {
   /** Loads one model after the other beside the game. Until a role is there, and if its file is damaged, its people stay in the crowd. */
   async load(): Promise<void> {
     for (const role of [...this.expected]) {
+      if (!this.house.assets.has('npc.' + role)) { this.expected.delete(role); continue; }
       try { const file = await this.house.assets.load<GLTF>('npc.' + role); await new Promise((r) => { setTimeout(r, 0); }); if (this.gone) return; this.models.set(role, new Model(role, file, this.source, this.movesFor, this.house.scene)); }
-      catch (e) { this.expected.delete(role); console.warn('actors: the model of ' + role + ' cannot be used, the crowd stands in: ' + (e instanceof Error ? e.message : String(e))); }
+      catch (e) {
+        this.expected.delete(role);
+        for (const entry of this.list) {
+          if (entry.role === role && !entry.body) {
+            const fb = standIn(role, entry.key);
+            entry.role = fb && this.expected.has(fb) ? fb : null;
+          }
+        }
+        console.warn('actors: the model of ' + role + ' cannot be used, the crowd stands in: ' + (e instanceof Error ? e.message : String(e)));
+      }
     }
   }
 
   // ---- who is on the stage
 
   private enrol(a: Placed, v: Visual): Entry {
-    this.map ??= quarters(this.house.world); const p = a.state, l = p.look, role = roleOf({ key: a.key, seed: a.seed, tags: p.seat ? null : this.house.entities.get(v.id)?.tags ?? null, vehicle: p.seat ? v.key : null, quarter: this.map(a.x, a.z), wears: l ? { top: l.top, quilt: l.quilt } : null });
-    return this.add(p, role && !this.expected.has(role) ? standIn(role, a.key) : role, -1);
+    this.map ??= quarters(this.house.world);
+    this.spotMap ??= spots(this.house.world);
+    const p = a.state, l = p.look;
+    const role = roleOf({
+      key: a.key,
+      seed: a.seed,
+      tags: p.seat ? null : this.house.entities.get(v.id)?.tags ?? null,
+      vehicle: p.seat ? v.key : null,
+      quarter: this.map(a.x, a.z),
+      spots: this.spotMap(a.x, a.z),
+      clockMinutes: this.house.environment?.clockMinutes,
+      wears: l ? { top: l.top, quilt: l.quilt } : null,
+    });
+    const picked = role && !this.expected.has(role) ? standIn(role, a.key) : role;
+    return this.add(p, a.key, picked && this.expected.has(picked) ? picked : null, -1);
   }
-  private add(p: PersonState, role: Role | null, chair: number): Entry {
-    const e: Entry = this.pool.pop() ?? { p, role, body: null, leaving: false, seen: 0, distance: 0, x: 0, z: 0, stamp: 0, chair }; e.p = p; e.role = role; e.body = null; e.leaving = false; e.seen = 0; e.stamp = this.stamp; e.chair = chair; this.known.set(p, e); this.list.push(e); return e;
+  private add(p: PersonState, key: string, role: Role | null, chair: number): Entry {
+    const e: Entry = this.pool.pop() ?? { p, key, role, body: null, leaving: false, seen: 0, distance: 0, x: 0, z: 0, stamp: 0, chair }; e.p = p; e.key = key; e.role = role; e.body = null; e.leaving = false; e.seen = 0; e.stamp = this.stamp; e.chair = chair; this.known.set(p, e); this.list.push(e); return e;
   }
   drop(p: PersonState): void { const e = this.known.get(p); if (!e) return; this.release(e); this.known.delete(p); const i = this.list.indexOf(e), last = this.list.pop()!; if (last !== e) this.list[i] = last; this.pool.push(e); }
   private release(e: Entry): void { const b = e.body; if (!b) return; hide(b); b.model.free.push(b); e.body = null; e.leaving = false; e.seen = 0; if (e.chair >= 0) this.chairs.show(e.chair, true); }
@@ -165,7 +364,7 @@ export class NpcCast implements Stage {
 
   /** Decides from where everybody was in the last frame. */
   begin(): void {
-    const { list, models, stats } = this; if (models.size === 0) return; this.chairs.scan(this.stamp, (p, i) => this.add(p, i % 5 < 2 && this.expected.has('student_f') ? 'student_f' : 'student_m', i), (p) => { this.drop(p); });
+    const { list, models, stats } = this; if (models.size === 0) return; this.chairs.scan(this.stamp, (p, i) => this.add(p, i % 5 < 2 ? 'studentB' : 'studentA', i % 5 < 2 && this.expected.has('student_f') ? 'student_f' : this.expected.has('student_m') ? 'student_m' : null, i), (p) => { this.drop(p); });
     const most = MOST[this.house.quality.current.tier], eye = this.house.camera.position; let on = 0, leaving = 0;
     for (const e of list) {
       if (e.chair >= 0) { this.chairs.spot(e.chair, AT); e.x = AT.x; e.z = AT.z; e.distance = Math.hypot(AT.x - eye.x, AT.y + 0.8 - eye.y, AT.z - eye.z); e.stamp = this.stamp; }

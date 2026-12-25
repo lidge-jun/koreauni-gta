@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import type { AssetEntry } from '../../../src/contracts/assets.ts';
 import { BUILDING_IDS } from '../../../src/places/hospital_district/module.ts';
+import { TRIPO } from '../../../src/places/hospital_district/props.ts';
 import { readAssets } from '../../../vite.config.ts';
 import { bytes, folder, KINDS, PROPS, SITES, world } from './support.ts';
 import { patched } from './wiring.mjs';
@@ -29,8 +30,17 @@ test('every file is listed with its true size and hash, is our own work, is belo
   for (const f of files('')) if (!f.endsWith('manifest.json')) assert.ok(urls.has('assets/landmarks/hospital_district/' + f), f + ' is not listed'); assert.equal(readAssets(root, false).filter((a) => a.lane === 'hospital_district').length, list.length);
   assert.ok(files('').reduce((s, f) => s + statSync(new URL(f, folder)).size, 0) < 25e6);
 });
-test('models are packed with meshopt and keep their corners as plain 32-bit numbers', () => {
-  for (const f of files('').filter((q) => q.endsWith('.glb'))) { const d = glb(f.slice(0, -4)); assert.ok(d.extensionsUsed?.includes('EXT_meshopt_compression'), f); for (const m of d.meshes) for (const p of m.primitives) assert.equal(d.accessors[p.attributes.POSITION!]!.componentType, 5126, f + ' ' + m.name); }
+test('models are packed with meshopt and keep valid vertex formats', () => {
+  for (const f of files('').filter((q) => q.endsWith('.glb'))) {
+    const d = glb(f.slice(0, -4));
+    assert.ok(d.extensionsUsed?.includes('EXT_meshopt_compression'), f);
+    if (f.startsWith('tripo/')) {
+      assert.ok(d.extensionsUsed?.includes('KHR_texture_basisu'), f + ' lacks KHR_texture_basisu');
+      for (const m of d.meshes) for (const p of m.primitives) assert.ok([5122, 5126].includes(d.accessors[p.attributes.POSITION!]!.componentType), f + ' ' + m.name);
+    } else {
+      for (const m of d.meshes) for (const p of m.primitives) assert.equal(d.accessors[p.attributes.POSITION!]!.componentType, 5126, f + ' ' + m.name);
+    }
+  }
 });
 test('the patch still fits: module, buildings, names of halls and rooms', () => {
   const code = patched(), place = code['src/contracts/place.ts']!, modules = code['src/app/modules.ts']!, halls = code['src/ui/halls.ts']!;
@@ -42,6 +52,16 @@ test('the patch still fits: module, buildings, names of halls and rooms', () => 
 test('the houses of the hospital stay with medice', () => { for (const id of ['26628714', '1342060850', '1342060851']) assert.ok(!BUILDING_IDS.includes(id)); assert.equal(new Set(BUILDING_IDS).size, BUILDING_IDS.length); });
 test('every thing that is placed has a model in both levels and a solid', () => {
   const own = [0, 1].map((l) => new Set(glb('props/lod' + l).materials.map((m) => m.name.split('|')[0]!))) as [Set<string>, Set<string>];
-  for (const k of new Set(PROPS.map((p) => p.kind))) { assert.ok(own[0].has(k) && own[1].has(k), k); assert.ok(KINDS[k]!.boxes.length > 0, k); }
-  for (const k of ['er_arch', 'er_pylon', 'barrier', 'er_canopy', 'wheelchair_bay', 'stretcher_bay', 'shuttle_shelter', 'pergola', 'garden_lamp', 'bench', 'cone', 'parking_sign', 'guide_board', 'monument']) assert.ok(PROPS.some((p) => p.kind === k), k + ' stands nowhere');
+  const tripoFiles = new Set(files('tripo/').map((f) => f.replace(/^tripo\//, '')));
+  for (const k of new Set(PROPS.map((p) => p.kind))) {
+    const tripo = TRIPO[k];
+    if (tripo) {
+      assert.ok(tripoFiles.has(tripo + '.lod0.glb') && tripoFiles.has(tripo + '.lod1.glb'), k + ' missing tripo lods');
+      assert.ok(triangles(glb('tripo/' + tripo + '.lod1')) < triangles(glb('tripo/' + tripo + '.lod0')), k + ' lod1 not lighter');
+    } else {
+      assert.ok(own[0].has(k) && own[1].has(k), k);
+    }
+    assert.ok(KINDS[k]!.boxes.length > 0, k);
+  }
+  for (const k of ['er_arch', 'er_pylon', 'barrier', 'er_canopy', 'wheelchair_bay', 'stretcher_bay', 'shuttle_shelter', 'pergola', 'garden_lamp', 'bench', 'cone', 'parking_sign', 'guide_board', 'monument', 'hosp_kiosk', 'pharmacy_sign']) assert.ok(PROPS.some((p) => p.kind === k), k + ' stands nowhere');
 });

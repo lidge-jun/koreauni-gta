@@ -1,7 +1,7 @@
 /** The surfaces of the city itself, plus two of our own: panes with a room behind them and the glass of road mirrors. Rooms people can enter wear the city's surfaces with a baked map of their light. */
 import { MeshStandardNodeMaterial, NoColorSpace, SRGBColorSpace, Texture } from 'three/webgpu';
-import type { Material, Node, Object3D } from 'three/webgpu';
-import { attribute, cameraPosition, cross, dot, float, floor, fract, max, min, mix, normalWorld, normalWorldGeometry, positionWorld, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3 } from 'three/tsl';
+import type { Material, MeshStandardMaterial, Node, Object3D } from 'three/webgpu';
+import { attribute, cameraPosition, cross, dot, float, floor, fract, materialColor, materialRoughness, max, min, mix, normalWorld, normalWorldGeometry, positionWorld, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3 } from 'three/tsl';
 import { Vector4 } from 'three/webgpu';
 import type { Services } from '../../contracts/loop.ts';
 import { CityMaterials } from '../../city/materials.ts';
@@ -18,7 +18,7 @@ export const LAMP_RANGE = 3;
 const blank = (): Texture => { const t = new Texture(); return t; };
 
 export async function createMaterials(s: Services) {
-  const city = new CityMaterials(s.materials), night = uniform(0), cache = new Map<string, Material>(), maps = new Map<string, Texture>();
+  const city = new CityMaterials(s.materials), night = uniform(0), wet = uniform(0), cache = new Map<string, Material>(), maps = new Map<string, Texture>(), scans = new Set<MeshStandardNodeMaterial>();
   const sheet = async (n: string, colour: boolean): Promise<Texture> => { const t = await s.assets.load<Texture>(ID + n); t.flipY = false; t.colorSpace = colour ? SRGBColorSpace : NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; };
   const [signs, scenes] = await Promise.all([sheet('signs_c', true), sheet('scenes_c', true), city.load(s.assets)]);
   const kept = (k: string, make: () => Material): Material => { let m = cache.get(k); if (!m) { m = make(); cache.set(k, m); } return m; };
@@ -49,15 +49,26 @@ export async function createMaterials(s: Services) {
     if (m instanceof StreetMaterial) m.baked = { key: 'beophu-room', read: () => ({ diffuse: (skyLight(vec3(0, 1, 0) as never, float(1) as never) as N).mul(day).add(warm.mul(lamps).mul(mix(float(0.62), float(0.34), night))).mul(Math.PI), occlusion: day.add(lamps.mul(0.4)).clamp(0.05, 0.5), rain: float(0) as never }) } as never;
     return m;
   };
+  const scan = (from: MeshStandardMaterial): MeshStandardNodeMaterial => {
+    const m = new MeshStandardNodeMaterial({ color: from.color, roughness: from.roughness, metalness: from.metalness });
+    m.name = 'beophu_district/scan/' + from.name;
+    m.map = from.map; m.normalMap = from.normalMap; m.normalScale.copy(from.normalScale); m.roughnessMap = from.roughnessMap; m.metalnessMap = from.metalnessMap; m.aoMap = from.aoMap;
+    for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8;
+    const share = wet.mul(smoothstep(-0.2, 0.8, (normalWorldGeometry as N).y).mul(0.7).add(0.3)) as N, c = materialColor as N, peak = max(max(c.r, c.g), c.b) as N;
+    m.colorNode = c.mul(mix(float(1), float(0.8), share)); m.roughnessNode = mix(materialRoughness as N, float(0.22), share.mul(0.75));
+    m.emissiveNode = c.mul(smoothstep(0.55, 0.95, peak)).mul(night).mul(0.55);
+    scans.add(m); return m;
+  };
+  const dropScan = (m: MeshStandardNodeMaterial): void => { scans.delete(m); m.dispose(); };
   return {
-    signs, scenes,
+    signs, scenes, scan, dropScan,
     /** Things of the street and the outside of the two houses. */
     street: (slot: string): Material => kept('out ' + slot, () => (slot === 'sign' ? city.sign(signs) : slot === 'prints' ? city.sign(scenes) : slot === 'room' ? room() : slot === 'mirror' ? mirror() : city.get(slot, false))),
     room: (slot: string): Material => kept('in ' + slot, () => indoor(slot)),
     async light(name: string): Promise<Texture> { let t = maps.get(name); if (!t) { t = await sheet(name, false); t.generateMipmaps = false; maps.set(name, t); } return t; },
     dropLight(name: string): void { const t = maps.get(name); if (!t) return; maps.delete(name); t.dispose(); s.assets.release(ID + name); },
-    update(): void { night.value = s.environment.night; city.night.value = s.environment.night; city.wetness.value = s.environment.wetness; },
-    dispose(): void { for (const m of cache.values()) m.dispose(); cache.clear(); for (const n of [...maps.keys()]) this.dropLight(n); signs.dispose(); scenes.dispose(); s.assets.release(ID + 'signs_c'); s.assets.release(ID + 'scenes_c'); city.dispose(); },
+    update(): void { night.value = s.environment.night; wet.value = s.environment.wetness; city.night.value = s.environment.night; city.wetness.value = s.environment.wetness; },
+    dispose(): void { for (const m of scans) m.dispose(); scans.clear(); for (const m of cache.values()) m.dispose(); cache.clear(); for (const n of [...maps.keys()]) this.dropLight(n); signs.dispose(); scenes.dispose(); s.assets.release(ID + 'signs_c'); s.assets.release(ID + 'scenes_c'); city.dispose(); },
   };
 }
 export type Materials = Awaited<ReturnType<typeof createMaterials>>;

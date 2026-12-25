@@ -9,7 +9,8 @@ import type { ModuleFactory } from '../contracts/loop.ts';
 import { Agents, Behaviour } from './agents.ts';
 import type { Visual } from './agents.ts';
 import { Crowd } from './crowd.ts';
-import { NpcCast } from './npc_cast.ts';
+import { NpcCast, prepareNpcScene } from './npc_cast.ts';
+import { ROLES } from './npc_roles.ts';
 import { Creatures } from './creatures.ts';
 import { Footing } from './footing.ts';
 import type { BodyKit, Placed } from './crowd.ts';
@@ -74,9 +75,11 @@ export const createModule: ModuleFactory = (s) => {
       const source = readRig(player.scene), clipsFor = (rig: Rig): SourceClips => { const find = (n: string): AnimationClip => { const c = anim.animations.find((a) => a.name === n); if (!c) throw new Error('animation ' + n + ' is missing'); return c; }; return Object.fromEntries(Object.entries(SOURCE).map(([k, n]) => [k, readClip(find(n), rig, source, n.endsWith('_Loop'))])) as unknown as SourceClips; }, movesFor = (rig: Rig): MoveSet => buildMoves(rig, clipsFor(rig));
       const kit = (name: 'm' | 'f', files: GLTF[], colour: Texture, normal: Texture): BodyKit => { const moves = movesFor(readRig(files[0]!.scene)); return { name, moves, model: readPerson(files.map((f) => f.scene), moves.grips, CROWD_CAPACITY), colour, normal, fabrics }; };
       crowd = new Crowd([kit('m', men, cm, nm), kit('f', women, cf, nf)], s.scene); creatures = new Creatures(s.scene); traffic = new Traffic(s.scene); riders = new Riders(crowd, traffic); beams = new Beams(s, traffic);
-      const stage = new NpcCast(s, source, movesFor); crowd.stage = stage; void stage.load();
+      if (ROLES.some((r) => s.assets.has('npc.' + r))) {
+        const stage = new NpcCast(s, source, movesFor); crowd.stage = stage; void stage.load();
+      }
       // The student in the varsity jacket has a skeleton of his own. If his file is missing or damaged, the earlier player stands in, and after him the oldest one.
-      const asStudent = (file: GLTF): Hero | null => { try { const fit = fitRig(file.scene, source); return new Hero(s, file, withOwn(movesFor(fit.rig), fit, file.animations), traffic, fit); } catch (e) { console.warn('actors: the model of the player cannot be used: ' + String(e)); return null; } };
+      const asStudent = (file: GLTF): Hero | null => { try { prepareNpcScene(file.scene, source, file.animations); const fit = fitRig(file.scene, source); return new Hero(s, file, withOwn(movesFor(fit.rig), fit, file.animations), traffic, fit); } catch (e) { console.warn('actors: the model of the player cannot be used: ' + String(e)); return null; } };
       const asEarlier = async (): Promise<Hero> => {
         if (!s.assets.has('people.hero')) { report('player', 'the older student'); return new Hero(s, player, movesFor(source), traffic, null); }
         const [file, colour, surface] = await Promise.all([s.assets.load<GLTF>('people.hero'), s.assets.load<Texture>('people.hero.colour'), s.assets.load<Texture>('people.hero.normal')]); return new Hero(s, file, movesFor(readRig(file.scene)), traffic, { colour, surface, fabrics });

@@ -31,9 +31,9 @@ const pictures: Readonly<Record<string, Readonly<Record<string, Uv>>>> = { fasci
 const linear = new Color(), paintOf = (hex: number): readonly [number, number, number] => { linear.setHex(hex); return [linear.r, linear.g, linear.b]; };
 
 export interface Joined { slot: string; position: Float32Array; normal: Int8Array; uv: Float32Array; tint: Uint8Array; wear: Uint8Array; index: Uint32Array }
-/** Everything of the list in as few pieces as there are slots, in metres from the origin. skirts: with the concrete under upright things. */
-export function join(kit: Kit, placed: readonly Placed[], origin: readonly [number, number, number], skirts: boolean): Joined[] {
-  const parts = new Map<string, { p: Piece; at: Placed }[]>(); for (const at of placed) for (const p of kit.get(at.q.model as string) ?? []) { const e = parts.get(p.slot); if (e) e.push({ p, at }); else parts.set(p.slot, [{ p, at }]); }
+/** Everything of the list in as few pieces as there are slots, in metres from the origin. skirts: with the concrete under upright things. skip: model names drawn by dedicated Tripo meshes instead of the kit. */
+export function join(kit: Kit, placed: readonly Placed[], origin: readonly [number, number, number], skirts: boolean, skip?: ReadonlySet<string>): Joined[] {
+  const parts = new Map<string, { p: Piece; at: Placed }[]>(); for (const at of placed) { if (skip?.has(at.q.model)) continue; for (const p of kit.get(at.q.model as string) ?? []) { const e = parts.get(p.slot); if (e) e.push({ p, at }); else parts.set(p.slot, [{ p, at }]); } }
   if (skirts) for (const at of placed) if (at.seat.base > 0) { const e = parts.get('solid'), p = skirt(at); if (e) e.push({ p, at }); else parts.set('solid', [{ p, at }]); }
   const v = new Vector3(), move = new Matrix4();
   return [...parts].map(([slot, pieces]) => {

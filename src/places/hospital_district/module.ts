@@ -27,7 +27,8 @@ export const createModule: ModuleFactory = (s): GameModule => {
       const mine = SITES.filter((q) => { const free = q.buildings.filter((id) => s.world.building(id as Parameters<typeof s.world.building>[0])?.owner !== 'place'); if (free.length) console.warn('hospital_district leaves out ' + q.id + ': PLACE_BUILDING_IDS lacks ' + free.join(', ')); return free.length === 0; });
       // Heights of loose things are read before our own floors are there, so nothing climbs onto a step of ours.
       const over = s.assets.has('medice/hospital.site') ? mediceRamp(s.world, await s.assets.load<SiteMeta>('medice/hospital.site')) : null;
-      props = createProps(s, mats, KINDS, PROPS, GROUND, over); props.addCollision(); props.layGround(); barriers = createBarriers(s, mats, props.placed.filter((q) => q.kind === 'barrier'));
+      props = createProps(s, mats, KINDS, PROPS, GROUND, over); props.addCollision(); props.layGround();
+      barriers = s.assets.has('hospital_district.tripo.hosp_barrier_gate.lod0') ? null : createBarriers(s, mats, props.placed.filter((q) => q.kind === 'barrier'));
       for (const q of mine) { const l = createLandmark(s, mats, q); landmarks.push(l); s.places.register(l.place); }
       await Promise.all(landmarks.map((l) => l.addCollision())); doors = createDoors(s, mats, mine); s.scene.add(lamp);
     },

@@ -1,6 +1,6 @@
 import { DoubleSide, FrontSide, LinearFilter, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three/webgpu';
-import type { Material, Texture } from 'three/webgpu';
-import { abs, asin, atan, attribute, cameraPosition, dot, exp, float, floor, fract, max, min, mix, mx_noise_float, normalMap, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, select, sin, smoothstep, sqrt, step, texture, toneMappingExposure, uniform, uv, vec2, vec3 } from 'three/tsl';
+import type { Material, MeshStandardMaterial, Texture } from 'three/webgpu';
+import { abs, asin, atan, attribute, cameraPosition, dot, exp, float, floor, fract, materialColor, materialRoughness, max, min, mix, mx_noise_float, normalMap, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, select, sin, smoothstep, sqrt, step, texture, toneMappingExposure, uniform, uv, vec2, vec3 } from 'three/tsl';
 import type { AssetPort } from '../../contracts/assets.ts';
 import type { EnvironmentPort } from '../../contracts/environment.ts';
 import type { Vec3 } from '../../contracts/math.ts';
@@ -141,9 +141,22 @@ export function createMaterials(assets: AssetPort) {
     }
   });
   const light = (id: string, kind: string): string => 'hospital_district.' + id + '.light_' + kind;
+  const scans = new Set<MeshStandardNodeMaterial>();
+  /** A Tripo model with its own KTX2 textures, fitted into the district's weather and night lighting. */
+  const scan = (from: MeshStandardMaterial): MeshStandardNodeMaterial => {
+    const m = new MeshStandardNodeMaterial({ color: from.color, roughness: from.roughness, metalness: from.metalness });
+    m.name = 'hospital_district/scan/' + from.name;
+    m.map = from.map; m.normalMap = from.normalMap; m.normalScale.copy(from.normalScale); m.roughnessMap = from.roughnessMap; m.metalnessMap = from.metalnessMap; m.aoMap = from.aoMap;
+    for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8;
+    const share = wet.mul(smoothstep(-0.2, 0.8, (normalWorldGeometry as N).y).mul(0.7).add(0.3)) as N, c = materialColor as N, peak = max(max(c.r, c.g), c.b) as N;
+    m.colorNode = c.mul(mix(float(1), float(0.8), share)); m.roughnessNode = mix(materialRoughness as N, float(0.22), share.mul(0.75));
+    m.emissiveNode = c.mul(smoothstep(0.55, 0.95, peak)).mul(night).mul(0.55);
+    scans.add(m); return m;
+  };
+  const dropScan = (m: MeshStandardNodeMaterial): void => { scans.delete(m); m.dispose(); };
 
   return {
-    outside, laid, room,
+    outside, laid, room, scan, dropScan,
     async prepare(): Promise<void> { await Promise.all(PICTURES.map(load)); },
     async prepareRoom(site: DistrictSite): Promise<void> {
       const [lamp, sun] = await Promise.all([assets.load<Texture>(light(site.id, 'lamp')), assets.load<Texture>(light(site.id, 'day'))]);
@@ -154,7 +167,7 @@ export function createMaterials(assets: AssetPort) {
     /** The materials stay, and the pictures come back into the same objects. */
     dropRoom(id: string): void { const r = rooms.get(id); if (!r) return; r.lamp.dispose(); r.day.dispose(); assets.release(light(id, 'lamp')); assets.release(light(id, 'day')); rooms.delete(id); },
     update(env: EnvironmentPort, player: Readonly<Vec3> | null, dt: number): void { night.value = env.night; wet.value = env.wetness; clock.value = (clock.value + dt) % 3600; day.value = Math.max(0, 1 - env.night) * (1 - 0.35 * env.rain); if (player) feet.value.set(player.x, player.y, player.z); else feet.value.y = -999; },
-    dispose(): void { for (const id of [...rooms.keys()]) this.dropRoom(id); for (const m of cache.values()) m.dispose(); for (const [n, t] of maps) { t.dispose(); assets.release(ID + n); } cache.clear(); maps.clear(); },
+    dispose(): void { for (const id of [...rooms.keys()]) this.dropRoom(id); for (const m of scans) m.dispose(); scans.clear(); for (const m of cache.values()) m.dispose(); for (const [n, t] of maps) { t.dispose(); assets.release(ID + n); } cache.clear(); maps.clear(); },
   };
 }
 export type Materials = ReturnType<typeof createMaterials>;

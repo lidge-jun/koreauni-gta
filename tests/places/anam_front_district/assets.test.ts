@@ -20,13 +20,29 @@ test('every file of the folder is in the manifest with its real size and hash, a
   assert.ok(sum < 40 * MIB, 'all files together have ' + (sum / MIB).toFixed(1) + ' MiB');
 });
 test('every thing has a fine and a plain model within its budget, and the plain one is much cheaper', () => {
-  for (const n of names) { const [a, b] = [0, 1].map((l) => triangles(gltf(file(n + '.lod' + l)))) as [number, number]; assert.deepEqual([a, b], [...KINDS[n].triangles], n); assert.ok(a <= 20000 && b <= 4000, n + ' has ' + a + ' and ' + b); assert.ok(b < a * 0.62, n + ' does not get cheaper: ' + a + ' to ' + b); }
+  for (const n of names) {
+    const [a, b] = [0, 1].map((l) => triangles(gltf(file(n + '.lod' + l)))) as [number, number];
+    assert.deepEqual([a, b], [...KINDS[n].triangles], n);
+    if (KINDS[n].style === 'scan') {
+      assert.ok(a <= 50000 && b <= 16000, n + ' has ' + a + ' and ' + b);
+      assert.ok(b < a, n + ' does not get cheaper: ' + a + ' to ' + b);
+      assert.ok(KINDS[n].gone <= 160, n + ' culls beyond 160 m: ' + KINDS[n].gone);
+      for (const l of [0, 1]) {
+        const g = gltf(file(n + '.lod' + l));
+        assert.ok(g.extensionsRequired!.includes('EXT_meshopt_compression'), n + ' lod' + l + ' lacks meshopt');
+        assert.ok(g.extensionsRequired!.includes('KHR_texture_basisu'), n + ' lod' + l + ' lacks ktx2');
+      }
+    } else {
+      assert.ok(a <= 20000 && b <= 4000, n + ' has ' + a + ' and ' + b);
+      assert.ok(b < a * 0.62, n + ' does not get cheaper: ' + a + ' to ' + b);
+    }
+  }
 });
 test('models of the kit take one draw, and one more for their glass', () => {
   for (const n of names) if (KINDS[n].style === 'kit') for (const l of [0, 1]) { const g = gltf(file(n + '.lod' + l)); assert.ok(g.extensionsRequired!.includes('EXT_meshopt_compression'), n); assert.equal(g.meshes[0]!.name, 'solid'); assert.ok(g.meshes.length === 1 || (g.meshes.length === 2 && g.meshes[1]!.name === 'glass'), n); for (const m of g.meshes) for (const a of ['POSITION', 'NORMAL', 'TEXCOORD_0', 'COLOR_0', '_SURFACE']) assert.ok(a in m.primitives[0]!.attributes, n + ' lacks ' + a); }
 });
 test('models have real sizes, and things for the ground stand on it', () => {
-  const metres: Partial<Record<ThingName, [axis: 0 | 1 | 2, from: number, to: number]>> = { bus_shelter: [0, 3.4, 4.2], phone_booth: [1, 2.2, 2.5], bench: [0, 1.5, 1.9], bins: [1, 0.8, 1.2], bollard: [1, 0.7, 0.9], guard_fence: [0, 1.95, 2.1], exit_sign: [1, 3.2, 4], power_box: [1, 1.2, 1.6], crossing_shade: [1, 2.8, 3.4], neon_sign: [1, 1.2, 1.8], awning: [0, 2.2, 2.6], bike_station: [0, 3.2, 4], cart_hotteok: [1, 2.1, 2.5] };
+  const metres: Partial<Record<ThingName, [axis: 0 | 1 | 2, from: number, to: number]>> = { bus_shelter: [0, 3.4, 4.8], phone_booth: [1, 2.2, 2.5], bench: [0, 1.5, 1.9], bins: [1, 0.8, 1.25], bollard: [1, 0.7, 0.9], guard_fence: [0, 1.95, 2.1], exit_sign: [1, 3.2, 4], power_box: [1, 1.2, 1.6], crossing_shade: [1, 2.8, 3.4], neon_sign: [1, 1.2, 1.8], awning: [0, 2.2, 2.6], bike_station: [0, 1.5, 4], cart_hotteok: [1, 2.1, 2.5], ttareungi_bike: [1, 0.9, 1.3], neon_karaoke: [1, 2.5, 3.2] };
   for (const [n, [axis, from, to]] of Object.entries(metres) as [ThingName, [0 | 1 | 2, number, number]][]) { const { min, max } = KINDS[n], d = max[axis] - min[axis]; assert.ok(d >= from && d <= to, n + ' measures ' + d); }
   for (const n of names) if (KINDS[n].mount === 'ground') { const { min, solids } = KINDS[n]; assert.ok(min[1] <= 0.01 && min[1] >= -0.13, n + ' starts at ' + min[1]); assert.ok(solids.length > 0, n + ' can be walked through'); }
 });
