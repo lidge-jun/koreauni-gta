@@ -1,9 +1,16 @@
 import type { EntityId } from '../../contracts/entity.ts';
+import type { CampusDeeds, DeedId } from '../../gameplay/npc_interactions/dialogue_campus.ts';
 
 export type BanterZone =
   | 'main_gate' | 'central_plaza' | 'main_hall' | 'minju' | 'campus'
   | 'chamsari' | 'ogeori' | 'godaeap' | 'beophu'
   | 'hospital' | 'science' | 'anam';
+
+/** Sights that people talk about when they walk past. */
+export type Landmark =
+  | 'club_fair' | 'food_truck' | 'night_stall' | 'cafe_patio' | 'subway' | 'bike' | 'clock' | 'speed_trap' | 'bus_shelter';
+/** Id of the closest sight of every kind within reach of the person who speaks, or null. */
+export type NearSites = Record<Landmark, string | null>;
 
 /** What a line depends on, read once when somebody is about to speak. */
 export interface BanterMoment {
@@ -14,17 +21,23 @@ export interface BanterMoment {
   readonly student: boolean;
   readonly umbrella: boolean;
   /** 버찌 is at home on 중앙광장 and does not follow the player. */ readonly catAtHome: boolean;
+  /** The sky is clear. Left out: it is not. */ readonly clear?: boolean;
+  /** Left out: no sight is near. */ readonly near?: Readonly<NearSites>;
+  /** What the player is known for. Left out: nothing. */ readonly deeds?: CampusDeeds;
 }
 
 export interface BanterLine {
   readonly id: string;
   readonly text: string;
   /** Zones where it is said. Left out: anywhere around Anam. */ readonly at?: readonly BanterZone[];
-  readonly sky?: 'rain' | 'dry';
+  /** Clear is dry and without clouds. */ readonly sky?: 'rain' | 'dry' | 'clear';
   readonly light?: 'day' | 'night';
   /** Minutes since midnight, from included and to excluded. May run past midnight. */ readonly hours?: readonly [from: number, to: number];
   readonly who?: 'student';
   readonly needs?: 'no_umbrella' | 'cat_at_home';
+  /** Only beside a sight of this kind, or beside those of its sites that are listed. */ readonly near?: { readonly mark: Landmark; readonly sites?: readonly string[] };
+  /** Only in the last minutes before the full hour, or in the first ones after it. */ readonly chime?: 'before' | 'after';
+  /** Only about a player who has done this. */ readonly deed?: DeedId;
 }
 
 /** Pixels on the screen. */

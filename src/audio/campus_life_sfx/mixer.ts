@@ -3,17 +3,21 @@
  *
  *   loops -> filter -> gain -> level -> tone -> pan \
  *   chime: oscillators -> envelopes ----------> pan -> mix -> muffle -> duck -> volume -> gate -> speakers
+ *   shot: sources -> envelopes -> tone -> level -> pan /
  *
- * A bed gets its nodes when it comes into reach and loses them once it has faded. Every value on its way to an AudioParam passes through
+ * A bed gets its nodes when it comes into reach and loses them once it has faded. A shot is one of the single sounds in synth.ts: it
+ * follows the listener while it rings, and its nodes leave when it has ended. Every value on its way to an AudioParam passes through
  * safe_audio.ts or Glide and is finite. While nothing changes, a frame writes nothing and makes no object.
  */
 
 import {
+  EXP_MIN,
   exponentialRampToValueAtTime,
   linearRampToValueAtTime,
   safeClamp,
   safeStartBuffer,
   safeStartOsc,
+  safeStopBuffer,
   safeStopOsc,
   safeTime,
   setParamValue,
@@ -22,10 +26,14 @@ import {
   type CampusAudioNodeLike,
   type CampusGainNodeLike,
   type CampusOscillatorNodeLike,
+  type SafeAudioParamLike,
 } from '../campus_ambience/safe_audio.ts';
 import type { LoopSourceLike, WaterAudioContext } from '../campus_water_sfx/engine.ts';
 import { Glide } from '../campus_water_sfx/glide.ts';
-import { bakeLoop, BEDS, CHIME_ATTACK_S, CHIME_LEVEL, CHIME_WAVES, CHIMES, LOOP_RATE, numbers, RECIPES, type Baking, type BedName, type Layer, type LoopName } from './synth.ts';
+import {
+  bakeLoop, BEDS, CHIME_ATTACK_S, CHIME_LEVEL, CHIME_WAVES, CHIMES, LOOP_RATE, numbers, RECIPES, SHOT_NAMES, SHOTS,
+  type Baking, type BedName, type Layer, type LoopName, type Part, type ShotName,
+} from './synth.ts';
 
 export type LifeAudioContext = WaterAudioContext;
 
@@ -34,6 +42,10 @@ export const GATE_CLOSE_S = 0.08;
 export const GATE_OPEN_S = 0.4;
 const FOLLOW_S = 0.12;
 const FADE_S = 0.4;
+/** A struck sound fades to this share of its peak within its ring. */
+const RING_END = 0.004;
+/** Seconds in which a bent pitch has dropped to its own. */
+const BEND_S = 0.07;
 
 const quietly = (f: () => void): void => { try { f(); } catch { /* the node had already stopped */ } };
 
@@ -76,6 +88,13 @@ interface Bed {
   readonly pan: Glide | null;
   readonly dense: Glide | null;
 }
+interface Ringing {
+  readonly voice: Voice;
+  readonly level: Glide;
+  readonly pan: Glide | null;
+  /** Context time at which the last source has stopped. */
+  readonly endsAt: number;
+}
 
 export class LifeSfxEngine {
   readonly #ctx: LifeAudioContext;
@@ -87,7 +106,8 @@ export class LifeSfxEngine {
   readonly #volume: Glide;
   readonly #gate: Glide;
   readonly #loops = new Map<LoopName, CampusAudioBufferLike>();
-  readonly #beds: Record<BedName, Bed | null> = { stall: null, wind: null, glass: null, canvas: null };
+  readonly #beds: Record<BedName, Bed | null> = { stall: null, wind: null, glass: null, canvas: null, train: null, patio: null, fair: null };
+  readonly #shots: Record<ShotName, Ringing | null> = { arrival: null, steam: null, clink: null, drum: null, strum: null, bell: null, dock: null };
   #chime: Voice | null = null;
   /** The loop that is being computed. One piece of it is done per frame, so that no frame has to wait for a whole loop. */
   #baking: { readonly loop: LoopName; readonly work: Baking } | null = null;
@@ -132,6 +152,12 @@ export class LifeSfxEngine {
     return n;
   }
   get chiming(): boolean { return this.#chime !== null; }
+  /** Single sounds that have nodes now. */
+  get shots(): number {
+    let n = 0;
+    for (let i = 0; i < SHOT_NAMES.length; i++) if (this.#shots[SHOT_NAMES[i]!]) n++;
+    return n;
+  }
   /** Loops that have been computed. */
   get loops(): number { return this.#loops.size; }
 
@@ -160,10 +186,11 @@ export class LifeSfxEngine {
   /** Call once per frame, before setBed(). */
   beginFrame(): void { this.#mayBake = true; }
 
-  /** True once every loop of a bed is there. Otherwise does one piece of the missing work, at most once per frame. */
-  #ready(layers: readonly Layer[]): boolean {
-    for (const { loop } of layers) {
-      if (this.#loops.has(loop)) continue;
+  /** True once every loop of a bed or shot is there. Otherwise does one piece of the missing work, at most once per frame. */
+  #ready(layers: readonly (Layer | Part)[]): boolean {
+    for (let i = 0; i < layers.length; i++) {
+      const loop = layers[i]!.loop;
+      if (loop === undefined || this.#loops.has(loop)) continue;
       if (this.#mayBake) this.#bake(loop);
       return false;
     }
@@ -238,7 +265,10 @@ export class LifeSfxEngine {
       }
       this.#layer(voice, layer, out, rng, now);
     }
-    return { voice, level: levelGlide, tone: new Glide(tone.frequency, hz, 200, 18000, 1000), pan: panner && new Glide(panner.pan, pan, -1, 1, 0), dense };
+    // A Glide leaves out steps that are small next to its range, so the narrow band of a train gets a narrow range.
+    const { far, near } = RECIPES[name];
+    const toneGlide = near < 200 ? new Glide(tone.frequency, hz, 20, 200, far) : new Glide(tone.frequency, hz, 200, 18000, 1000);
+    return { voice, level: levelGlide, tone: toneGlide, pan: panner && new Glide(panner.pan, pan, -1, 1, 0), dense };
   }
 
   #layer(voice: Voice, layer: Layer, out: CampusGainNodeLike, rng: () => number, now: number): void {
@@ -323,6 +353,123 @@ export class LifeSfxEngine {
     return true;
   }
 
+  // ---- shots
+
+  /**
+   * Call once per frame for every name, before shot(). Prepares the loops while a place is in reach, moves the sound that rings now, and
+   * takes its nodes away when it has ended or faded. level: 0..1, 0 is out of reach.
+   */
+  follow(name: ShotName, rawLevel: number, pan: number): void {
+    if (this.#disposed) return;
+    const level = safeClamp(rawLevel, 0, 1, 0);
+    const ringing = this.#shots[name];
+    if (!ringing) {
+      // All variants of a shot use the same loops.
+      if (level > 0) this.#ready(SHOTS[name][0]!.parts);
+      return;
+    }
+    const now = this.#now();
+    if (now >= ringing.endsAt || (ringing.level.goal <= 0 && now >= ringing.level.arrivesAt + 0.02)) {
+      ringing.voice.release();
+      this.#shots[name] = null;
+      return;
+    }
+    ringing.level.to(level, now, level > 0 ? FOLLOW_S : FADE_S);
+    if (level > 0) ringing.pan?.to(pan, now, FOLLOW_S);
+  }
+
+  /** Plays a single sound. variant: which of SHOTS[name]. False when nothing was played. */
+  shot(name: ShotName, variant: number, rawLevel: number, pan: number): boolean {
+    const level = safeClamp(rawLevel, 0, 1, 0);
+    const recipe = SHOTS[name][variant];
+    if (this.#disposed || this.#shots[name] || level <= 0 || !recipe || !this.#ready(recipe.parts)) return false;
+    const ctx = this.#ctx;
+    const voice = new Voice();
+    const panner = ctx.createStereoPanner?.() ?? null;
+    if (panner) voice.add(panner).connect(this.#mix);
+    const out = voice.add(ctx.createGain());
+    const levelGlide = new Glide(out.gain, level, 0, 1);
+    out.connect(panner ?? this.#mix);
+    const tone = voice.add(ctx.createBiquadFilter());
+    tone.type = 'lowpass';
+    setParamValue(tone.Q, 0.5, 0.5, 0.1, 10);
+    setParamValue(tone.frequency, recipe.tone, 2000, 200, 18000);
+    tone.connect(out);
+    const begin = this.#now() + 0.03;
+    let endsAt = begin;
+    for (const part of recipe.parts) endsAt = Math.max(endsAt, this.#part(voice, part, recipe.level, tone, begin));
+    this.#shots[name] = { voice, level: levelGlide, pan: panner && new Glide(panner.pan, pan, -1, 1, 0), endsAt: endsAt + 0.02 };
+    return true;
+  }
+
+  /** One source with the envelope of all its hits. Returns the time at which it stops. */
+  #part(voice: Voice, part: Part, level: number, out: CampusAudioNodeLike, begin: number): number {
+    const ctx = this.#ctx;
+    const envelope = voice.add(ctx.createGain());
+    envelope.connect(out);
+    const first = begin + part.hits[0]!.at;
+    const end = this.#strike(envelope.gain, part, level * part.level, begin);
+    let into: CampusAudioNodeLike = envelope;
+    if (part.filter) {
+      const filter = voice.add(ctx.createBiquadFilter());
+      filter.type = part.filter.type;
+      setParamValue(filter.frequency, part.filter.hz, 1000, 20, 12000);
+      setParamValue(filter.Q, part.filter.q, 0.7, 0.1, 10);
+      filter.connect(envelope);
+      into = filter;
+    }
+    if (part.loop !== undefined) {
+      const source = voice.loop(ctx.createBufferSource());
+      const buffer = this.#loops.get(part.loop)!;
+      const plucked = part.loop === 'string';
+      source.buffer = buffer;
+      source.loop = !plucked;
+      setParamValue(source.playbackRate, part.rate ?? 1, 1, 0.5, 2);
+      source.connect(into);
+      // Noise begins somewhere else each time the clock has moved on, so that two clicks are never quite the same.
+      safeStartBuffer(source, first, plucked ? 0 : (first * 0.618) % ((buffer.length / LOOP_RATE) * 0.95));
+      safeStopBuffer(source, end, first);
+      return end;
+    }
+    const source = voice.oscillator(ctx.createOscillator());
+    source.type = part.wave ?? 'sine';
+    const hz = part.hz ?? 440;
+    setParamValue(source.frequency, hz, 440, 20, 12000);
+    if (part.bend) for (const hit of part.hits) {
+      setValueAtTime(source.frequency, hz * part.bend, begin + hit.at, hz, 20, 12000);
+      exponentialRampToValueAtTime(source.frequency, hz, begin + hit.at + BEND_S, 440, 20, 12000);
+    }
+    source.connect(into);
+    safeStartOsc(source, first);
+    safeStopOsc(source, end, first);
+    return end;
+  }
+
+  /** Writes the envelope: a straight rise to every hit and a bent fall after it, which the next hit may cut short. Ends at 0. */
+  #strike(gain: SafeAudioParamLike, { hits, attack }: Part, level: number, begin: number): number {
+    setParamValue(gain, 0, 0, 0, 1);
+    setValueAtTime(gain, 0, begin + hits[0]!.at, 0, 0, 1);
+    let end = begin;
+    for (let i = 0; i < hits.length; i++) {
+      const { at, level: strength, ring } = hits[i]!;
+      const peak = Math.max(EXP_MIN, level * strength);
+      const top = begin + at + attack;
+      const low = Math.max(EXP_MIN, peak * RING_END);
+      linearRampToValueAtTime(gain, peak, top, 0, 0, 1);
+      end = top + ring;
+      const next = hits[i + 1];
+      const cut = next ? begin + next.at : Infinity;
+      if (cut < end + 0.02) {
+        exponentialRampToValueAtTime(gain, peak * (low / peak) ** ((cut - top) / ring), cut, EXP_MIN, EXP_MIN, 1);
+        continue;
+      }
+      exponentialRampToValueAtTime(gain, low, end, EXP_MIN, EXP_MIN, 1);
+      linearRampToValueAtTime(gain, 0, end + 0.02, 0, 0, 1);
+      if (next) setValueAtTime(gain, 0, cut, 0, 0, 1);
+    }
+    return end + 0.03;
+  }
+
   // ---- end
 
   /** Takes every source away at once. For a moment in which the gate is closed or nothing is left to hear. */
@@ -333,6 +480,10 @@ export class LifeSfxEngine {
     }
     this.#chime?.release();
     this.#chime = null;
+    for (const name of SHOT_NAMES) {
+      this.#shots[name]?.voice.release();
+      this.#shots[name] = null;
+    }
   }
 
   dispose(): void {

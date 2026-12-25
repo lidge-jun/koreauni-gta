@@ -4,15 +4,17 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PerspectiveCamera, Scene } from 'three/webgpu';
 import {
-  banterZoneAt, campusBanterOf, CAMPUS_BANTER_CSS, clearance, createCampusBanter, createModule, FAR_M, fits, GAP_S, hudZones, LINES, LinePicker, MARGIN_PX, MAX_BUBBLES,
-  MAX_LINE_LENGTH, MODULE_NAME, NEAR_M, overlaps, PERSON_COOLDOWN_S, SHOW_S, sizeOf, ZONE_SHAPES,
+  banterZoneAt, campusBanterOf, CAMPUS_BANTER_CSS, CHIME_MIN, clearance, createCampusBanter, createModule, DEEDS_EVERY_S, FAR_M, fits, GAP_S, hudZones, LANDMARK_RADIUS_M, LANDMARK_SITES,
+  LANDMARKS, landmarksNear, LINES, LINES_V1, LINES_V2, LinePicker, MARGIN_PX, MAX_BUBBLES, MAX_LINE_LENGTH, MODULE_NAME, NEAR_M, nowhere, overlaps, PERSON_COOLDOWN_S, SHOW_S, sizeOf,
+  ZONE_SHAPES,
 } from '../../src/actors/campus_banter/index.ts';
-import type { BanterMoment, BanterSystem, Box, CampusBanterOptions } from '../../src/actors/campus_banter/index.ts';
+import type { BanterLine, BanterMoment, BanterSystem, Box, CampusBanterOptions, Landmark, NearSites } from '../../src/actors/campus_banter/index.ts';
 import { createStreetLife, streetLifeOf } from '../../src/actors/street_life/index.ts';
 import { createEntityStore } from '../../src/app/entities.ts';
 import { createEnvironment } from '../../src/app/environment.ts';
@@ -26,6 +28,18 @@ import type { HudState } from '../../src/contracts/hud.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { RayHit } from '../../src/contracts/physics.ts';
 import { AGENT_WORDS, AgentFlag, AgentWord } from '../../src/contracts/sim.ts';
+import { recordKey, SPEED_TRAPS, TOTAL_STARS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { CODEX_RANK_KEY, CODEX_RANKS } from '../../src/gameplay/campus_codex/catalog.ts';
+import { ALL_SOLVED, QUESTION_COUNT, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
+import { LINE_SIGNS, linesAt, SHELTER_SITES } from '../../src/places/anam_bus_shelters/sites.ts';
+import { PATIO_SITES } from '../../src/places/anam_cafe_patios/sites.ts';
+import { STALL_SITES } from '../../src/places/anam_food_stalls/sites.ts';
+import { EXIT_SITES } from '../../src/places/anam_subway_craft/sites.ts';
+import { BIKE_STATIONS, BIKES_PER_STATION } from '../../src/places/campus_bike_stations/sites.ts';
+import { CLOCK_SITES } from '../../src/places/campus_clocks/sites.ts';
+import { BOOTH_SITES } from '../../src/places/campus_club_fair/sites.ts';
+import { TRUCK_SITES } from '../../src/places/ku_signature_props/sites.ts';
 
 const ROOT = new URL('../../', import.meta.url);
 const read = (path: string): string => readFileSync(new URL(path, ROOT), 'utf8');
@@ -631,4 +645,304 @@ test('25. without a bubble, the page is never searched while the player runs or 
   assert.deepEqual([r.system.bubbles().length, r.system.stats().yielding], [0, 'overlay']);
   page.overlay = false;
   assert.ok(r.until(() => r.system.bubbles().length === 1) > 1, 'a pause first');
+});
+
+// ---- the second set: sights, a player people know, hour and weather
+
+/** An hour of the day, dry and clear. */
+const by = (hour: number, minute = 30): Partial<BanterMoment> => ({ clockMinutes: hour * 60 + minute, night: hour >= 18 || hour < 6 ? 1 : 0, clear: true });
+const beside = (mark: Landmark, site: string): NearSites => ({ ...nowhere(), [mark]: site });
+const sitesOf = (line: BanterLine): readonly string[] => line.near!.sites ?? LANDMARK_SITES[line.near!.mark].map((s) => s.id);
+const v2 = (id: string): BanterLine => { const line = LINES_V2.find((l) => l.id === id); assert.ok(line, id); return line; };
+/** Every hour of the day, full and half, clear and rainy. */
+const DAY_ROUND: readonly Partial<BanterMoment>[] = Array.from({ length: 24 }, (_, hour) => [0, 30, 58].flatMap((minute) => [by(hour, minute), { ...by(hour, minute), clear: false, rain: 1 }])).flat();
+
+const FULL: Readonly<Record<string, number>> = {
+  [CODEX_RANK_KEY]: CODEX_RANKS.length - 1,
+  [SOLVED_KEY]: ALL_SOLVED,
+  ...Object.fromEntries(ANAM_12_LANDMARKS.map((l) => [photoStampKey(l.id), 1])),
+  ...Object.fromEntries(SPEED_TRAPS.map((t) => [recordKey(t.id), t.starsKmh[2] * 10])),
+};
+/** Puts a save behind the module and counts how often it is read. */
+function saved(r: Rig, answer: () => unknown): { reads: number; writes: number } {
+  const count = { reads: 0, writes: 0 };
+  (r.s as unknown as { save: unknown }).save = { read: () => { count.reads++; return answer(); }, write: () => { count.writes++; }, clear: () => { count.writes++; } };
+  return count;
+}
+const progress = (p: unknown) => (): unknown => ({ status: 'ok', save: { version: 1, progress: p } });
+/** Ids of the lines that are heard, in order. */
+function listen(r: Rig, seconds: number): string[] {
+  const out: string[] = [];
+  let shown = r.system.stats().shown;
+  r.run(seconds, () => { if (r.system.stats().shown !== shown) { shown = r.system.stats().shown; out.push(r.system.bubbles().at(-1)!.lineId); } });
+  return out;
+}
+
+test('26. at least 180 lines: the first ninety untouched, 60 beside sights, 15 about the player and 15 for every day', () => {
+  assert.equal(LINES_V1.length, 90);
+  assert.equal(createHash('sha256').update(JSON.stringify(LINES_V1)).digest('hex'), '2e9765a12d5c6df5625122d64de79da676762481cc383f73287e9f988cdd7fab');
+  assert.deepEqual(LINES.slice(0, 90), LINES_V1);
+  assert.deepEqual(LINES.slice(90), LINES_V2);
+  assert.ok(LINES.length >= 180 && LINES_V2.length >= 90, String(LINES.length));
+  const near = LINES_V2.filter((l) => l.near), about = LINES_V2.filter((l) => l.deed), day = LINES_V2.filter((l) => !l.near && !l.deed);
+  assert.ok(near.length >= 60 && about.length >= 15 && day.length >= 15, [near.length, about.length, day.length].join(' '));
+  for (const mark of LANDMARKS) assert.ok(near.filter((l) => l.near!.mark === mark).length >= 5, mark);
+  for (const text of ['응원단 소리 우렁차다!', '호영회 사진 멋지네', '푸드트럭 줄 길다', '와플 냄새 진짜 좋다', '어, 안암 레전드다!', '12경 다 찍은 분!']) assert.ok(LINES_V2.some((l) => l.text === text), text);
+  // Everything can be heard at some hour: no line has conditions that exclude each other.
+  const everything = new Set(LINES_V2.flatMap((l) => l.deed ?? []));
+  for (const line of LINES_V2) {
+    const near = line.near ? beside(line.near.mark, sitesOf(line)[0]!) : nowhere();
+    assert.ok(DAY_ROUND.some((now) => fits(line, moment({ ...now, zone: line.at?.[0] ?? 'anam', near, deeds: everything }))), line.id);
+  }
+});
+
+test('27. sights are where their own modules put them, and count up to 22 m', () => {
+  const at = (list: readonly { id: string; x: number; z: number }[]): (string | number)[][] => list.map((s) => [s.id, s.x, s.z]);
+  assert.equal(LANDMARKS.length, 9);
+  assert.equal(LANDMARK_RADIUS_M, 22);
+  for (const [mark, list] of [['club_fair', BOOTH_SITES], ['food_truck', TRUCK_SITES], ['night_stall', STALL_SITES], ['cafe_patio', PATIO_SITES], ['bike', BIKE_STATIONS], ['clock', CLOCK_SITES], ['bus_shelter', SHELTER_SITES]] as const) {
+    assert.deepEqual(at(LANDMARK_SITES[mark]), at(list), mark);
+  }
+  assert.deepEqual(at(LANDMARK_SITES.subway), EXIT_SITES.map((e) => [e.id, e.stairs.x, e.stairs.z]));
+  assert.deepEqual(at(LANDMARK_SITES.speed_trap), SPEED_TRAPS.map((t) => [t.id, t.at[0], t.at[1]]));
+  // No coordinate is copied into the file.
+  assert.doesNotMatch(read('src/actors/campus_banter/lines_v2.ts'), /-?\d+\.\d+/);
+  for (const line of LINES_V2) for (const id of line.near?.sites ?? []) assert.ok(LANDMARK_SITES[line.near!.mark].some((s) => s.id === id), line.id + ' ' + id);
+
+  // Against a plain search, on and around every sight.
+  const out = nowhere();
+  for (const s of LANDMARKS.flatMap((mark) => LANDMARK_SITES[mark])) for (const [dx, dz] of [[0, 0], [7, -5], [LANDMARK_RADIUS_M, 0], [0, LANDMARK_RADIUS_M + 0.01], [-14, 14]] as const) {
+    const x = s.x + dx, z = s.z + dz;
+    assert.equal(landmarksNear(x, z, out), out);
+    for (const mark of LANDMARKS) {
+      const gaps = LANDMARK_SITES[mark].map((q) => Math.hypot(q.x - x, q.z - z)), least = Math.min(...gaps), id = out[mark];
+      if (least > LANDMARK_RADIUS_M + 1e-6) assert.equal(id, null, mark);
+      else if (least < LANDMARK_RADIUS_M - 1e-6) assert.ok(id !== null && Math.abs(gaps[LANDMARK_SITES[mark].findIndex((q) => q.id === id)]! - least) < 1e-9, mark);
+    }
+  }
+  landmarksNear(PATIO_SITES[0]!.x, PATIO_SITES[0]!.z, out);
+  assert.equal(out.cafe_patio, PATIO_SITES[0]!.id);
+  // What was near before is forgotten.
+  assert.deepEqual(landmarksNear(9000, 9000, out), nowhere());
+  for (const bad of BAD) assert.deepEqual(landmarksNear(bad, 0, out), nowhere());
+});
+
+test('28. prices, bus colours and numbers are those of the modules that own them', () => {
+  const won = (kind: string): string => STALL_SITES.find((s) => s.kind === kind)!.priceWon.toLocaleString('ko-KR') + '원';
+  for (const kind of ['toast', 'bungeo', 'tent', 'bunsik', 'cupbap']) {
+    const line = v2('night_stall.' + kind + '_price');
+    assert.ok(line.text.includes(won(kind)), line.text);
+    assert.deepEqual(line.near!.sites, STALL_SITES.filter((s) => s.kind === kind).map((s) => s.id));
+  }
+  // The only amounts of money in the new lines are these five.
+  assert.equal(LINES_V2.filter((l) => /\d원|천 ?원|만 ?원/.test(l.text)).length, 5);
+  assert.ok(v2('night_stall.bungeo_price').text.startsWith(STALL_SITES.find((s) => s.kind === 'bungeo')!.menu));
+
+  const channel = (colour: string): number[] => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+  const [r2, g2, b2] = channel(LINE_SIGNS.seoul_273.colour), [r1, g1, b1] = channel(LINE_SIGNS.seoul_144.colour);
+  assert.ok(g2! > r2! && g2! > b2! && b1! > r1! && b1! > g1!);
+  assert.deepEqual([LINE_SIGNS.seoul_273.kind, LINE_SIGNS.seoul_144.kind], ['지선', '간선']);
+  for (const { text, near } of LINES_V2) {
+    if (/초록|지선/.test(text)) assert.ok(text.includes('273번') && !/파란|파랑|간선|144/.test(text), text);
+    if (/파란|파랑|간선/.test(text)) assert.ok(text.includes('144번') && !/초록|지선|273/.test(text), text);
+    // A bus is only waited for where it stops.
+    for (const [number, id] of [['273', 'seoul_273'], ['144', 'seoul_144'], ['고대셔틀', 'ku_shuttle']] as const) {
+      if (text.includes(number)) assert.deepEqual(near!.sites, SHELTER_SITES.filter((s) => linesAt(s).some((l) => l.id === id)).map((s) => s.id), text);
+    }
+  }
+  assert.ok(LINES_V2.filter((l) => l.text.includes('273번')).length >= 3 && LINES_V2.filter((l) => l.text.includes('144번')).length >= 3);
+
+  assert.ok(v2('bike.left').text.includes(BIKES_PER_STATION + '대'));
+  assert.equal(v2('known.legend_there').text, '어, ' + CODEX_RANKS.at(-1)!.title + '다!');
+  assert.ok(v2('known.legend_codex').text.includes(CODEX_RANKS.at(-1)!.at + '종'));
+  assert.ok(v2('known.photo_all').text.startsWith(ANAM_12_LANDMARKS.length + '경'));
+  assert.ok(v2('known.speed_stars').text.includes(TOTAL_STARS + '개'));
+  assert.ok(v2('known.quiz_all').text.includes(QUESTION_COUNT + '문제'));
+});
+
+test('29. every sight has its own lines, at its own hours', () => {
+  for (const line of LINES_V2.filter((l) => l.near)) {
+    const { mark } = line.near!, sites = sitesOf(line);
+    const heard = (near: NearSites | undefined): boolean => DAY_ROUND.some((now) => fits(line, moment({ ...now, near })));
+    for (const site of LANDMARK_SITES[mark]) assert.equal(heard(beside(mark, site.id)), sites.includes(site.id), line.id + ' at ' + site.id);
+    for (const other of LANDMARKS) if (other !== mark) assert.ok(!heard(beside(other, LANDMARK_SITES[other][0]!.id)), line.id + ' at ' + other);
+    assert.ok(!heard(nowhere()) && !heard(undefined), line.id);
+  }
+  const ok = (id: string, more: Partial<BanterMoment>): boolean => { const line = v2(id); return fits(line, moment({ near: beside(line.near!.mark, sitesOf(line)[0]!), ...more })); };
+  // Stalls in the evening and at night, tents by day, terraces and bikes under a clear sky.
+  for (const [id, fit, not] of [
+    ['night_stall.bungeo_price', [by(19), by(23), by(1)], [by(9), by(15), by(4)]],
+    ['club_fair.cheer_loud', [by(11), by(16)], [by(20), by(7)]],
+    ['cafe_patio.latte', [by(14)], [by(20), { ...by(14), clear: false }, { ...by(14), rain: 1 }]],
+    ['bike.which', [by(14), by(20)], [by(3), { ...by(14), clear: false }, { ...by(14), rain: 0.5 }]],
+    ['bike.weather', [by(14)], [by(20)]],
+    ['subway.work', [by(8)], [by(14), by(19)]],
+    ['subway.last', [by(23), by(0, 10)], [by(1), by(12)]],
+    ['bus_shelter.rain', [{ ...by(14), rain: 0.5 }], [by(14)]],
+    ['bus_shelter.branch_when', [by(14), by(23)], [by(3)]],
+  ] as const) {
+    for (const now of fit) assert.ok(ok(id, now), id + ' ' + JSON.stringify(now));
+    for (const now of not) assert.ok(!ok(id, now), id + ' ' + JSON.stringify(now));
+  }
+});
+
+test('30. the clocks: three minutes before and after the full hour, and their light at night', () => {
+  const near = beside('clock', CLOCK_SITES[0]!.id), clock = LINES_V2.filter((l) => l.near?.mark === 'clock');
+  for (const l of clock) assert.ok(l.chime || l.light === 'night', l.id);
+  const heard = (clockMinutes: number, night: number): string[] => clock.filter((l) => fits(l, moment({ near, clockMinutes, night }))).map((l) => l.chime ?? 'night');
+  assert.equal(CHIME_MIN, 3);
+  for (const hour of [9, 15]) {
+    for (const minute of [57, 58.5, 59.9]) assert.deepEqual([...new Set(heard(hour * 60 + minute, 0))], ['before'], String(minute));
+    for (const minute of [0, 2, 3]) assert.deepEqual([...new Set(heard(hour * 60 + minute, 0))], ['after'], String(minute));
+    for (const minute of [3.1, 30, 56.9]) assert.deepEqual(heard(hour * 60 + minute, 0), [], String(minute));
+  }
+  assert.ok(heard(23 * 60 + 58, 1).includes('before') && heard(1, 1).includes('after'), 'also around midnight');
+  assert.ok(heard(20 * 60 + 30, 1).length >= 3);
+});
+
+test('31. in the street, people talk about each of the nine sights when they pass it, more often than about anything else', async () => {
+  openPage();
+  const total = { near: 0, all: 0 };
+  for (const mark of LANDMARKS) {
+    const site = LANDMARK_SITES[mark][0]!, r = await street({ gapS: [0.5, 0.6] }, [site.x, site.z + 9]);
+    r.env.setClock(mark === 'night_stall' ? 20 * 60 : mark === 'clock' ? 21 * 60 + 1 : 14 * 60);
+    for (let i = 0; i < 10; i++) r.person(6 + i, (i % 5) * 2 - 4);
+    const heard = listen(r, 40).map((id) => LINES.find((l) => l.id === id)!);
+    assert.ok(heard.some((l) => l.near?.mark === mark), mark);
+    total.near += heard.filter((l) => l.near).length;
+    total.all += heard.length;
+    for (const l of heard) if (l.near) assert.ok(sitesOf(l).some((id) => { const s = LANDMARK_SITES[l.near!.mark].find((q) => q.id === id)!; return Math.hypot(s.x - site.x, s.z - site.z) < LANDMARK_RADIUS_M + FAR_M + 9; }), l.id);
+    r.mod.dispose();
+  }
+  assert.ok(total.near / total.all > 0.4, total.near + ' of ' + total.all);
+  // Away from all sights nobody mentions one.
+  const r = await street({ gapS: [0.5, 0.6] }, [600, 900]);
+  for (let i = 0; i < 10; i++) r.person(6 + i, (i % 5) * 2 - 4);
+  const heard = listen(r, 40);
+  assert.ok(heard.length > 5);
+  for (const id of heard) assert.equal(LINES.find((l) => l.id === id)!.near, undefined, id);
+});
+
+test('32. now and then somebody knows the player, for what the save says and for nothing else', async () => {
+  openPage();
+  const heard = async (p: Record<string, number>, seconds = 400): Promise<{ about: Set<string>; share: number }> => {
+    const r = await street({ gapS: [0.3, 0.4] });
+    saved(r, progress(p));
+    for (let i = 0; i < 24; i++) r.person(6 + (i % 11), (i % 7) * 1.6 - 4.8);
+    const lines = listen(r, seconds).map((id) => LINES.find((l) => l.id === id)!), about = lines.filter((l) => l.deed);
+    r.mod.dispose();
+    return { about: new Set(about.map((l) => l.deed!)), share: about.length / lines.length };
+  };
+  const all = await heard(FULL);
+  assert.ok(all.share > 0.03 && all.share < 0.2, 'sometimes: ' + all.share);
+  for (const [deed, p] of [
+    ['legend', { [CODEX_RANK_KEY]: CODEX_RANKS.length - 1 }],
+    ['titled', { [CODEX_RANK_KEY]: CODEX_RANKS.length - 2 }],
+    ['photo_all', Object.fromEntries(ANAM_12_LANDMARKS.map((l) => [photoStampKey(l.id), 1]))],
+    ['speed_all', Object.fromEntries(SPEED_TRAPS.map((t) => [recordKey(t.id), t.starsKmh[2] * 10]))],
+    ['quiz_all', { [SOLVED_KEY]: ALL_SOLVED }],
+  ] as const) {
+    assert.deepEqual([...(await heard(p)).about], [deed]);
+    assert.ok(LINES_V2.filter((l) => l.deed === deed).length >= 3, deed);
+  }
+  // Nearly is not enough: a low title, eleven photos, a trap without its third star, nineteen questions.
+  const nearly = {
+    [CODEX_RANK_KEY]: 1, [SOLVED_KEY]: ALL_SOLVED - 1, ...Object.fromEntries(ANAM_12_LANDMARKS.slice(1).map((l) => [photoStampKey(l.id), 1])),
+    ...Object.fromEntries(SPEED_TRAPS.map((t, i) => [recordKey(t.id), t.starsKmh[2] * 10 - (i === 0 ? 1 : 0)])),
+  };
+  assert.equal((await heard(nearly)).about.size, 0);
+  assert.equal((await heard({})).about.size, 0);
+});
+
+test('33. the save is read at most every ten seconds, only when somebody speaks, and never written', async () => {
+  openPage();
+  assert.ok(DEEDS_EVERY_S >= 5);
+  const r = await street({ gapS: [0.1, 0.2] }), looks: number[] = [];
+  let now = 0;
+  const count = saved(r, () => { looks.push(now); return progress(FULL)(); });
+  r.run(20, (t) => { now = t; });
+  assert.equal(count.reads, 0, 'nobody there');
+  for (let i = 0; i < 24; i++) r.person(6 + (i % 11), (i % 7) * 1.6 - 4.8);
+  r.run(120, (t) => { now = 20 + t; });
+  assert.ok(count.reads >= 5 && count.reads <= 120 / DEEDS_EVERY_S + 1, String(count.reads));
+  for (let i = 1; i < looks.length; i++) assert.ok(looks[i]! - looks[i - 1]! >= DEEDS_EVERY_S - 0.05, String(looks[i]! - looks[i - 1]!));
+  assert.ok(r.system.stats().shown > count.reads);
+  assert.equal(count.writes, 0);
+  // Another game starts with another save, so it is read again. After dispose() nobody reads anything.
+  const before = count.reads;
+  r.mod.reset!(1);
+  r.until(() => r.system.stats().shown === 1);
+  assert.equal(count.reads, before + 1);
+  r.mod.dispose();
+  r.run(30);
+  assert.equal(count.reads, before + 1);
+});
+
+test('34. a save that is damaged, missing or out of reach stops nobody from talking and makes nobody famous', async () => {
+  openPage();
+  const trap = new Proxy({}, { get: () => { throw new Error('broken'); }, ownKeys: () => { throw new Error('broken'); } });
+  const answers: [string, () => unknown][] = [
+    ['throws', () => { throw new Error('storage is locked'); }], ['corrupt', () => ({ status: 'corrupt' })], ['empty', () => ({ status: 'empty' })],
+    ['nothing', () => undefined], ['no save', () => ({ status: 'ok' })], ['broken progress', progress(trap)],
+    ...[null, undefined, 7, 'x', []].map((p): [string, () => unknown] => ['progress ' + String(p), progress(p)]),
+    ...[NaN, Infinity, -1, '7', null, {}, 1e99, 6.5e9].map((v): [string, () => unknown] => ['values ' + String(v), progress(Object.fromEntries(Object.keys(FULL).filter((k) => !k.startsWith('speedtrap.') && !k.startsWith('photo12.')).map((k) => [k, v])))]),
+    ...[NaN, Infinity, -1, '7', null, {}].map((v): [string, () => unknown] => ['records ' + String(v), progress(Object.fromEntries(Object.keys(FULL).map((k) => [k, v])))]),
+  ];
+  for (const [what, answer] of answers) {
+    const r = await street({ gapS: [0.3, 0.4] });
+    const count = saved(r, answer);
+    for (let i = 0; i < 24; i++) r.person(6 + (i % 11), (i % 7) * 1.6 - 4.8);
+    const heard = listen(r, 60);
+    assert.ok(heard.length > 10 && count.reads > 0, what);
+    for (const id of heard) assert.equal(LINES.find((l) => l.id === id)!.deed, undefined, what + ' ' + id);
+    r.mod.dispose();
+  }
+});
+
+test('35. driving past the sights searches neither the page nor the save, and the search for sights leaves no garbage', async () => {
+  const site = CLOCK_SITES.find((s) => s.id === 'minju_plaza')!, page = openPage(), r = await street({}, [site.x, site.z + 9]), count = saved(r, progress(FULL));
+  for (let i = 0; i < 8; i++) r.person(6 + i, (i % 5) * 2 - 4);
+  const car = r.s.entities.spawn(EntityKind.Vehicle, { archetype: 'sedan', position: { x: site.x, y: 0, z: site.z + 9 }, velocity: { x: 0, y: 0, z: -14 } });
+  r.set(r.me, (e) => { e.vehicle = car; });
+  page.asked = 0;
+  r.run(60);
+  assert.deepEqual([page.asked, count.reads, r.system.stats().shown, r.system.stats().nextInS], [0, 0, 0, 0]);
+  r.set(car, (e) => { e.velocity.z = 0; });
+  r.until(() => r.system.bubbles().length === 1, 2);
+  assert.equal(count.reads, 1);
+
+  const out = nowhere();
+  const search = (n: number): number => { const from = process.memoryUsage().heapUsed; for (let i = 0; i < n; i++) landmarksNear((i % 900) - 750, (i % 1300) - 600, out); return process.memoryUsage().heapUsed - from; };
+  search(50_000);
+  // A single small object per search would already be megabytes. The best of a few rounds, because the compiler works beside it.
+  const left = Math.min(...Array.from({ length: 5 }, () => Math.abs(search(200_000))));
+  assert.ok(left < 200_000, left + ' bytes after 200000 searches');
+});
+
+test('36. beside the sights and with a known player, the same seed still tells the same story', async () => {
+  openPage();
+  const site = BOOTH_SITES.find((b) => b.id === 'band')!;
+  const story = async (seed: number): Promise<string> => {
+    const r = await street({ gapS: [0.5, 1] }, [site.x, site.z + 9]), before = r.random.digest();
+    saved(r, progress(FULL));
+    r.mod.reset!(seed);
+    for (let i = 0; i < 20; i++) r.person(6 + (i % 11), (i % 5) * 2 - 4);
+    const heard = listen(r, 120);
+    assert.equal(r.random.digest(), before);
+    assert.ok(heard.some((id) => id.startsWith('club_fair.')) && heard.some((id) => id.startsWith('known.')), heard.join(' '));
+    r.mod.dispose();
+    return heard.join('|');
+  };
+  assert.equal(await story(3), await story(3));
+  assert.notEqual(await story(3), await story(4));
+});
+
+test('37. rain, late nights and the morning have new lines of their own', () => {
+  const day = LINES_V2.filter((l) => !l.near && !l.deed), some = (more: Partial<BanterMoment>, wanted: (l: BanterLine) => boolean): number => day.filter((l) => wanted(l) && fits(l, moment(more))).length;
+  assert.ok(some({ rain: 1, clockMinutes: 14 * 60 }, (l) => l.sky === 'rain') >= 4);
+  assert.ok(some({ zone: 'central_plaza', night: 1, clockMinutes: 2 * 60 }, (l) => l.light === 'night') >= 5);
+  assert.ok(some({ clockMinutes: 8 * 60 }, (l) => l.hours !== undefined) >= 2);
+  assert.ok(!fits(v2('rain_buy'), moment({ rain: 1, umbrella: true })));
+  assert.ok(!fits(v2('late_break'), moment({ zone: 'central_plaza', night: 1, clockMinutes: 2 * 60, student: false })));
+  assert.ok(!fits(v2('autumn_photo'), moment({ clear: false })) && fits(v2('autumn_photo'), moment({ clear: true })));
 });

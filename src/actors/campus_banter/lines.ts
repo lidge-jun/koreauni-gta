@@ -1,3 +1,4 @@
+import { chimes, LINES_V2 } from './lines_v2.ts';
 import type { BanterLine, BanterMoment, BanterZone } from './types.ts';
 
 export const RAIN_FROM = 0.25;
@@ -11,7 +12,8 @@ const PLAZA: readonly BanterZone[] = ['main_gate', 'central_plaza', 'main_hall']
 const CAMPUS: readonly BanterZone[] = [...PLAZA, 'minju', 'campus'];
 const STREET: readonly BanterZone[] = ['chamsari', 'ogeori', 'godaeap', 'beophu'];
 
-export const LINES: readonly BanterLine[] = [
+/** The first ninety lines. They stay as they are. */
+export const LINES_V1: readonly BanterLine[] = [
   // 중앙광장 · 본관 · 정문
   { id: 'jungdo_full', text: '중도 자리 벌써 다 찼어', at: PLAZA, who: 'student', hours: [h(9), h(22)] },
   { id: 'beojji_lying', text: '버찌 또 중앙광장 누워 있네', at: PLAZA, sky: 'dry', light: 'day', needs: 'cat_at_home' },
@@ -112,6 +114,7 @@ export const LINES: readonly BanterLine[] = [
   { id: 'earphone', text: '이어폰 한쪽 어디 갔지?' },
   { id: 'weather_cold', text: '아침저녁으로 쌀쌀하네', hours: [h(17), h(10)] },
 ];
+export const LINES: readonly BanterLine[] = [...LINES_V1, ...LINES_V2];
 
 const DAY = 1440;
 const within = (minutes: number, [from, to]: readonly [number, number]): boolean => {
@@ -123,10 +126,17 @@ const within = (minutes: number, [from, to]: readonly [number, number]): boolean
 export function fits(line: BanterLine, now: BanterMoment): boolean {
   if (line.at && !line.at.includes(now.zone)) return false;
   if (line.sky && (line.sky === 'rain') !== now.rain >= RAIN_FROM) return false;
+  if (line.sky === 'clear' && !now.clear) return false;
   if (line.light && (line.light === 'night') !== now.night >= NIGHT_FROM) return false;
   if (line.hours && !within(now.clockMinutes, line.hours)) return false;
   if (line.who === 'student' && !now.student) return false;
   if (line.needs === 'no_umbrella' && now.umbrella) return false;
+  if (line.near) {
+    const site = now.near?.[line.near.mark] ?? null;
+    if (site === null || (line.near.sites && !line.near.sites.includes(site))) return false;
+  }
+  if (line.chime && !chimes(line.chime, now.clockMinutes)) return false;
+  if (line.deed && !now.deeds?.has(line.deed)) return false;
   return line.needs !== 'cat_at_home' || now.catAtHome;
 }
 
@@ -134,6 +144,10 @@ export function fits(line: BanterLine, now: BanterMoment): boolean {
 const RAIN_SHARE = 0.5;
 const NIGHT_SHARE = 0.4;
 const PLACE_SHARE = 0.85;
+/** Share of lines about a sight close by, asked before all of these. */
+const NEAR_SHARE = 0.6;
+/** Share of lines about a player whom people know. At other times they say none of them. */
+const KNOWN_SHARE = 0.1;
 /** The last lines are not repeated while others fit. */
 const REMEMBER = 24;
 
@@ -159,9 +173,16 @@ export class LinePicker {
       pool = some;
       return true;
     };
-    if (!prefer(RAIN_SHARE, (l) => l.sky === 'rain') && !prefer(NIGHT_SHARE, (l) => l.light === 'night')) {
+    if (prefer(KNOWN_SHARE, (l) => l.deed !== undefined)) return this.any(pool);
+    const others = pool.filter((l) => l.deed === undefined);
+    if (others.length > 0) pool = others;
+    if (!prefer(NEAR_SHARE, (l) => l.near !== undefined) && !prefer(RAIN_SHARE, (l) => l.sky === 'rain') && !prefer(NIGHT_SHARE, (l) => l.light === 'night')) {
       prefer(PLACE_SHARE, (l) => l.at !== undefined);
     }
+    return this.any(pool);
+  }
+
+  private any(pool: readonly BanterLine[]): BanterLine {
     return pool[Math.min(pool.length - 1, Math.floor(this.rng() * pool.length))]!;
   }
 

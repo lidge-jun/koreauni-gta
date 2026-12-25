@@ -4,8 +4,11 @@ import { EntityKind, indexOf, kindOf } from '../../contracts/entity.ts';
 import type { EntityId, EntityState, Pose } from '../../contracts/entity.ts';
 import type { FrameCtx, Services } from '../../contracts/loop.ts';
 import { AGENT_WORDS, AgentFlag, AgentWord } from '../../contracts/sim.ts';
+import { NO_DEEDS, readDeeds } from '../../gameplay/npc_interactions/dialogue_campus.ts';
+import type { CampusDeeds } from '../../gameplay/npc_interactions/dialogue_campus.ts';
 import { settings } from '../../ui/settings.ts';
 import { LinePicker } from './lines.ts';
+import { landmarksNear, nowhere } from './lines_v2.ts';
 import { catAtHome, otherBubbles, yieldByGame, yieldByPage } from './neighbours.ts';
 import { clearance, EDGE_FADE_PX, hudZones, overlaps } from './safe_area.ts';
 import type { BanterBubble, BanterLine, BanterStats, BanterZone, Box, CampusBanterOptions, YieldReason } from './types.ts';
@@ -22,6 +25,8 @@ export const FADE_OUT_S = 0.45;
 /** Quiet time of one person after the bubble has gone. */
 export const PERSON_COOLDOWN_S = 25;
 export const GAP_S: readonly [number, number] = [4, 7];
+/** Seconds between two looks at the save for what the player is known for. It is read only when somebody is about to speak. */
+export const DEEDS_EVERY_S = 10;
 
 /** Walking is 4.6 m/s. Whoever runs or drives faster has no ear for talk. */
 const PLAYER_MAX_MPS = 5.2;
@@ -95,6 +100,9 @@ export class BanterSystem {
   /** Seconds until the person may speak again. */
   private readonly quiet = new Map<EntityId, number>();
   private readonly near: EntityId[] = [];
+  private readonly sights = nowhere();
+  private deeds: CampusDeeds = NO_DEEDS;
+  private deedsS = 0;
   private readonly v = new Vector3();
   private readonly pose: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, roll: 0 };
   private rng: () => number;
@@ -184,6 +192,7 @@ export class BanterSystem {
   /** Timers that go on whether or not somebody speaks. */
   private rest(dt: number): void {
     this.nextS = Math.max(0, this.nextS - dt);
+    this.deedsS = Math.max(0, this.deedsS - dt);
     for (const [id, left] of this.quiet) {
       if (left <= dt) this.quiet.delete(id);
       else this.quiet.set(id, left - dt);
@@ -316,6 +325,15 @@ export class BanterSystem {
     return { id, liftM, umbrella, student: e.archetype.startsWith('student'), x: p.x, z: p.z, spot, score: away / FAR_M + spot.front + this.rng() * 0.5 };
   }
 
+  /** What the player is known for. A save that is missing, broken or out of reach means nothing. */
+  private known(): CampusDeeds {
+    if (this.deedsS <= 0) {
+      this.deedsS = DEEDS_EVERY_S;
+      this.deeds = readDeeds(this.s.save);
+    }
+    return this.deeds;
+  }
+
   private begin(me: Readonly<EntityState>, alpha: number, others: readonly { id: EntityId | null; box: Box }[]): void {
     const { entities, environment, world } = this.s;
     entities.query(me.position.x, me.position.z, FAR_M, [EntityKind.Ped], this.near);
@@ -335,6 +353,7 @@ export class BanterSystem {
       const line = this.picker.pick({
         zone, clockMinutes: finite(environment.clockMinutes, 720), night: finite(environment.night, 0), rain: finite(environment.rain, 0),
         student: one.student, umbrella: one.umbrella, catAtHome: catAtHome(this.s),
+        clear: environment.weather === 'clear', near: landmarksNear(one.x, one.z, this.sights), deeds: this.known(),
       });
       if (!line) continue;
       const size = sizeOf(line.text, this.font);
@@ -370,6 +389,8 @@ export class BanterSystem {
     this.picker.reset();
     this.nextS = FIRST_S;
     this.calmS = this.retryS = 0;
+    this.deeds = NO_DEEDS;
+    this.deedsS = 0;
     this.yielding = null;
     this.shown = 0;
     this.lastFrameMs = 0;

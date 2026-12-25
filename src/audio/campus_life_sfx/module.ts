@@ -1,6 +1,7 @@
 /**
- * GameModule 'campus_life_sfx': the griddles of the food stalls, the chime of the bus shelters, the wind at the viewpoints, and rain on
- * the roofs of shelters and stalls. Everything is computed, no sound file is loaded and nothing is drawn.
+ * GameModule 'campus_life_sfx': the griddles of the food stalls, the chime of the bus shelters, the wind at the viewpoints, rain on the
+ * roofs of shelters and stalls, trains below the subway exits, café terraces, the club fair and the bike stations. Everything is
+ * computed, no sound file is loaded and nothing is drawn.
  * Register at the end of the list, right after 'campusWaterSfx', in src/app/modules.ts (patches/w17_campus_life_sfx_wiring.patch).
  *
  * The AudioContext is made when something first comes into reach after the first click or key. Nodes are made once it is running, and it
@@ -20,26 +21,46 @@ import { Rooms } from '../rooms.ts';
 import { LifeSfxEngine, type LifeAudioContext } from './mixer.ts';
 import {
   aim,
+  BAND_BOOTH,
   bellsNear,
+  BIKE_RADIUS_M,
+  BIKE_SPOTS,
+  bikeStrength,
+  BOOTH_RADIUS_M,
+  BOOTH_SPOTS,
   CANOPY_RADIUS_M,
   canopyStrength,
+  CHEER_BOOTH,
   chimeGap,
   cookStrength,
   distanceTo,
   downpour,
+  EXIT_RADIUS_M,
+  EXIT_SPOTS,
+  EXIT_STATION,
+  fairStrength,
   nearest,
+  PATIO_RADIUS_M,
+  PATIO_SPOTS,
+  patioStrength,
   SETTLE_S,
   SHELTER_RADIUS_M,
   SHELTER_SITES,
   STALL_RADIUS_M,
   STALL_SITES,
+  STATIONS,
+  TRAIN_ARRIVES_S,
+  TRAIN_GAP_S,
+  TRAIN_PASS_S,
+  trainService,
+  trainSwell,
   VIEW_RADIUS_M,
   VIEW_SITES,
   windStrength,
   type Aim,
   type Spot,
 } from './sites.ts';
-import { CHIMES, numbers, type BedName } from './synth.ts';
+import { CHIMES, numbers, SHOT_GAP_S, SHOT_NAMES, SHOTS, type BedName, type ShotName } from './synth.ts';
 
 export const MODULE_NAME = 'campus_life_sfx';
 
@@ -54,9 +75,19 @@ export interface CampusLifeSfxStats {
   /** rain on the glass of a shelter, and on the cloth of a stall */
   glass: number;
   canvas: number;
+  /** the train below the closest exit, talk on a terrace, and the crowd of the fair */
+  train: number;
+  patio: number;
+  fair: number;
+  /** what a bell at the closest bike station would reach */
+  bikes: number;
   /** id of the shelter whose chime is in reach */
   shelter: string | null;
   chimes: number;
+  /** id of the subway exit in reach */
+  exit: string | null;
+  /** Single sounds played so far, by name. */
+  readonly shots: Record<ShotName, number>;
   /** Somebody stands still or looks at a view, 0..1. */
   calm: number;
   duck: number;
@@ -92,6 +123,11 @@ const WALK_WIND = 0.78;
 /** Caption of campus_viewpoints, on the page while a view is shown. */
 const VIEW_CLASS = 'cv-root';
 
+/** A single sound that would reach the ears below this level is left out, so that it costs nothing. */
+const HEARD = 0.01;
+/** Sounds that come by chance. The arrival of a train follows its timetable. */
+const CHANCE = ['steam', 'clink', 'drum', 'strum', 'bell', 'dock'] as const;
+
 const defaultContext = (): LifeAudioContext | null => {
   const Ctor = (globalThis as { AudioContext?: new (o?: AudioContextOptions) => AudioContext }).AudioContext;
   return typeof Ctor === 'function' ? new Ctor({ latencyHint: 'interactive' }) as unknown as LifeAudioContext : null;
@@ -102,7 +138,8 @@ const finiteAt = (p: { readonly x: number; readonly y: number; readonly z: numbe
 
 export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions = {}): GameModule {
   const stats: CampusLifeSfxStats = {
-    state: 'waiting', open: false, stall: 0, wind: 0, glass: 0, canvas: 0, shelter: null, chimes: 0, calm: 0, duck: 1, beds: 0,
+    state: 'waiting', open: false, stall: 0, wind: 0, glass: 0, canvas: 0, train: 0, patio: 0, fair: 0, bikes: 0, shelter: null,
+    chimes: 0, exit: null, shots: { arrival: 0, steam: 0, clink: 0, drum: 0, strum: 0, bell: 0, dock: 0 }, calm: 0, duck: 1, beds: 0,
   };
   let live = false;
   let off: (() => void)[] = [];
@@ -129,6 +166,14 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
   const dueS: number[] = [];
   /** Shelter in reach during the last frame, or -1. */
   let at = -1;
+  /** For each station: seconds until the next train, and since the first rumble of the last one. */
+  let lines: (() => number)[] = [];
+  const nextS: number[] = [];
+  const passS: number[] = [];
+  /** For each sound of CHANCE: seconds until it comes next, and how often it was drawn. */
+  let dice: (() => number)[] = [];
+  const waitS: number[] = [];
+  const turn: number[] = [];
 
   const volumes = (): void => { engine?.setVolumes(settings.now.master, settings.now.ambience); };
 
@@ -211,8 +256,8 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
 
   // ---- what is heard
 
-  /** One background at the closest spot of a list. Returns its level at the ears. */
-  const bed = (name: BedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0): number => {
+  /** One background at the closest spot of a list. Returns its level at the ears. clear: 0..1 how much treble is left, else by distance. */
+  const bed = (name: BedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0, clear = -1): number => {
     const i = strength > 0 ? nearest(spots, x, z, radius) : -1;
     if (i < 0) {
       out?.setBed(name, 0, 0, 0);
@@ -221,7 +266,7 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     const q = spots[i]!;
     const close = falloff(distanceTo(q, x, z), radius);
     const level = close * strength;
-    out?.setBed(name, level, panOf(q.x - x, q.z - z, right), close, dense);
+    out?.setBed(name, level, panOf(q.x - x, q.z - z, right), clear < 0 ? close : clear, dense);
     return level;
   };
 
@@ -246,9 +291,86 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     }
   };
 
+  /** Moves one kind of single sound with the listener. Returns its level at the ears. */
+  const follow = (name: ShotName, q: Spot | null, radius: number, strength: number, x: number, z: number): number => {
+    const level = q && strength > 0 ? falloff(distanceTo(q, x, z), radius) * strength : 0;
+    out?.follow(name, level, q && level > 0 ? panOf(q.x - x, q.z - z, right) : 0);
+    return level;
+  };
+  const play = (name: ShotName, variant: number, q: Spot, level: number, x: number, z: number): void => {
+    if (level >= HEARD && out?.shot(name, variant, level, panOf(q.x - x, q.z - z, right))) stats.shots[name]++;
+  };
+
+  /** A sound that comes by chance, and less often in rain and at night. Returns the level at which it would reach the ears. */
+  const chance = (i: number, q: Spot | null, radius: number, strength: number, x: number, z: number, dt: number): number => {
+    const name = CHANCE[i]!;
+    const level = follow(name, q, radius, strength, x, z);
+    waitS[i] = waitS[i]! - dt * strength;
+    if (waitS[i]! > 0) return level;
+    const [from, to] = SHOT_GAP_S[name];
+    const rng = dice[i]!;
+    waitS[i] = from + rng() * (to - from);
+    const n = SHOTS[name].length;
+    // The chords follow each other, everything else is drawn.
+    const variant = name === 'strum' ? turn[i]! % n : Math.floor(rng() * n);
+    turn[i] = turn[i]! + 1;
+    if (q) play(name, variant, q, level, x, z);
+    return level;
+  };
+
+  /** Lets the trains of both stations run, and brings the one below the exit in reach up the stairs. True while an exit is in reach. */
+  const trains = (x: number, z: number, dt: number): boolean => {
+    const { clockMinutes, timeScale } = s.environment;
+    const service = trainService(clockMinutes);
+    const here = nearest(EXIT_SPOTS, x, z, EXIT_RADIUS_M);
+    const q = here >= 0 ? EXIT_SPOTS[here]! : null;
+    const station = here >= 0 ? EXIT_STATION[here]! : -1;
+    stats.exit = q?.id ?? null;
+    const level = follow('arrival', q, EXIT_RADIUS_M, service, x, z);
+    for (let i = 0; i < lines.length; i++) {
+      const before = passS[i]!;
+      passS[i] = before + dt;
+      if (before < TRAIN_ARRIVES_S && passS[i]! >= TRAIN_ARRIVES_S && q && station === i && !bellsNear(clockMinutes, timeScale)) {
+        // Drawing a number here would change the timetable for whoever listens.
+        play('arrival', Math.floor(nextS[i]!) % SHOTS.arrival.length, q, level, x, z);
+      }
+      nextS[i] = nextS[i]! - dt * service;
+      if (nextS[i]! > 0) continue;
+      nextS[i] = TRAIN_GAP_S[0] + lines[i]!() * (TRAIN_GAP_S[1] - TRAIN_GAP_S[0]);
+      passS[i] = 0;
+    }
+    const swell = station >= 0 ? trainSwell(passS[station]!) : 0;
+    stats.train = bed('train', EXIT_SPOTS, EXIT_RADIUS_M, service * swell, x, z, 0, swell);
+    return level >= HEARD;
+  };
+
+  /** Subway exits, café terraces, the club fair and bike stations. True while one of them is to be heard. */
+  const places = (x: number, z: number, dt: number): boolean => {
+    const { clockMinutes, rain, wetness } = s.environment;
+    const train = trains(x, z, dt);
+
+    const guests = patioStrength(clockMinutes, rain, wetness);
+    stats.patio = bed('patio', PATIO_SPOTS, PATIO_RADIUS_M, guests, x, z);
+    const patio = PATIO_SPOTS[nearest(PATIO_SPOTS, x, z, PATIO_RADIUS_M)] ?? null;
+    chance(0, patio, PATIO_RADIUS_M, guests, x, z, dt);
+    chance(1, patio, PATIO_RADIUS_M, guests, x, z, dt);
+
+    const crowd = fairStrength(clockMinutes, rain, wetness);
+    stats.fair = bed('fair', BOOTH_SPOTS, BOOTH_RADIUS_M, crowd, x, z);
+    chance(2, CHEER_BOOTH, BOOTH_RADIUS_M, crowd, x, z, dt);
+    chance(3, BAND_BOOTH, BOOTH_RADIUS_M, crowd, x, z, dt);
+
+    const riders = bikeStrength(clockMinutes, rain, wetness);
+    const bikes = BIKE_SPOTS[nearest(BIKE_SPOTS, x, z, BIKE_RADIUS_M)] ?? null;
+    chance(4, bikes, BIKE_RADIUS_M, riders, x, z, dt);
+    stats.bikes = chance(5, bikes, BIKE_RADIUS_M, riders, x, z, dt);
+    return train || stats.patio > 0 || stats.fair > 0 || stats.bikes >= HEARD;
+  };
+
   const nothing = (): void => {
     stats.stall = stats.wind = stats.glass = stats.canvas = stats.calm = 0;
-    stats.shelter = null;
+    stats.train = stats.patio = stats.fair = stats.bikes = 0;
+    stats.shelter = stats.exit = null;
     still.s = 0;
     at = -1;
   };
@@ -264,7 +386,8 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     let open = playing && p !== null && !!env && Number.isFinite(env.night) && Number.isFinite(env.rain) && Number.isFinite(frameDt) && master > 0 && ambience > 0 && !pageHidden();
     wanted = false;
     if (open && p) {
-      const inReach = nearest(STALL_SITES, p.x, p.z, STALL_RADIUS_M) >= 0 || nearest(SHELTER_SITES, p.x, p.z, SHELTER_RADIUS_M) >= 0 || nearest(VIEW_SITES, p.x, p.z, VIEW_RADIUS_M) >= 0;
+      const inReach = nearest(STALL_SITES, p.x, p.z, STALL_RADIUS_M) >= 0 || nearest(SHELTER_SITES, p.x, p.z, SHELTER_RADIUS_M) >= 0 || nearest(VIEW_SITES, p.x, p.z, VIEW_RADIUS_M) >= 0
+        || nearest(EXIT_SPOTS, p.x, p.z, EXIT_RADIUS_M) >= 0 || nearest(PATIO_SPOTS, p.x, p.z, PATIO_RADIUS_M) >= 0 || nearest(BOOTH_SPOTS, p.x, p.z, BOOTH_RADIUS_M) >= 0 || nearest(BIKE_SPOTS, p.x, p.z, BIKE_RADIUS_M) >= 0;
       if (!inReach) lookS = 0;
       else if (indoors(p, dt)) open = false;
     }
@@ -286,7 +409,8 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
       stats.glass = bed('glass', SHELTER_SITES, CANOPY_RADIUS_M, patter, p.x, p.z, dense);
       stats.canvas = bed('canvas', STALL_SITES, CANOPY_RADIUS_M, patter, p.x, p.z, dense);
       buses(p.x, p.z, dt);
-      wanted = stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
+      const more = places(p.x, p.z, dt);
+      wanted = more || stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
     } else nothing();
     run(dt);
     stats.beds = engine?.beds ?? 0;
@@ -299,9 +423,21 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     tables = SHELTER_SITES.map((_, i) => numbers(SEED + i * 7919));
     // The first bus of the day may be close: any part of a gap may already have passed.
     for (let i = 0; i < tables.length; i++) dueS[i] = SETTLE_S + tables[i]!() * chimeGap(tables[i]!, Number.NaN, 1);
+    // The same for the first train. No train is on its way yet.
+    lines = STATIONS.map((_, i) => numbers(SEED + 40009 + i * 7919));
+    for (let i = 0; i < lines.length; i++) {
+      nextS[i] = lines[i]!() * TRAIN_GAP_S[0];
+      passS[i] = TRAIN_PASS_S;
+    }
+    dice = CHANCE.map((_, i) => numbers(SEED + 80021 + i * 7919));
+    for (let i = 0; i < dice.length; i++) {
+      waitS[i] = dice[i]!() * SHOT_GAP_S[CHANCE[i]!][1];
+      turn[i] = 0;
+    }
     idleS = resumeS = lookS = 0;
     covered = wanted = false;
     stats.chimes = 0;
+    for (const name of SHOT_NAMES) stats.shots[name] = 0;
     nothing();
   };
 

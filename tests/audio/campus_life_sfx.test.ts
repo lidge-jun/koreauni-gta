@@ -10,16 +10,27 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import {
   aim, bakeLoop, BEDS, BELLS_AFTER_S, bellsNear, CANOPY_RADIUS_M, CANOPY_RAIN_START, canopyStrength, CHIME_GAP_S, CHIME_LEVEL, chimeGap, CHIMES, cookStrength,
   createCampusLifeSfx, createModule, downpour, GATE_CLOSE_S, LifeSfxEngine, LOOP_RATE, LOOPS, makeLoop, MODULE_NAME, nearest, numbers, RECIPES, SETTLE_S,
   SHELTER_RADIUS_M, SHELTER_SITES, STALL_RADIUS_M, STALL_SITES, VIEW_RADIUS_M, VIEW_SITES, WIND_BAND_HZ, windStrength,
   type BedName, type CampusLifeSfxOptions, type CampusLifeSfxStats, type LifeAudioContext, type Spot,
 } from '../../src/audio/campus_life_sfx/index.ts';
+import {
+  BAND_BOOTH, between, BIKE_RADIUS_M, BIKE_STATIONS, bikeStrength, BOOTH_RADIUS_M, BOOTH_SITES, CHEER_BOOTH, EXIT_RADIUS_M, EXIT_SITES, EXIT_SPOTS, fairStrength,
+  BIKE_SPOTS, BOOTH_SPOTS, EXIT_STATION, NIGHT_TRAINS, PATIO_SPOTS, PATIO_RADIUS_M, PATIO_SITES, patioStrength, PENTATONIC_HZ, SHOT_GAP_S, SHOT_NAMES, SHOTS, STATIONS, TRAIN_ARRIVES_S, TRAIN_BAND_HZ, TRAIN_GAP_S,
+  TRAIN_PASS_S, trainService, trainSwell, type ShotName,
+} from '../../src/audio/campus_life_sfx/index.ts';
 import { radioState } from '../../src/audio/cues.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import * as shelters from '../../src/places/anam_bus_shelters/sites.ts';
+import * as patios from '../../src/places/anam_cafe_patios/sites.ts';
 import * as stalls from '../../src/places/anam_food_stalls/sites.ts';
+import * as exits from '../../src/places/anam_subway_craft/sites.ts';
+import * as bikes from '../../src/places/campus_bike_stations/sites.ts';
+import * as fair from '../../src/places/campus_club_fair/sites.ts';
 import * as views from '../../src/places/campus_viewpoints/sites.ts';
 import { settings } from '../../src/ui/settings.ts';
 
@@ -945,4 +956,625 @@ test('38. the wiring patch adds one import and one entry at the end of the list,
   assert.deepEqual([...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]), ['src/app/modules.ts']);
   if (now.includes("from '../audio/campus_life_sfx/module.ts'")) assert.match(now, /campusWaterSfx, campusLifeSfx\b/);
   else execFileSync('git', ['apply', '--check', file], { cwd: ROOT, stdio: 'pipe' });
+});
+
+// ---- 10. trains below the subway exits, café terraces, the club fair and bike stations
+
+const NOON = 750, DEEP_NIGHT = 180;
+const at = <T extends Spot>(list: readonly T[], id: string): T => list.find((q) => q.id === id)!;
+const CHEER = at(BOOTH_SITES, 'cheer'), BAND = at(BOOTH_SITES, 'band'), PHOTO = at(BOOTH_SITES, 'photo'), PATIO = PATIO_SITES[5]!, EXIT = EXIT_SPOTS[4]!, BIKES = at(BIKE_STATIONS, 'hana_square');
+/** Clock that stands still, dry unless told otherwise. */
+const sky = (w: World, clockMinutes: number, rain = 0, wetness = 0): void => { Object.assign(w.env, { clockMinutes, rain, wetness, timeScale: 0 }); };
+const shotsOf = (w: World): number => SHOT_NAMES.reduce((n, k) => n + w.stats.shots[k], 0);
+/** The three new beds and the bike stations, by their entry in the stats. */
+const NEW: readonly { key: 'train' | 'patio' | 'fair' | 'bikes'; sites: readonly Spot[]; radius: number }[] = [
+  { key: 'train', sites: EXIT_SPOTS, radius: 24 },
+  { key: 'patio', sites: PATIO_SITES, radius: 18 },
+  { key: 'fair', sites: BOOTH_SITES, radius: 24 },
+  { key: 'bikes', sites: BIKE_STATIONS, radius: 16 },
+];
+/** At the foot of the stairs: lets time pass until the next train has just been loudest. */
+const waitForTrain = (w: World): void => {
+  let before = 0;
+  for (let i = 0; i < 12000; i++) {
+    w.step();
+    if (before > 0.95 && w.stats.train < before) return;
+    before = w.stats.train;
+  }
+  assert.fail('no train came');
+};
+
+/** Computes the samples that the graph of the fake would send to the speakers: 24 kHz, stereo, 2 ms at a time, filters as in the standard. */
+class Speakers extends FakeAudio {
+  static readonly N = 48;
+  peak = 0;
+  energy = 0;
+  count = 0;
+  readonly left: number[] = [];
+  keep = false;
+  private readonly data = new WeakMap<object, Float32Array>();
+  private readonly offsets = new WeakMap<Node, number>();
+  private readonly memory = new WeakMap<Node, Float64Array>();
+  private into = new Map<Node | Param, Node[]>();
+  private done = new Map<Node, readonly [Float64Array, Float64Array]>();
+  private shape = '';
+  override createBuffer(channels: number, length: number, rate: number): object {
+    const b = super.createBuffer(channels, length, rate) as { copyToChannel(x: Float32Array): void };
+    const mine = { length, copyToChannel: (x: Float32Array): void => { b.copyToChannel(x); this.data.set(mine, x.slice()); } };
+    return mine;
+  }
+  override createBufferSource(): Node {
+    const n = super.createBufferSource();
+    const start = n.start.bind(n);
+    n.start = (t = 0, offset = 0): void => { start(t, offset); this.offsets.set(n, offset); };
+    return n;
+  }
+  private mod(p: Param): number {
+    let sum = 0;
+    for (const n of this.into.get(p) ?? []) sum += this.pull(n)[0][0]!;
+    return sum;
+  }
+  private pull(n: Node): readonly [Float64Array, Float64Array] {
+    const ready = this.done.get(n);
+    if (ready) return ready;
+    const N = Speakers.N, rate = LOOP_RATE, t0 = this.currentTime;
+    const l = new Float64Array(N), r = new Float64Array(N);
+    const result = [l, r] as const;
+    this.done.set(n, result);
+    for (const from of this.into.get(n) ?? []) {
+      const [a, b] = this.pull(from);
+      for (let i = 0; i < N; i++) { l[i]! += a[i]!; r[i]! += b[i]!; }
+    }
+    let m = this.memory.get(n);
+    if (!m) this.memory.set(n, m = new Float64Array(8));
+    if (n.kind === 'gain') {
+      const from = n.gain.at(t0), to = n.gain.at(t0 + N / rate), extra = this.mod(n.gain);
+      for (let i = 0; i < N; i++) { const g = from + ((to - from) * i) / N + extra; l[i]! *= g; r[i]! *= g; }
+    } else if (n.kind === 'panner') {
+      const pan = n.pan.at(t0), a = Math.cos(((pan + 1) * Math.PI) / 4), b = Math.sin(((pan + 1) * Math.PI) / 4);
+      for (let i = 0; i < N; i++) { r[i] = l[i]! * b; l[i]! *= a; }
+    } else if (n.kind === 'filter') {
+      const hz = Math.min(rate / 2 - 1, Math.max(1, n.frequency.at(t0) + this.mod(n.frequency))), w = (2 * Math.PI * hz) / rate, c = Math.cos(w), q = n.Q.at(t0);
+      const alpha = Math.sin(w) / (2 * (n.type === 'bandpass' ? q : 10 ** (q / 20))), a0 = 1 + alpha;
+      const b0 = (n.type === 'bandpass' ? alpha : n.type === 'lowpass' ? (1 - c) / 2 : (1 + c) / 2) / a0, b1 = (n.type === 'bandpass' ? 0 : n.type === 'lowpass' ? 1 - c : -(1 + c)) / a0, b2 = n.type === 'bandpass' ? -b0 : b0;
+      for (const [k, x] of [l, r].entries()) for (let i = 0; i < N; i++) {
+        const s = x[i]!, o = k * 4, y = b0 * s + b1 * m[o]! + b2 * m[o + 1]! + ((2 * c) / a0) * m[o + 2]! - ((1 - alpha) / a0) * m[o + 3]!;
+        m[o + 1] = m[o]!; m[o] = s; m[o + 3] = m[o + 2]!; m[o + 2] = y; x[i] = y;
+      }
+    } else if (n.kind === 'oscillator' || n.kind === 'source') {
+      const osc = n.kind === 'oscillator', x = osc ? null : this.data.get(n.buffer!)!, step = osc ? n.frequency.at(t0) / rate : n.playbackRate.at(t0);
+      for (let i = 0; i < N; i++) {
+        const t = t0 + i / rate;
+        if (n.started < 0 || t < n.started || (n.stopped >= 0 && t >= n.stopped)) continue;
+        if (x) {
+          const p = m[0]! + this.offsets.get(n)! * rate, k = Math.floor(p);
+          const read = (j: number): number => (n.loop ? x[j % x.length]! : x[j] ?? 0);
+          l[i] = read(k) + (read(k + 1) - read(k)) * (p - k);
+        } else l[i] = n.type === 'triangle' ? (2 / Math.PI) * Math.asin(Math.sin(2 * Math.PI * m[0]!)) : Math.sin(2 * Math.PI * m[0]!);
+        r[i] = l[i]!;
+        m[0]! += step;
+      }
+    }
+    return result;
+  }
+  override pass(dt: number): void {
+    if (this.state !== 'running') return;
+    for (let left = Math.round((dt * LOOP_RATE) / Speakers.N); left > 0; left--) {
+      const alive = this.alive;
+      const shape = this.nodes.length + ' ' + alive.length;
+      if (shape !== this.shape) {
+        this.shape = shape;
+        this.into = new Map();
+        for (const n of alive) for (const o of n.outs) (this.into.get(o) ?? this.into.set(o, []).get(o)!).push(n);
+      }
+      this.done = new Map();
+      const [l, r] = this.pull(this.destination);
+      for (let i = 0; i < l.length; i++) {
+        assert.ok(Number.isFinite(l[i]) && Number.isFinite(r[i]));
+        this.peak = Math.max(this.peak, Math.abs(l[i]!), Math.abs(r[i]!));
+        this.energy += (l[i]! ** 2 + r[i]! ** 2) / 2;
+        if (this.keep) this.left.push(l[i]!);
+      }
+      this.count += l.length;
+      super.pass(Speakers.N / LOOP_RATE);
+    }
+  }
+  get loudness(): number { return Math.sqrt(this.energy / Math.max(1, this.count)); }
+  forget(): void { this.peak = this.energy = this.count = 0; this.left.length = 0; }
+}
+/** A game that is heard through Speakers, with both sliders at 1. */
+const listenTo = (f: (w: World, a: Speakers, run: (seconds: number) => void) => void): Promise<void> => {
+  const a = new Speakers();
+  return game((w) => { settings.set('master', 1); settings.set('ambience', 1); f(w, a, (seconds) => { for (let i = 0; i < seconds * 30; i++) { a.pass(1 / 30); w.step(); } }); }, { createContext: () => a.port });
+};
+/** Mean pitch, weighted by energy, Hz. */
+const pitchOf = (x: readonly number[]): number => {
+  let slope = 0, energy = 0;
+  for (let i = 1; i < x.length; i++) { slope += (x[i]! - x[i - 1]!) ** 2; energy += x[i]! ** 2; }
+  return (LOOP_RATE / (2 * Math.PI)) * Math.sqrt(slope / energy);
+};
+
+test('39. exits, terraces, tents and bike stations are the lists of the modules that draw them, and no coordinate is copied', () => {
+  assert.equal(EXIT_SITES, exits.EXIT_SITES);
+  assert.equal(PATIO_SITES, patios.PATIO_SITES);
+  assert.equal(BOOTH_SITES, fair.BOOTH_SITES);
+  assert.equal(BIKE_STATIONS, bikes.BIKE_STATIONS);
+  assert.deepEqual([EXIT_SPOTS.length, PATIO_SITES.length, BOOTH_SITES.length, BIKE_STATIONS.length], [10, 10, 6, 6]);
+  assert.deepEqual([EXIT_RADIUS_M, PATIO_RADIUS_M, BOOTH_RADIUS_M, BIKE_RADIUS_M], [24, 18, 24, 16]);
+  for (const [i, q] of EXIT_SPOTS.entries()) {
+    const site = exits.EXIT_SITES[i]!;
+    assert.deepEqual([q.id, q.x, q.z, STATIONS[EXIT_STATION[i]!]], [site.id, site.stairs.x, site.stairs.z, site.station]);
+  }
+  for (const [spots, sites] of [[PATIO_SPOTS, patios.PATIO_SITES], [BOOTH_SPOTS, fair.BOOTH_SITES], [BIKE_SPOTS, bikes.BIKE_STATIONS]] as const) {
+    assert.deepEqual(spots, (sites as readonly Spot[]).map(({ id, x, z }) => ({ id, x, z })));
+  }
+  assert.deepEqual([CHEER_BOOTH!.x, CHEER_BOOTH!.z, BAND_BOOTH!.x, BAND_BOOTH!.z], [CHEER.x, CHEER.z, BAND.x, BAND.z]);
+  const code = readdirSync(DIR).map((f) => readFileSync(DIR + f, 'utf8')).join('\n');
+  for (const { sites } of NEW) for (const q of sites) for (const v of [q.x, q.z]) {
+    assert.ok(Number.isFinite(v), q.id);
+    if (!Number.isInteger(v) && Math.abs(v) > 10) assert.ok(!code.includes(String(Math.abs(v))), q.id + ' ' + v);
+  }
+  for (const q of [...EXIT_SPOTS, ...PATIO_SITES]) assert.ok(!code.includes(q.id), q.id);
+});
+
+test('40. all 32 new places are loudest at the place, get softer all the way and are 0 from their radius on', () => game((w) => {
+  sky(w, NOON);
+  for (const { key, sites, radius } of NEW) for (const q of sites) {
+    // Away from the other places of the same list, where one takes over from the other.
+    const other = sites.filter((o) => o !== q).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]!;
+    const n = Math.hypot(q.x - other.x, q.z - other.z), ux = (q.x - other.x) / n, uz = (q.z - other.z) / n;
+    w.to(q.x, q.z);
+    if (key === 'train') waitForTrain(w);
+    let before = Infinity;
+    for (let d = 0; d < radius; d += 0.5) {
+      w.to(q.x + ux * d, q.z + uz * d);
+      w.step(0);
+      const v = w.stats[key];
+      assert.ok(v > 0 && v < before && v <= 1, key + ' ' + q.id + ' ' + d);
+      before = v;
+    }
+    assert.ok(before < 0.02, key + ' fades out');
+    for (const d of [radius + 0.001, radius + 5]) { w.to(q.x + ux * d, q.z + uz * d); w.step(0); assert.equal(w.stats[key], 0, key + ' ' + q.id + ' ' + d); }
+  }
+}));
+
+test('41. each new place is heard at the speakers, and out of reach the output is exactly 0 and all nodes leave', () => game((w) => {
+  for (const { key, sites, radius } of NEW) for (const q of sites) {
+    // A bell is made of five soft partials, and this looks at one source at a time.
+    const heard = key === 'bikes' ? 0.005 : 0.02;
+    sky(w, NOON);
+    w.to(q.x + 1, q.z);
+    let top = 0;
+    const seen = shotsOf(w);
+    for (let i = 0; i < 2400 && !(top > heard && (key !== 'bikes' || shotsOf(w) > seen)); i++) { w.step(); top = Math.max(top, w.audio.output); }
+    assert.ok(top > heard, key + ' ' + q.id + ' ' + top);
+    w.to(q.x + radius * 20, q.z + 2000);
+    w.run(1);
+    assert.equal(w.audio.output, 0, q.id);
+    assert.equal(w.stats.beds, 0);
+    assert.equal(w.audio.alive.length, FIXED, q.id);
+  }
+}));
+
+test('42. the hours: last train, terraces 08:00 to 22:30, fair 09:00 to 21:00, and quiet bikes at night', () => {
+  for (let m = 60; m <= 300; m += 5) assert.ok(Math.abs(trainService(m) - NIGHT_TRAINS) < 1e-9);
+  for (let m = 320; m < 1440 + 45; m += 5) assert.equal(trainService(m % 1440), 1, String(m));
+  assert.ok(NIGHT_TRAINS <= 0.2);
+  for (let m = 480; m <= 1350; m += 10) assert.equal(patioStrength(m, 0, 0), 1);
+  for (const m of [0, 180, 420, 1380, 1439]) assert.ok(patioStrength(m, 0, 0) > 0 && patioStrength(m, 0, 0) <= 0.1, String(m));
+  for (let m = 540; m <= 1260; m += 10) assert.equal(fairStrength(m, 0, 0), 1);
+  for (const m of [0, 180, 510, 1285, 1439]) assert.equal(fairStrength(m, 0, 0), 0, String(m));
+  for (const m of [1380, 1439, 0, 180, 330]) assert.ok(bikeStrength(m, 0, 0) > 0 && bikeStrength(m, 0, 0) <= 0.15, String(m));
+  for (let m = 360; m <= 1350; m += 10) assert.equal(bikeStrength(m, 0, 0), 1);
+  // Nothing jumps within one minute, also over midnight, and the clock may count on.
+  for (const f of [trainService, (m: number) => patioStrength(m, 0, 0), (m: number) => fairStrength(m, 0, 0), (m: number) => bikeStrength(m, 0, 0)]) for (let m = 0; m < 1440; m++) {
+    assert.ok(Math.abs(f(m + 1) - f(m)) <= 0.1, String(m));
+    assert.ok(Math.abs(f(m + 1440) - f(m)) < 1e-9 && Math.abs(f(m - 1440) - f(m)) < 1e-9);
+  }
+  assert.deepEqual([between(1400, 1380, 60, 10), between(30, 1380, 60, 10), between(65, 1380, 60, 10), between(700, 1380, 60, 10)], [1, 1, 0.5, 0]);
+});
+
+test('43. rain empties terraces, fair and bike stations, a wet ground keeps some people away, and trains do not care', () => game((w) => {
+  for (const f of [patioStrength, fairStrength, bikeStrength]) {
+    assert.ok(f(NOON, 1, 0) > 0 && f(NOON, 1, 0) <= 0.08 && f(NOON, 1, 1) < f(NOON, 1, 0));
+    assert.ok(f(NOON, 0, 1) >= 0.5 && f(NOON, 0, 1) < 0.8);
+    for (let r = 0; r < 1; r += 0.05) assert.ok(f(NOON, r + 0.05, 0) <= f(NOON, r, 0));
+    assert.equal(f(NOON, 0, NaN), 1, 'an unknown wetness is dry');
+    for (const v of BROKEN) assert.equal(f(v, 0, 0) + f(NOON, v, 0), 0);
+  }
+  for (const v of BROKEN) assert.equal(trainService(v) + between(v, 0, 60, 10), 0);
+  for (const { key, sites } of NEW.slice(1)) {
+    const q = sites[0]!;
+    w.to(q.x + 2, q.z);
+    sky(w, NOON);
+    w.run(1);
+    const dry = w.stats[key];
+    sky(w, NOON, 1, 1);
+    w.run(1);
+    assert.ok(w.stats[key] > 0 && w.stats[key] < dry * 0.08, key);
+    sky(w, DEEP_NIGHT);
+    w.run(1);
+    assert.ok(w.stats[key] <= dry * 0.13, key + ' at night');
+  }
+  sky(w, NOON, 1, 1);
+  w.to(EXIT.x, EXIT.z);
+  waitForTrain(w);
+  assert.ok(w.stats.train > 0.95);
+}));
+
+/** Times at which a train begins to be heard, seconds. */
+function trainsAt(w: World, seconds: number): number[] {
+  const list: number[] = [];
+  let before = w.stats.train;
+  for (let t = 0; t < seconds; t += 0.05) {
+    w.step(0.05);
+    if (w.stats.train > 0 && before === 0) list.push(t);
+    before = w.stats.train;
+  }
+  return list;
+}
+const gapsOf = (list: readonly number[]): number[] => list.slice(1).map((t, i) => t - list[i]!);
+
+test('44. a train comes every 24 to 42 seconds, unevenly, the same way in every game, and for all exits of a station at once', () => game((w) => {
+  assert.deepEqual(TRAIN_GAP_S, [24, 42]);
+  const stay = (q: Spot): number[] => { w.module.reset!(1); sky(w, NOON); w.to(q.x, q.z); w.stats.train = 0; return trainsAt(w, 1200); };
+  const a = stay(EXIT);
+  const gaps = gapsOf(a);
+  assert.ok(a.length >= 28 && a.length <= 50, String(a.length));
+  assert.ok(gaps.every((g) => g >= 23.9 && g <= 42.1), gaps.join());
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) > 8, 'uneven');
+  assert.deepEqual(stay(EXIT), a);
+  assert.deepEqual(stay(EXIT_SPOTS[9]!), a, 'another exit of the same station');
+  const other = stay(EXIT_SPOTS[0]!);
+  assert.notDeepEqual(other, a, 'the other station');
+  assert.ok(gapsOf(other).every((g) => g >= 23.9 && g <= 42.1));
+  // The timetable does not depend on whether somebody listens.
+  w.module.reset!(1);
+  sky(w, NOON);
+  w.to(AWAY.x, AWAY.z);
+  for (let t = 0; t < 600; t += 0.05) w.step(0.05);
+  w.to(EXIT.x, EXIT.z);
+  const late = trainsAt(w, 600).slice(1).map((t) => t + 600);
+  assert.ok(late.length > 10 && late.every((t) => a.some((o) => Math.abs(o - t) < 0.2)), late.join());
+}));
+
+test('45. after the last train they come four times less often and far softer', () => game((w) => {
+  w.to(EXIT.x, EXIT.z);
+  const listenAt = (clock: number): { n: number; top: number } => {
+    w.module.reset!(1);
+    sky(w, clock);
+    let top = 0, n = 0, before = 0;
+    for (let t = 0; t < 2400; t += 0.1) { w.step(0.1); top = Math.max(top, w.stats.train); if (w.stats.train > 0 && before === 0) n++; before = w.stats.train; }
+    return { n, top };
+  };
+  const day = listenAt(NOON), night = listenAt(DEEP_NIGHT);
+  assert.ok(day.top > 0.95 && night.top > 0 && night.top <= 0.2, day.top + ' ' + night.top);
+  assert.ok(night.n >= 1 && night.n * 4 <= day.n, day.n + ' ' + night.n);
+}));
+
+test('46. a train swells, brakes, stands, leaves and is gone, without a jump', () => {
+  assert.equal(trainSwell(0) + trainSwell(TRAIN_PASS_S) + trainSwell(-1) + trainSwell(1e9), 0);
+  for (const v of BROKEN) assert.equal(trainSwell(v), 0);
+  let top = 0;
+  for (let t = 0; t < TRAIN_PASS_S; t += 0.01) { const v = trainSwell(t); assert.ok(v >= 0 && v <= 1 && Math.abs(trainSwell(t + 0.01) - v) < 0.01); top = Math.max(top, v); }
+  assert.ok(top > 0.99 && trainSwell(6.5) < 0.4 && trainSwell(9) > 0.8);
+});
+
+test('47. the rumble stays between 45 and 140 Hz, and more of it comes up while the train is close', () => game((w) => {
+  assert.deepEqual(TRAIN_BAND_HZ, [45, 140]);
+  assert.deepEqual([RECIPES.train.far, RECIPES.train.near], [45, 140]);
+  sky(w, NOON);
+  w.to(EXIT.x, EXIT.z);
+  waitForTrain(w);
+  w.run(0.3);
+  const tones = w.audio.alive.filter((n) => n.kind === 'filter').slice(1).map((n) => n.frequency.value);
+  assert.ok(tones.length === 3 && tones.every((hz) => hz >= 45 && hz <= 140), tones.join());
+  const tone = w.audio.alive.filter((n) => n.kind === 'filter')[1]!.frequency;
+  const close = tone.value;
+  w.run(2.2);
+  assert.ok(close > 125 && tone.value < close * 0.8, close + ' ' + tone.value);
+}));
+
+test('48. the chime plays when the train arrives: five notes of one pentatonic scale, and none beside the bells of the full hour', () => game((w) => {
+  assert.equal(PENTATONIC_HZ.length, 5);
+  for (const [i, semitones] of [0, 2, 4, 7, 9].entries()) assert.ok(Math.abs(12 * Math.log2(PENTATONIC_HZ[i]! / PENTATONIC_HZ[0]) - semitones) < 0.01);
+  for (const shot of SHOTS.arrival) {
+    const notes = shot.parts.filter((p) => p.wave === 'sine').map((p) => p.hz!);
+    assert.ok(notes.length === 5 && notes.every((hz) => (PENTATONIC_HZ as readonly number[]).includes(hz)));
+  }
+  sky(w, NOON);
+  w.to(EXIT.x + 2, EXIT.z);
+  const starts: number[] = [], chimes: number[] = [];
+  let before = 0, n = 0;
+  for (let t = 0; t < 400; t += 0.05) {
+    w.step(0.05);
+    if (w.stats.train > 0 && before === 0) starts.push(t);
+    if (w.stats.shots.arrival > n) { n = w.stats.shots.arrival; chimes.push(t); }
+    before = w.stats.train;
+  }
+  assert.ok(chimes.length >= 8 && Math.abs(chimes.length - starts.length) <= 1);
+  for (const c of chimes) assert.ok(starts.some((s) => Math.abs(c - s - TRAIN_ARRIVES_S) < 0.2), String(c));
+  Object.assign(w.env, { clockMinutes: 725, timeScale: 1e-6 });
+  w.run(200, 0.05);
+  assert.ok(w.stats.shots.arrival > n, 'five minutes later, with a slow clock, it plays');
+  n = w.stats.shots.arrival;
+  let arrivals = 0;
+  before = 1;
+  for (let t = 0; t < 200; t += 0.05) {
+    // The full hour, again and again.
+    Object.assign(w.env, { clockMinutes: 720, timeScale: 1 });
+    w.step(0.05);
+    if (w.stats.train > 0 && before === 0) arrivals++;
+    before = w.stats.train;
+  }
+  assert.ok(arrivals >= 4);
+  assert.equal(w.stats.shots.arrival, n, 'trains come, but the bells ring now');
+}));
+
+test('49. drums belong to the cheering squad and chords to the band', () => game((w) => {
+  sky(w, NOON);
+  const stay = (q: Spot): [number, number] => { w.module.reset!(1); w.to(q.x + 1, q.z); w.run(120); return [w.stats.shots.drum, w.stats.shots.strum]; };
+  const cheer = stay(CHEER), band = stay(BAND), photo = stay(PHOTO);
+  assert.ok(cheer[0] >= 7 && cheer[0] <= 16 && cheer[1] === 0, cheer.join());
+  assert.ok(band[1] >= 18 && band[1] <= 36 && band[0] === 0, band.join());
+  assert.deepEqual(photo, [0, 0]);
+  assert.ok(w.stats.fair > 0.9, 'but there is a crowd at every tent');
+  w.to((CHEER.x + BAND.x) / 2, (CHEER.z + BAND.z) / 2);
+  const [drum, chord] = [w.stats.shots.drum, w.stats.shots.strum];
+  w.run(60);
+  assert.ok(w.stats.shots.drum > drum && w.stats.shots.strum > chord, 'between the two tents both are heard');
+}));
+
+test('50. cups and steam on a terrace, bells and docks at a bike station: often by day, rare at night and in the rain', () => {
+  const counts = (q: Spot, clock: number, rain: number): Promise<Record<ShotName, number>> => new Promise((resolve, reject) => {
+    game((w) => { sky(w, clock, rain, rain); w.to(q.x + 0.5, q.z); w.run(600, 0.05); resolve({ ...w.stats.shots }); }).catch(reject);
+  });
+  return (async () => {
+    for (const [q, names] of [[PATIO, ['steam', 'clink']], [BIKES, ['bell', 'dock']]] as const) {
+      const day = await counts(q, NOON, 0), night = await counts(q, DEEP_NIGHT, 0), rain = await counts(q, NOON, 1);
+      for (const k of names) {
+        const [from, to] = SHOT_GAP_S[k];
+        assert.ok(day[k] >= 600 / to - 1 && day[k] <= 600 / from + 1, k + ' ' + day[k]);
+        assert.ok(night[k] <= day[k] * 0.2 && rain[k] <= day[k] * 0.2, k + ' ' + day[k] + ' ' + night[k] + ' ' + rain[k]);
+      }
+      for (const k of SHOT_NAMES) if (!(names as readonly string[]).includes(k)) assert.equal(day[k], 0, k + ' is not heard here');
+    }
+  })();
+});
+
+test('51. left and right follow the camera, and a sound that rings moves and fades with the listener', () => game((w) => {
+  sky(w, NOON);
+  for (const [q, name] of [[PATIO, 'clink'], [CHEER, 'drum'], [BAND, 'strum'], [BIKES, 'bell'], [EXIT, 'arrival']] as const) {
+    w.to(q.x - 6, q.z);
+    const n = w.stats.shots[name];
+    for (let i = 0; i < 6000 && w.stats.shots[name] === n; i++) w.step();
+    assert.ok(w.stats.shots[name] > n, name);
+    assert.ok(w.audio.pans.every((p) => p > 0.5), name + ' on the right: ' + w.audio.pans.join());
+    if (name === 'clink') continue;
+    w.to(q.x + 6, q.z);
+    w.run(0.3);
+    assert.ok(w.audio.pans.length > 0 && w.audio.pans.every((p) => p < -0.5), name + ' on the left: ' + w.audio.pans.join());
+    w.to(AWAY.x, AWAY.z);
+    w.run(1);
+    assert.equal(w.audio.alive.length, FIXED, name + ' leaves with the listener');
+  }
+}));
+
+test('52. broken numbers for clock, rain, wetness and place never throw and never sound', () => game((w) => {
+  for (const v of [...BROKEN, -1e300, 1e300]) for (const { key, sites } of NEW) {
+    const q = sites[1]!;
+    sky(w, NOON);
+    w.to(q.x + 2, q.z);
+    w.run(1);
+    if (!Number.isFinite(v)) {
+      w.env.clockMinutes = v;
+      w.run(1);
+      assert.equal(w.stats[key], 0, key + ' clock ' + v);
+      sky(w, NOON, v);
+      w.run(1);
+      assert.equal(w.stats[key], 0, key + ' rain ' + v);
+      sky(w, NOON, 0, v);
+      w.run(1);
+      if (key !== 'train') assert.ok(w.stats[key] > 0, key + ' wetness ' + v);
+    }
+    for (const t of [NaN, Infinity, -5, 0]) { w.env.timeScale = t; w.run(0.2); }
+    sky(w, NOON);
+    w.me.position.x = w.camera.position.x = v;
+    w.run(1);
+    assert.equal(w.stats[key] + w.audio.output, 0, key + ' place ' + v);
+  }
+  const a = new FakeAudio();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 1);
+  for (const v of BROKEN) for (const k of SHOT_NAMES) { e.beginFrame(); e.follow(k, v, v); assert.equal(e.shot(k, 0, v, v), false); assert.equal(e.shot(k, v, 1, v), false); assert.equal(e.shot(k, -1, 1, 0), false); }
+  assert.equal(e.shots, 0);
+  e.dispose();
+}));
+
+test('53. 20 000 random frames at the new places with NaN, Infinity and negative numbers keep every AudioParam finite and every bend at 0.0001 or more', () => game((w) => {
+  const rng = numbers(1234);
+  const pick = <T>(q: readonly T[]): T => q[Math.floor(rng() * q.length)]!;
+  const odd = (v: number): number => (rng() < 0.03 ? pick([NaN, Infinity, -Infinity, -1e300, 1e300, -5, 1e9]) : v);
+  const env = w.env as unknown as Record<string, number>;
+  let q: Spot = EXIT, most = 0;
+  for (let i = 0; i < 20000; i++) {
+    if (i % 500 === 0) { q = pick(pick(NEW).sites); sky(w, rng() * 1440, rng() < 0.6 ? 0 : rng(), rng()); }
+    if (i % 50 === 0) { w.to(q.x + rng() * 24 - 12, q.z + rng() * 24 - 12); w.hud.screen = rng() < 0.93 ? 'playing' : 'paused'; }
+    const keep = { me: { ...w.me.position }, env: { ...w.env } };
+    w.me.position.x = odd(w.me.position.x);
+    w.me.position.z = odd(w.me.position.z);
+    for (const k of ['night', 'rain', 'wetness', 'clockMinutes', 'timeScale']) env[k] = odd(env[k]!);
+    w.camera.matrixWorld.elements[0] = odd(1);
+    w.audio.pass(1 / 30);
+    w.module.frame!.ui!({ frameDt: odd(1 / 30), alpha: 0, tick: i });
+    for (const { key } of NEW) assert.ok(w.stats[key] >= 0 && w.stats[key] <= 1, key);
+    most = Math.max(most, w.audio.alive.length);
+    Object.assign(w.me.position, keep.me);
+    Object.assign(w.env, keep.env);
+  }
+  for (const k of SHOT_NAMES) assert.ok(w.stats.shots[k] > 0, k + ' was played');
+  // Param.check() refuses broken values and times as they are written. This looks at the bends once more.
+  let bends = 0;
+  for (const p of w.audio.params) for (const e of p.events) if (e.kind === 'curve') { bends++; assert.ok(e.value >= 1e-4, p.name + ' ' + e.value); }
+  assert.ok(bends > 200, 'bends: ' + bends);
+  assert.ok(most < 130, 'nodes do not pile up: ' + most);
+}));
+
+test('54. between two sounds a frame makes no node, writes no value and makes no object', () => game((w) => {
+  sky(w, NOON);
+  for (const q of [PATIO, PHOTO, BIKES, CHEER]) {
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    let quiet = 0;
+    for (let i = 0; i < 1200; i++) {
+      const nodes = w.audio.nodes.length, writes = w.audio.writes, shots = shotsOf(w);
+      w.step();
+      if (shotsOf(w) !== shots) continue;
+      quiet++;
+      assert.deepEqual([w.audio.nodes.length, w.audio.writes], [nodes, writes], q.id);
+    }
+    assert.ok(quiet > 1000);
+  }
+  // V8 itself stores some numbers anew, less than 1 kB per frame here. One array for each of the 48 places would be far more. The smallest
+  // of five runs leaves out what the compiler does meanwhile.
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const e = { frameDt: 1e-6, alpha: 0, tick: 0 };
+  const ui = w.module.frame!.ui!;
+  w.to(PHOTO.x + 1, PHOTO.z);
+  w.run(3);
+  for (let i = 0; i < 30000; i++) ui(e);
+  let least = Infinity;
+  for (let k = 0; k < 5; k++) {
+    gc();
+    const before = process.memoryUsage().heapUsed;
+    for (let i = 0; i < 1000; i++) ui(e);
+    least = Math.min(least, (process.memoryUsage().heapUsed - before) / 1000);
+  }
+  assert.ok(least < 2000, least + ' bytes per frame');
+}));
+
+test('55. dispose() in the middle of every sound leaves nothing behind, and can be repeated', async () => {
+  for (const [q, name] of [[EXIT, 'arrival'], [PATIO, 'steam'], [PATIO, 'clink'], [CHEER, 'drum'], [BAND, 'strum'], [BIKES, 'bell'], [BIKES, 'dock']] as const) {
+    const w = world();
+    await w.module.init();
+    sky(w, NOON);
+    w.to(q.x + 1, q.z);
+    for (let i = 0; i < 6000 && w.stats.shots[name] === 0; i++) w.step();
+    const stats = w.stats;
+    assert.ok(stats.shots[name] === 1 && w.audio.alive.length > FIXED, name);
+    if (name === 'bell') { w.module.reset!(1); assert.equal(w.audio.alive.length, FIXED, 'reset() ends it too'); assert.equal(stats.shots.bell, 0); w.run(30); }
+    for (let i = 0; i < 3; i++) w.module.dispose();
+    assert.equal(w.audio.alive.length, 0, name);
+    assert.equal(w.audio.closes, 1);
+    assert.equal(stats.train + stats.patio + stats.fair + stats.bikes + stats.beds, 0);
+    assert.equal(stats.exit, null);
+    for (const n of w.audio.nodes) {
+      assert.ok(n.outs.size === 0 && n.onended === null);
+      if (n.kind === 'source') assert.equal(n.buffer, null);
+      if (n.kind === 'source' || n.kind === 'oscillator') assert.ok(n.stopped >= 0);
+    }
+    const made = w.audio.nodes.length;
+    w.run(2);
+    assert.equal(w.audio.nodes.length, made);
+  }
+});
+
+test('56. pause, room, hidden sound and a car: the new places obey the same gate, sliders and ducking', () => game((w) => {
+  sky(w, NOON);
+  settings.set('master', 1);
+  settings.set('ambience', 1);
+  for (const q of [PATIO, PHOTO]) {
+    w.hud.screen = 'playing';
+    w.to(q.x + 2, q.z);
+    w.run(3);
+    const free = Math.max(...w.audio.alive.filter((n) => n.kind === 'source' && n.loop).map((n) => w.audio.path(n)));
+    const now = (): number => { w.run(1.5); return Math.max(...w.audio.alive.filter((n) => n.kind === 'source' && n.loop).map((n) => w.audio.path(n))); };
+    assert.ok(free > 0.02);
+    settings.set('ambience', 0.5);
+    assert.ok(now() < free * 0.4);
+    settings.set('ambience', 1);
+    w.me.vehicle = 9;
+    assert.ok(now() < free * 0.8);
+    w.me.vehicle = null;
+    w.hud.screen = 'paused';
+    silentWithin(w, 'paused');
+    w.hud.screen = 'playing';
+    w.run(3);
+    w.ground.surface = 'indoor';
+    silentWithin(w, 'indoor');
+    assert.equal(w.audio.state, 'suspended');
+    w.ground.surface = 'stone';
+  }
+}));
+
+// ---- 11. what comes out of the speakers
+
+test('57. every single sound in every variant is heard, stays far below the limit, ends in silence and has its own pitch', () => {
+  const pitch: Record<ShotName, readonly [number, number]> = {
+    arrival: [600, 1300], steam: [2500, 6500], clink: [2500, 6000], drum: [50, 500], strum: [120, 1200], bell: [2000, 4500], dock: [400, 4500],
+  };
+  for (const name of SHOT_NAMES) for (const [i, recipe] of SHOTS[name].entries()) {
+    const a = new Speakers();
+    a.state = 'running';
+    const e = new LifeSfxEngine(a.port, 7);
+    e.setVolumes(1, 1);
+    e.setOpen(true);
+    for (let k = 0; k < 40; k++) { e.beginFrame(); e.follow(name, 1, 0); a.pass(0.02); }
+    assert.equal(a.peak, 0);
+    assert.ok(e.shot(name, i, 1, 0), name);
+    assert.equal(e.shot(name, i, 1, 0), false, 'one at a time');
+    a.keep = true;
+    for (let k = 0; k < 400 && e.shots > 0; k++) { a.pass(0.02); e.beginFrame(); e.follow(name, 1, 0); }
+    assert.equal(e.shots, 0, name + ' ends');
+    const label = name + ' ' + i + ' ' + a.peak.toFixed(4) + ' ' + pitchOf(a.left).toFixed(0);
+    assert.ok(a.peak > 0.008 && a.peak < 0.25, label);
+    assert.ok(a.peak <= recipe.level * recipe.parts.reduce((n, p) => n + p.level * 1.5, 0), label);
+    assert.ok(pitchOf(a.left) > pitch[name][0] && pitchOf(a.left) < pitch[name][1], label);
+    assert.ok(Math.abs(a.left.at(-1)!) < 1e-4, label);
+    a.forget();
+    a.pass(0.5);
+    assert.ok(a.peak < 1e-6, name + ' leaves silence');
+    e.dispose();
+  }
+});
+
+test('58. offline, half a minute at each kind of place: heard, never above 0.95, and the same samples every time', async () => {
+  const scenes: readonly [string, Spot, number, number][] = [['train', EXIT, NOON, 0], ['patio', PATIO, NOON, 0], ['cheer', CHEER, NOON, 0], ['band', BAND, NOON, 0], ['bikes', BIKES, NOON, 0]];
+  const loud: Record<string, number> = {};
+  for (const [name, q, clock, rain] of scenes) await listenTo((w, a, run) => {
+    sky(w, clock, rain);
+    w.to(q.x + 1.5, q.z);
+    run(30);
+    loud[name] = a.loudness;
+    assert.ok(a.peak > 0.01 && a.peak <= 0.95, name + ' ' + a.peak);
+    // Room for music, traffic and buskers on top of it.
+    assert.ok(a.peak < 0.5, name + ' leaves room: ' + a.peak);
+    assert.ok(a.loudness > 0.0005 && a.loudness < 0.1, name + ' ' + a.loudness);
+  });
+  await listenTo((w, a, run) => { sky(w, DEEP_NIGHT); w.to(CHEER.x + 1.5, CHEER.z); run(20); assert.equal(a.peak, 0, 'the fair sleeps'); });
+  await listenTo((w, a, run) => { sky(w, NOON, 1, 1); w.to(PATIO.x + 1.5, PATIO.z); run(20); assert.ok(a.loudness < loud.patio! * 0.15, 'rain on the terrace'); });
+  const twice: number[] = [];
+  for (let i = 0; i < 2; i++) await listenTo((w, a, run) => { sky(w, NOON); w.to(BAND.x + 1.5, BAND.z); run(8); twice.push(a.energy); });
+  assert.equal(twice[0], twice[1]);
+});
+
+test('59. offline, everything at once at full level stays below 0.95', () => {
+  const a = new Speakers();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 7);
+  e.setVolumes(1, 1);
+  e.setOpen(true);
+  // No place in the game is like this: all seven beds, the bus and all seven sounds in one spot, straight ahead.
+  let shots = 0;
+  for (let k = 0; k < 600; k++) {
+    e.beginFrame();
+    for (const b of BEDS) e.setBed(b, 1, 0, 1, 1);
+    for (const n of SHOT_NAMES) { e.follow(n, 1, 0); if (e.shot(n, k % SHOTS[n].length, 1, 0)) shots++; }
+    e.chime(k % 2, 1, 0);
+    a.pass(1 / 30);
+  }
+  assert.ok(e.beds === BEDS.length && shots > 30);
+  assert.ok(a.peak > 0.2 && a.peak <= 0.95, String(a.peak));
+  e.dispose();
 });
