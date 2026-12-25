@@ -8,7 +8,7 @@ import { clock } from '../format.ts';
 import { resolvePlaceName } from './everytime.ts';
 
 export type TimePresetId = 'current' | 'day' | 'sunset' | 'night';
-export type FilterPresetId = 'none' | 'film' | 'cinema' | 'mono';
+export type FilterPresetId = 'none' | 'film' | 'cinema' | 'mono' | 'crimson';
 
 export interface TimePreset {
   id: TimePresetId;
@@ -21,7 +21,12 @@ export interface FilterPreset {
   id: FilterPresetId;
   label: string;
   cssFilter: string;
+  /** Opacity of the darkened corners. */
   vignette: number;
+  /** Corner colour as "r,g,b". Defaults to a neutral near-black. */
+  vignetteRgb?: string;
+  /** Faint colour laid over the middle of the picture. */
+  wash?: string;
 }
 
 export interface CapturedPhoto {
@@ -32,6 +37,12 @@ export interface CapturedPhoto {
   at: string;
   timePreset: TimePresetId;
   filterPreset: FilterPresetId;
+  postcard: boolean;
+}
+
+export interface PostcardCaption {
+  place: string;
+  at: string;
 }
 
 export const TIME_PRESETS: readonly TimePreset[] = [
@@ -46,7 +57,71 @@ export const FILTER_PRESETS: readonly FilterPreset[] = [
   { id: 'film', label: '필름', cssFilter: 'contrast(1.08) saturate(0.86) sepia(0.18) brightness(0.98)', vignette: 0.28 },
   { id: 'cinema', label: '시네마', cssFilter: 'contrast(1.14) saturate(1.12) brightness(0.95)', vignette: 0.18 },
   { id: 'mono', label: '흑백', cssFilter: 'grayscale(1) contrast(1.22) brightness(1.02)', vignette: 0.22 },
+  {
+    id: 'crimson',
+    label: '크림슨 엽서',
+    cssFilter: 'contrast(1.06) saturate(0.92) sepia(0.24) hue-rotate(-10deg) brightness(1.03)',
+    vignette: 0.26,
+    vignetteRgb: '88,0,26',
+    wash: 'rgba(139,0,41,0.04)',
+  },
 ];
+
+/** Postcard look, shared by the live preview (styles.ts) and the saved picture. Sizes are percent of the shorter side. */
+export const POSTCARD = {
+  ivory: '#f6f1e7',
+  crimson: '#8b0029',
+  ink: '#1a1715',
+  credit: 'KOREA UNIV. · ANAM',
+  mat: 4,
+  band: 10,
+  /** Distance of the hairline outside the picture window. */
+  keyline: 0.8,
+  caption: 2.1,
+  minCaptionPx: 11,
+  font: '"Plex KR", "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif',
+} as const;
+
+/** Below 1 browsers store colour at half resolution, which turns the 1px crimson hairline into a dull brown. */
+export const POSTCARD_JPEG_QUALITY = 1;
+
+/** Colours in the middle and in the corners of a preset, or null when it has no vignette. */
+export function vignetteStops(preset: FilterPreset): { inner: string; outer: string } | null {
+  if (preset.vignette <= 0) return null;
+  return {
+    inner: preset.wash ?? 'rgba(0,0,0,0)',
+    outer: `rgba(${preset.vignetteRgb ?? '10,12,15'},${preset.vignette})`,
+  };
+}
+
+/** Lays the ivory mat, the crimson hairline and the caption over a picture that already fills the canvas. */
+export function drawPostcardFrame(ctx: CanvasRenderingContext2D, width: number, height: number, caption: PostcardCaption): void {
+  const unit = Math.min(width, height) / 100;
+  const mat = Math.round(POSTCARD.mat * unit);
+  const band = Math.round(POSTCARD.band * unit);
+  ctx.fillStyle = POSTCARD.ivory;
+  ctx.fillRect(0, 0, width, mat);
+  ctx.fillRect(0, height - band, width, band);
+  ctx.fillRect(0, mat, mat, height - mat - band);
+  ctx.fillRect(width - mat, mat, mat, height - mat - band);
+
+  const gap = Math.max(2, Math.round(POSTCARD.keyline * unit));
+  ctx.strokeStyle = POSTCARD.crimson;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mat - gap + 0.5, mat - gap + 0.5, width - 2 * (mat - gap) - 1, height - mat - band + 2 * gap - 1);
+
+  const size = Math.max(POSTCARD.minCaptionPx, Math.round(POSTCARD.caption * unit));
+  const y = height - (band - gap) / 2;
+  const half = Math.max(1, width / 2 - mat - size);
+  ctx.font = `600 ${size}px ${POSTCARD.font}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = POSTCARD.crimson;
+  ctx.fillText(POSTCARD.credit, mat, y, half);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = POSTCARD.ink;
+  ctx.fillText(`${caption.place} · ${caption.at}`, width - mat, y, half);
+}
 
 const MIN_RADIUS = 1.4;
 const MAX_RADIUS = 38;
@@ -75,6 +150,10 @@ interface Snapshot {
 export class PhotoModeController {
   active = false;
   uiHidden = false;
+  /** Rule-of-thirds guide. Drawn by the view only, so it never reaches a saved picture. */
+  gridEnabled = false;
+  /** Postcard mat in the preview and in the saved picture. */
+  postcardEnabled = false;
   timePreset: TimePresetId = 'current';
   filterPreset: FilterPresetId = 'none';
   readonly target: Vec3 = { x: 0, y: 1.5, z: 0 };
@@ -94,6 +173,8 @@ export class PhotoModeController {
   #snapshot: Snapshot | null = null;
   #captureQueued = false;
   #nextPhotoId = 1;
+  /** Goes up on dispose, so a picture that is still being encoded is dropped. */
+  #generation = 0;
   readonly #held = new Set<string>();
 
   constructor(s: Services, canvas: HTMLCanvasElement | null = null) {
@@ -151,6 +232,8 @@ export class PhotoModeController {
     this.timePreset = 'current';
     this.filterPreset = 'none';
     this.uiHidden = false;
+    this.gridEnabled = false;
+    this.postcardEnabled = false;
     this.active = true;
     this.#held.clear();
 
@@ -174,6 +257,8 @@ export class PhotoModeController {
     if (!this.active) return false;
     this.active = false;
     this.uiHidden = false;
+    this.gridEnabled = false;
+    this.postcardEnabled = false;
     this.#captureQueued = false;
     this.#held.clear();
 
@@ -244,6 +329,25 @@ export class PhotoModeController {
     if (!this.active) return;
     this.uiHidden = !this.uiHidden;
     this.onChange();
+  }
+
+  toggleGrid(): void {
+    if (!this.active) return;
+    this.gridEnabled = !this.gridEnabled;
+    cue('toggle');
+    this.onChange();
+  }
+
+  togglePostcard(): void {
+    if (!this.active) return;
+    this.postcardEnabled = !this.postcardEnabled;
+    cue('toggle');
+    this.onChange();
+  }
+
+  /** Place and in-game time as printed on the picture. */
+  caption(): PostcardCaption {
+    return { place: resolvePlaceName(this.#s, this.target), at: clock(this.#s.environment.clockMinutes) };
   }
 
   orbit(deltaYaw: number, deltaPitch: number): void {
@@ -330,9 +434,17 @@ export class PhotoModeController {
     this.#canvas.style.filter = !preset || preset.cssFilter === 'none' ? '' : preset.cssFilter;
   }
 
+  /**
+   * Queues one picture for the end of this frame. Returns false while an earlier request is still waiting.
+   *
+   * photo_challenge wraps this method, records the stamp when it returns true and then ignores the next
+   * 'shutter' cue, but only until its next tick. The cue therefore has to follow in the same task. If it
+   * waited for flushCapture(), a tick would come first and the same picture would be recorded twice.
+   */
   requestCapture(): boolean {
-    if (!this.active) return false;
+    if (!this.active || this.#captureQueued) return false;
     this.#captureQueued = true;
+    if (this.#canvas && typeof document !== 'undefined') queueMicrotask(() => { cue('shutter'); });
     return true;
   }
 
@@ -345,13 +457,12 @@ export class PhotoModeController {
     this.#captureQueued = false;
     const src = this.#canvas;
     if (!src || typeof document === 'undefined') return;
-    cue('shutter');
     queueMicrotask(() => {
-      this.#captureCanvasPng(src);
+      this.#captureCanvas(src);
     });
   }
 
-  #captureCanvasPng(src: HTMLCanvasElement): void {
+  #captureCanvas(src: HTMLCanvasElement): void {
     const width = Math.max(1, src.width || src.clientWidth || 1280);
     const height = Math.max(1, src.height || src.clientHeight || 720);
     const out = document.createElement('canvas');
@@ -365,30 +476,39 @@ export class PhotoModeController {
     ctx.drawImage(src, 0, 0, width, height);
     ctx.filter = 'none';
 
-    if (preset && preset.vignette > 0) {
+    const stops = preset ? vignetteStops(preset) : null;
+    if (stops) {
       const grad = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.34, width / 2, height / 2, Math.hypot(width, height) * 0.56);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, `rgba(10,12,15,${preset.vignette})`);
+      grad.addColorStop(0, stops.inner);
+      grad.addColorStop(1, stops.outer);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
     }
 
-    const place = resolvePlaceName(this.#s, this.target);
-    const at = clock(this.#s.environment.clockMinutes);
-    const stamp = `안암 · ${place} ${at}`;
-    const fontSize = Math.max(16, Math.round(height * 0.024));
-    ctx.font = `600 ${fontSize}px "Nanum Coding", monospace`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'bottom';
-    ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.16));
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(12,14,17,0.75)';
-    ctx.strokeText(stamp, width - 24, height - 20);
-    ctx.fillStyle = '#f4f5f3';
-    ctx.fillText(stamp, width - 24, height - 20);
+    const { place, at } = this.caption();
+    const { timePreset, filterPreset, postcardEnabled: postcard } = this;
+    if (postcard) {
+      drawPostcardFrame(ctx, width, height, { place, at });
+    } else {
+      const stamp = `안암 · ${place} ${at}`;
+      const fontSize = Math.max(16, Math.round(height * 0.024));
+      ctx.font = `600 ${fontSize}px "Nanum Coding", monospace`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.16));
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(12,14,17,0.75)';
+      ctx.strokeText(stamp, width - 24, height - 20);
+      ctx.fillStyle = '#f4f5f3';
+      ctx.fillText(stamp, width - 24, height - 20);
+    }
 
     const id = this.#nextPhotoId++;
-    const filename = `anam-photo-${at.replace(':', '')}-${String(id).padStart(2, '0')}.png`;
+    const number = `${at.replace(':', '')}-${String(id).padStart(2, '0')}`;
+    // Postcards are finished prints and go out as JPEG. Plain pictures stay lossless PNG.
+    const mime = postcard ? 'image/jpeg' : 'image/png';
+    const quality = postcard ? POSTCARD_JPEG_QUALITY : undefined;
+    const filename = postcard ? `anam-postcard-${number}.jpg` : `anam-photo-${number}.png`;
     const record = (url: string): void => {
       const photo: CapturedPhoto = {
         id,
@@ -396,15 +516,16 @@ export class PhotoModeController {
         filename,
         place,
         at,
-        timePreset: this.timePreset,
-        filterPreset: this.filterPreset,
+        timePreset,
+        filterPreset,
+        postcard,
       };
       this.photos.unshift(photo);
       while (this.photos.length > MAX_GALLERY) {
         const old = this.photos.pop()!;
         if (old.url.startsWith('blob:')) URL.revokeObjectURL(old.url);
       }
-      // Trigger immediate PNG download.
+      // Trigger the download right away.
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
@@ -413,17 +534,19 @@ export class PhotoModeController {
       this.onChange();
     };
 
+    const generation = this.#generation;
     if (typeof out.toBlob === 'function') {
       out.toBlob((blob) => {
-        if (!blob) return;
+        if (!blob || generation !== this.#generation) return;
         record(URL.createObjectURL(blob));
-      }, 'image/png');
+      }, mime, quality);
     } else if (typeof out.toDataURL === 'function') {
-      record(out.toDataURL('image/png'));
+      record(out.toDataURL(mime, quality));
     }
   }
 
   dispose(): void {
+    this.#generation++;
     if (this.active) this.exit();
     for (const p of this.photos.splice(0)) {
       if (p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);

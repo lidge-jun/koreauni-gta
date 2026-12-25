@@ -1,9 +1,16 @@
+import { POSTCARD } from './photo_mode.ts';
+
 export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome + KU crimson focus & live signals only. */
 #ui.pa-photo-active > .ui,
 #ui.pa-photo-active .pa-dock {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+/* The studio shows its own aim badge, so the general landmark hint would only repeat it. */
+#ui.pa-photo-active .pc-hint {
+  display: none;
 }
 
 .pa-root {
@@ -865,6 +872,13 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 
 /* ---- Photo Mode Studio Overlay */
 .pa-photo-hud {
+  --pm-mat: 0px;
+  --pm-band: 0px;
+  --pm-panel: rgba(26, 23, 21, 0.9);
+  --pm-ivory: #f6f1e7;
+  --pm-muted: rgba(246, 241, 231, 0.72);
+  --pm-line: rgba(246, 241, 231, 0.26);
+
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -878,6 +892,15 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   visibility: visible;
 }
 
+.pa-photo-hud.postcard {
+  --pm-mat: ${POSTCARD.mat}vmin;
+  --pm-band: ${POSTCARD.band}vmin;
+}
+
+.pa-photo-hud :focus-visible {
+  outline-color: var(--pm-ivory);
+}
+
 .pa-photo-drag {
   position: absolute;
   inset: 0;
@@ -889,36 +912,133 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   cursor: grabbing;
 }
 
-.pa-photo-grid {
-  position: absolute;
-  inset: 4.5%;
-  pointer-events: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.pa-photo-grid::before,
-.pa-photo-grid::after {
-  content: "";
+.pa-pm-tone {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.pa-photo-grid::before {
-  background:
-    linear-gradient(to right, transparent 33.2%, rgba(255, 255, 255, 0.12) 33.3%, transparent 33.4%, transparent 66.5%, rgba(255, 255, 255, 0.12) 66.6%, transparent 66.7%);
+/* Rule of thirds. Drawn in the page only, so it never reaches a saved picture. */
+.pa-pm-grid {
+  position: absolute;
+  inset: var(--pm-mat) var(--pm-mat) var(--pm-band);
+  display: none;
+  pointer-events: none;
 }
 
-.pa-photo-grid::after {
-  background:
-    linear-gradient(to bottom, transparent 33.2%, rgba(255, 255, 255, 0.12) 33.3%, transparent 33.4%, transparent 66.5%, rgba(255, 255, 255, 0.12) 66.6%, transparent 66.7%);
+.pa-pm-grid.on {
+  display: block;
+}
+
+.pa-pm-grid::before,
+.pa-pm-grid::after {
+  content: "";
+  position: absolute;
+  border: 0 solid rgba(246, 241, 231, 0.52);
+  filter: drop-shadow(0 0 1px rgba(26, 23, 21, 0.6));
+}
+
+.pa-pm-grid::before {
+  inset: 0 33.3333%;
+  border-width: 0 1px;
+}
+
+.pa-pm-grid::after {
+  inset: 33.3333% 0;
+  border-width: 1px 0;
+}
+
+/* Same sizes as drawPostcardFrame() in photo_mode.ts */
+.pa-pm-postcard {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pa-pm-postcard.on {
+  display: block;
+}
+
+.pa-pm-window {
+  position: absolute;
+  inset: var(--pm-mat) var(--pm-mat) var(--pm-band);
+  box-shadow: 0 0 0 100vmax ${POSTCARD.ivory};
+}
+
+.pa-pm-window::after {
+  content: "";
+  position: absolute;
+  inset: -${POSTCARD.keyline}vmin;
+  border: 1px solid ${POSTCARD.crimson};
+}
+
+.pa-pm-caption {
+  position: absolute;
+  left: var(--pm-mat);
+  right: var(--pm-mat);
+  bottom: 0;
+  height: calc(var(--pm-band) - ${POSTCARD.keyline}vmin);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  font: 600 max(${POSTCARD.minCaptionPx}px, ${POSTCARD.caption}vmin)/1.2 ${POSTCARD.font};
+  white-space: nowrap;
+  color: ${POSTCARD.ink};
+}
+
+.pa-pm-credit {
+  color: ${POSTCARD.crimson};
+}
+
+.pa-pm-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pa-pm-center {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--pm-mat) + 4.6em);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+}
+
+.pa-pm-aim {
+  display: none;
+  padding: 6px 14px;
+  border: 1px solid #f6f1e7;
+  border-radius: 2px;
+  background: #8b0029;
+  color: #f6f1e7;
+  font-size: 0.9em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pa-pm-aim.on {
+  display: block;
+}
+
+.pa-pm-aim.done {
+  border-color: #1a1715;
+  background: #f6f1e7;
+  color: #1a1715;
 }
 
 .pa-photo-top {
   position: absolute;
-  left: 1.4em;
-  right: 1.4em;
-  top: 1.2em;
+  left: calc(var(--pm-mat) + 1.4em);
+  right: calc(var(--pm-mat) + 1.4em);
+  top: calc(var(--pm-mat) + 1.2em);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -931,11 +1051,10 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   align-items: center;
   gap: 10px;
   padding: 7px 12px;
-  border-radius: 10px;
-  background: var(--pa-dark-bg);
-  color: var(--pa-dark-ink);
-  border: 1px solid var(--pa-dark-border);
-  backdrop-filter: blur(10px);
+  border-radius: 2px;
+  background: var(--pm-panel);
+  color: var(--pm-ivory);
+  border: 1px solid var(--pm-line);
   pointer-events: auto;
   font-size: 0.88em;
 }
@@ -943,20 +1062,20 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 .pa-photo-bar {
   position: absolute;
   left: 50%;
-  bottom: 1.4em;
+  bottom: calc(var(--pm-band) + 1.4em);
   transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--pm-mat) - 24px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px 14px;
   padding: 10px 14px;
-  border-radius: 14px;
-  background: var(--pa-dark-bg);
-  color: var(--pa-dark-ink);
-  border: 1px solid var(--pa-dark-border);
-  backdrop-filter: blur(12px);
+  border-radius: 2px;
+  background: var(--pm-panel);
+  color: var(--pm-ivory);
+  border: 1px solid var(--pm-line);
   pointer-events: auto;
 }
 
@@ -968,35 +1087,50 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 
 .pa-photo-label {
   font-size: 0.78em;
-  color: var(--pa-dark-muted);
+  color: var(--pm-muted);
   white-space: nowrap;
 }
 
 .pa-seg {
   display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08);
-  gap: 2px;
+  border: 1px solid var(--pm-line);
+  border-radius: 2px;
 }
 
 .pa-seg button {
   min-height: 30px;
   padding: 0 9px;
-  border-radius: 6px;
   font-size: 0.84em;
-  color: var(--pa-dark-muted);
+  color: var(--pm-muted);
   white-space: nowrap;
 }
 
+.pa-seg button + button {
+  border-left: 1px solid var(--pm-line);
+}
+
 .pa-seg button:hover {
-  color: var(--pa-dark-ink);
+  color: var(--pm-ivory);
 }
 
 .pa-seg button[aria-pressed="true"] {
-  background: var(--pa-dark-surface-active);
-  color: #ffffff;
+  background: var(--pm-ivory);
+  color: #1a1715;
   font-weight: 600;
+}
+
+.pa-photo-hud kbd {
+  margin-left: 5px;
+  padding: 0;
+  min-width: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.72;
+}
+
+.pa-photo-hud .pa-slider {
+  width: 84px;
+  accent-color: var(--pm-ivory);
 }
 
 .pa-shutter {
@@ -1005,16 +1139,17 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   gap: 7px;
   min-height: 36px;
   padding: 0 15px;
-  border-radius: 9px;
-  background: #f4f5f3;
-  color: #14171a;
+  border: 1px solid #8b0029;
+  border-radius: 2px;
+  background: #8b0029;
+  color: #f6f1e7;
   font-size: 0.9em;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .pa-shutter:hover {
-  background: #ffffff;
+  background: #a10a35;
 }
 
 .pa-shutter svg {
@@ -1035,18 +1170,19 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   gap: 6px;
   min-height: 32px;
   padding: 0 10px;
-  border-radius: 7px;
-  background: var(--pa-dark-surface);
-  color: var(--pa-dark-ink);
+  border: 1px solid var(--pm-line);
+  border-radius: 2px;
+  color: var(--pm-ivory);
   font-size: 0.84em;
   white-space: nowrap;
 }
 
 .pa-photo-btn:hover {
-  background: var(--pa-dark-surface-active);
+  background: rgba(246, 241, 231, 0.14);
 }
 
-.pa-photo-hud.ui-hidden .pa-photo-grid,
+/* The grid and the postcard stay, because they belong to the composition. */
+.pa-photo-hud.ui-hidden .pa-pm-aim,
 .pa-photo-hud.ui-hidden .pa-photo-bar,
 .pa-photo-hud.ui-hidden .pa-photo-top-info {
   opacity: 0;
@@ -1072,15 +1208,11 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 }
 
 .pa-photo-saved {
-  position: absolute;
-  left: 50%;
-  top: 4.5em;
-  transform: translateX(-50%);
   padding: 7px 14px;
-  border-radius: 8px;
-  background: var(--pa-dark-bg);
-  color: var(--pa-dark-ink);
-  border: 1px solid var(--pa-dark-border);
+  border-radius: 2px;
+  background: var(--pm-panel);
+  color: var(--pm-ivory);
+  border: 1px solid var(--pm-line);
   font-size: 0.88em;
   opacity: 0;
   visibility: hidden;
@@ -1125,9 +1257,16 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   }
 
   .pa-photo-bar {
-    bottom: 0.75rem;
+    bottom: calc(var(--pm-band) + 0.75rem);
     padding: 8px 10px;
     gap: 8px;
+  }
+}
+
+/* The info line wraps here, so the badge moves below it. */
+@media (max-width: 600px) {
+  .pa-pm-center {
+    top: calc(var(--pm-mat) + 7.4em);
   }
 }
 
@@ -1137,5 +1276,12 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---- The phone camera uses the whole view, so nothing of the apps may cover it. */
+#ui:has(.ui.shooting) .pa-eta-toast,
+#ui:has(.ui.shooting) .pa-drawer,
+#ui:has(.ui.shooting) .pa-dock {
+  display: none;
 }
 `;

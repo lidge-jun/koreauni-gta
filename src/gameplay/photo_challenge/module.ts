@@ -155,7 +155,7 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
   let disposed = false;
   let unhookCameras: (() => void) | null = null;
   let unhookCue: (() => void) | null = null;
-  let suppressNextShutterCue = false;
+  let suppressShutterTicks = 0;
   let emittingOwnShutter = false;
   let hintTimerS = 0;
   const offWindow: (() => void)[] = [];
@@ -242,14 +242,15 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
 
       unhookCameras = registerCameraHooks((source) => {
         if (disposed) return;
-        suppressNextShutterCue = true;
+        // Camera modules emit 'shutter' either in a microtask or on the next render frame, so suppress across a few ticks.
+        suppressShutterTicks = 4;
         controller.capture(source);
       });
 
       unhookCue = onCue((c) => {
         if (disposed || c !== 'shutter' || emittingOwnShutter) return;
-        if (suppressNextShutterCue) {
-          suppressNextShutterCue = false;
+        if (suppressShutterTicks > 0) {
+          suppressShutterTicks = 0;
           return;
         }
         controller.capture('shutter_cue');
@@ -264,7 +265,7 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
     tick: {
       script({ tick }) {
         if (disposed) return;
-        suppressNextShutterCue = false;
+        if (suppressShutterTicks > 0) suppressShutterTicks--;
         controller.setTick(tick);
         const g = games.get(s) ?? null;
         if (g && g !== game) {
@@ -304,7 +305,7 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
     reset() {
       if (disposed) return;
       game = null;
-      suppressNextShutterCue = false;
+      suppressShutterTicks = 0;
       controller.reset();
     },
     dispose() {
@@ -315,7 +316,7 @@ export function createPhotoChallenge(s: Services, options: PhotoChallengeOptions
       unhookCue?.();
       unhookCue = null;
       for (const off of offWindow.splice(0)) off();
-      suppressNextShutterCue = false;
+      suppressShutterTicks = 0;
       game = null;
       controller.dispose();
       overlay.dispose();

@@ -478,5 +478,5 @@ test('21. dispose() frees every resource once, detaches the scene group and may 
 test('22. campusFlora is wired into src/app/modules.ts right after campusArchDetail', () => {
   const mods = readFileSync(new URL('src/app/modules.ts', ROOT_URL), 'utf8');
   assert.ok(mods.includes("import { createModule as campusFlora } from '../places/campus_flora/module.ts';"));
-  assert.ok(mods.includes('campusArchDetail, campusFlora, landmarkCraft'));
+  assert.ok(mods.includes('campusArchDetail, campusFlora, '));
 });

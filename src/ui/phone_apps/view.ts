@@ -1,9 +1,10 @@
 import type { Services } from '../../contracts/loop.ts';
 import { cue } from '../../audio/cues.ts';
+import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
 import { clock, won } from '../format.ts';
 import { ANAMCAR_FLEET, type AnamCarService } from './anamcar.ts';
 import type { BoardCategory, EverytimeFeed, FeedPost } from './everytime.ts';
-import { FILTER_PRESETS, TIME_PRESETS, type PhotoModeController } from './photo_mode.ts';
+import { FILTER_PRESETS, POSTCARD, TIME_PRESETS, vignetteStops, type FilterPresetId, type PhotoModeController, type TimePresetId } from './photo_mode.ts';
 import type { RadioWidget } from './radio_widget.ts';
 import { PHONE_APPS_CSS } from './styles.ts';
 
@@ -46,6 +47,12 @@ export const isTypingTarget = (target: EventTarget | null): boolean => {
   return Boolean((target as { isContentEditable?: boolean }).isContentEditable);
 };
 
+/** The zoom slider is an input too, but nobody types into it, so shortcuts keep working after it was used. */
+const takesText = (target: EventTarget | null): boolean =>
+  isTypingTarget(target) && (target as { type?: string }).type !== 'range';
+
+const FILTER_KEY = /^(?:Digit|Numpad)([1-9])$/;
+
 export interface ViewDeps {
   s: Services;
   host: HTMLElement;
@@ -58,6 +65,8 @@ export interface ViewDeps {
 
 const ETA_TOAST_DURATION_S = 4.6;
 const PHOTO_SAVED_DURATION_S = 2.6;
+/** How often the aim badge and the postcard caption follow the camera. */
+const PHOTO_LIVE_INTERVAL_S = 0.12;
 
 export class PhoneAppsView {
   readonly root: HTMLElement;
@@ -75,6 +84,7 @@ export class PhoneAppsView {
   #etaToastPost: FeedPost | null = null;
   #etaToastLeftS = 0;
   #photoSavedLeftS = 0;
+  #photoLiveLeftS = 0;
   #lastClock = '';
   #dragging = false;
   #lastPointerX = 0;
@@ -103,6 +113,17 @@ export class PhoneAppsView {
   readonly #photoBar: HTMLElement;
   readonly #photoFlash: HTMLElement;
   readonly #photoSaved: HTMLElement;
+  readonly #photoTone: HTMLElement;
+  readonly #photoGrid: HTMLElement;
+  readonly #photoPostcard: HTMLElement;
+  readonly #photoPlace: HTMLElement;
+  readonly #photoAim: HTMLElement;
+  readonly #timeButtons = new Map<TimePresetId, HTMLButtonElement>();
+  readonly #filterButtons = new Map<FilterPresetId, HTMLButtonElement>();
+  readonly #gridButton: HTMLButtonElement;
+  readonly #postcardButton: HTMLButtonElement;
+  readonly #fovSlider: HTMLInputElement;
+  readonly #shutterLabel: HTMLElement;
 
   constructor(deps: ViewDeps) {
     this.#deps = deps;
@@ -225,7 +246,14 @@ export class PhoneAppsView {
     // 5. Photo Mode Studio HUD
     this.#photoHud = el('div', 'pa-photo-hud');
     this.#photoDrag = el('div', 'pa-photo-drag');
-    const photoGrid = el('div', 'pa-photo-grid');
+    this.#photoTone = el('div', 'pa-pm-tone');
+    this.#photoGrid = el('div', 'pa-pm-grid');
+    this.#photoGrid.setAttribute('aria-hidden', 'true');
+    this.#photoPostcard = el('div', 'pa-pm-postcard');
+    this.#photoPlace = el('span', 'pa-pm-place');
+    const caption = el('div', 'pa-pm-caption');
+    caption.append(el('span', 'pa-pm-credit', POSTCARD.credit), this.#photoPlace);
+    this.#photoPostcard.append(el('div', 'pa-pm-window'), caption);
     const photoTop = el('div', 'pa-photo-top');
     this.#photoInfo = el('div', 'pa-photo-pill pa-photo-top-info');
     const photoTopActions = el('div', 'pa-photo-pill');
@@ -242,10 +270,18 @@ export class PhoneAppsView {
     photoTopActions.append(hideUiBtn, exitPhotoBtn);
     photoTop.append(this.#photoInfo, photoTopActions);
 
-    this.#photoBar = el('div', 'pa-photo-bar');
+    this.#gridButton = this.#photoToggle('그리드', 'G', () => { this.#deps.photo.toggleGrid(); });
+    this.#postcardButton = this.#photoToggle('엽서', 'F', () => { this.#deps.photo.togglePostcard(); });
+    this.#fovSlider = el('input', 'pa-slider');
+    this.#shutterLabel = el('span');
+    this.#photoBar = this.#buildPhotoBar();
     this.#photoFlash = el('div', 'pa-photo-flash');
-    this.#photoSaved = el('div', 'pa-photo-saved', 'PNG 사진 저장됨');
-    this.#photoHud.append(this.#photoDrag, photoGrid, photoTop, this.#photoBar, this.#photoSaved, this.#photoFlash);
+    this.#photoAim = el('div', 'pa-pm-aim');
+    this.#photoAim.setAttribute('role', 'status');
+    this.#photoSaved = el('div', 'pa-photo-saved', '사진 저장됨');
+    const photoCenter = el('div', 'pa-pm-center');
+    photoCenter.append(this.#photoAim, this.#photoSaved);
+    this.#photoHud.append(this.#photoDrag, this.#photoTone, this.#photoPostcard, this.#photoGrid, photoTop, photoCenter, this.#photoBar, this.#photoFlash);
 
     this.root.append(this.#dock, this.#etaToast, this.#radioToast, this.#drawer, this.#photoHud);
     document.head.append(this.#style);
@@ -352,11 +388,12 @@ export class PhoneAppsView {
         this.#syncDrawerVisibility();
       }
       this.#renderPhotoHud();
+      this.#updatePhotoLive();
       this.#renderToasts();
     };
 
     photo.onCapture = (shot) => {
-      this.#photoSaved.textContent = `PNG 저장됨 · ${shot.filename}`;
+      this.#photoSaved.textContent = `${shot.postcard ? '엽서' : '사진'} 저장됨 · ${shot.filename}`;
       this.#photoSavedLeftS = PHOTO_SAVED_DURATION_S;
       this.#photoFlash.classList.remove('on');
       void this.#photoFlash.offsetWidth;
@@ -367,6 +404,7 @@ export class PhoneAppsView {
 
     photo.onChange = () => {
       this.#renderPhotoHud();
+      this.#updatePhotoLive();
     };
 
     // Keyboard capture listener — runs cleanly and guards title/menus/inputs.
@@ -389,6 +427,17 @@ export class PhoneAppsView {
           e.stopImmediatePropagation();
           photo.toggleUiHidden();
           return;
+        }
+        if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !takesText(e.target)) {
+          const filter = FILTER_PRESETS[Number(FILTER_KEY.exec(e.code)?.[1] ?? 0) - 1];
+          if (filter || e.code === 'KeyG' || e.code === 'KeyF') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (filter) photo.setFilterPreset(filter.id);
+            else if (e.code === 'KeyG') photo.toggleGrid();
+            else photo.togglePostcard();
+            return;
+          }
         }
         if (
           e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' ||
@@ -417,6 +466,8 @@ export class PhoneAppsView {
       }
 
       if (e.code === 'KeyK' && !e.repeat && this.#deps.s.hud.screen === 'playing') {
+        // The phone camera also counts clicks as pictures, so the two cameras never run together.
+        if (this.#deps.host.querySelector?.('.ui.shooting')) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         photo.enter();
@@ -507,6 +558,10 @@ export class PhoneAppsView {
     if (this.#photoSavedLeftS > 0) {
       this.#photoSavedLeftS = Math.max(0, this.#photoSavedLeftS - dt);
       if (this.#photoSavedLeftS === 0) this.#photoSaved.classList.remove('on');
+    }
+    if (photo.active) {
+      this.#photoLiveLeftS -= dt;
+      if (this.#photoLiveLeftS <= 0) this.#updatePhotoLive();
     }
 
     const t = clock(s.environment.clockMinutes);
@@ -790,7 +845,7 @@ export class PhoneAppsView {
     const hero = el('section', 'pa-card');
     hero.append(
       el('h3', 'pa-post-title', '안암 포토 스튜디오'),
-      el('p', 'pa-post-body', '게임 일시정지 상태에서 자유 궤도 카메라, 시간대(주간·노을·야경), 필름 필터를 조절해 PNG로 즉시 저장합니다.'),
+      el('p', 'pa-post-body', '게임을 멈추고 카메라, 시간대, 필터를 골라 사진을 저장합니다. 엽서 프레임(F)을 켜면 장소와 시각이 적힌 엽서로 저장됩니다.'),
     );
     const launchBtn = el('button', 'pa-btn-pri', '포토 모드 시작 (K)');
     launchBtn.type = 'button';
@@ -813,7 +868,7 @@ export class PhoneAppsView {
       img.alt = `${shot.place}에서 찍은 사진`;
       const foot = el('figcaption', 'pa-shot-foot');
       foot.append(el('span', undefined, `${shot.place} · ${shot.at}`));
-      const dl = el('a', undefined, 'PNG 저장');
+      const dl = el('a', undefined, '저장');
       dl.href = shot.url;
       dl.download = shot.filename;
       foot.append(dl);
@@ -889,75 +944,123 @@ export class PhoneAppsView {
     this.#body.append(list);
   }
 
-  #renderPhotoHud(): void {
-    const { photo, s } = this.#deps;
-    this.#photoHud.classList.toggle('on', photo.active);
-    this.#photoHud.classList.toggle('ui-hidden', photo.uiHidden);
-    this.#photoSaved.classList.toggle('on', photo.active && this.#photoSavedLeftS > 0);
-    if (!photo.active) return;
+  #photoToggle(label: string, key: string, onClick: () => void): HTMLButtonElement {
+    const b = el('button');
+    b.type = 'button';
+    b.setAttribute('aria-keyshortcuts', key);
+    b.append(el('span', undefined, label), el('kbd', undefined, key));
+    b.addEventListener('click', onClick);
+    return b;
+  }
 
-    this.#photoInfo.textContent = `포토 모드 · ${clock(s.environment.clockMinutes)} · FOV ${photo.fov}° · WASD 이동 · 드래그 회전 · 휠 줌`;
+  /** Built once. #renderPhotoHud() only updates states, so a slider drag or keyboard focus is never cut off. */
+  #buildPhotoBar(): HTMLElement {
+    const { photo } = this.#deps;
+    const bar = el('div', 'pa-photo-bar');
 
-    this.#photoBar.replaceChildren();
-
-    // Time presets
     const timeGroup = el('div', 'pa-photo-group');
     timeGroup.append(el('span', 'pa-photo-label', '시간대'));
     const timeSeg = el('div', 'pa-seg');
     for (const preset of TIME_PRESETS) {
       const b = el('button', undefined, preset.label);
       b.type = 'button';
-      b.setAttribute('aria-pressed', String(photo.timePreset === preset.id));
       b.addEventListener('click', () => {
         photo.setTimePreset(preset.id);
       });
+      this.#timeButtons.set(preset.id, b);
       timeSeg.append(b);
     }
     timeGroup.append(timeSeg);
 
-    // Filter presets
     const filterGroup = el('div', 'pa-photo-group');
     filterGroup.append(el('span', 'pa-photo-label', '필터'));
     const filterSeg = el('div', 'pa-seg');
-    for (const preset of FILTER_PRESETS) {
-      const b = el('button', undefined, preset.label);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(photo.filterPreset === preset.id));
-      b.addEventListener('click', () => {
-        photo.setFilterPreset(preset.id);
-      });
+    for (const [i, preset] of FILTER_PRESETS.entries()) {
+      const b = this.#photoToggle(preset.label, String(i + 1), () => { photo.setFilterPreset(preset.id); });
+      this.#filterButtons.set(preset.id, b);
       filterSeg.append(b);
     }
     filterGroup.append(filterSeg);
 
-    // FOV slider
+    const frameGroup = el('div', 'pa-photo-group');
+    const frameSeg = el('div', 'pa-seg');
+    frameSeg.append(this.#gridButton, this.#postcardButton);
+    frameGroup.append(el('span', 'pa-photo-label', '구도'), frameSeg);
+
     const fovGroup = el('div', 'pa-photo-group');
     fovGroup.append(el('span', 'pa-photo-label', '화각'));
-    const fovSlider = el('input', 'pa-slider');
-    fovSlider.type = 'range';
-    fovSlider.min = '28';
-    fovSlider.max = '85';
-    fovSlider.value = String(photo.fov);
-    fovSlider.style.width = '76px';
-    fovSlider.setAttribute('aria-label', '카메라 화각');
-    fovSlider.addEventListener('input', () => {
-      photo.setFov(Number(fovSlider.value));
+    const slider = this.#fovSlider;
+    slider.type = 'range';
+    slider.min = '28';
+    slider.max = '85';
+    slider.setAttribute('aria-label', '카메라 화각');
+    slider.addEventListener('input', () => {
+      photo.setFov(Number(slider.value));
     });
-    fovGroup.append(fovSlider);
+    fovGroup.append(slider);
 
-    // Capture button
     const shutter = el('button', 'pa-shutter');
     shutter.type = 'button';
-    shutter.append(svgIcon(ICON_PATHS.camera), el('span', undefined, `PNG 촬영 (Space)${photo.photos.length ? ` · ${photo.photos.length}` : ''}`));
+    shutter.append(svgIcon(ICON_PATHS.camera), this.#shutterLabel);
     shutter.addEventListener('click', () => {
       photo.requestCapture();
     });
 
-    this.#photoBar.append(timeGroup, filterGroup, fovGroup, shutter);
+    bar.append(timeGroup, filterGroup, frameGroup, fovGroup, shutter);
+    return bar;
+  }
+
+  #renderPhotoHud(): void {
+    const { photo, s } = this.#deps;
+    this.#photoHud.classList.toggle('on', photo.active);
+    this.#photoHud.classList.toggle('ui-hidden', photo.uiHidden);
+    this.#photoHud.classList.toggle('postcard', photo.postcardEnabled);
+    this.#photoGrid.classList.toggle('on', photo.gridEnabled);
+    this.#photoPostcard.classList.toggle('on', photo.postcardEnabled);
+    this.#photoSaved.classList.toggle('on', photo.active && this.#photoSavedLeftS > 0);
+    if (!photo.active) return;
+
+    this.#photoInfo.textContent = `포토 모드 · ${clock(s.environment.clockMinutes)} · FOV ${photo.fov}° · WASD 이동 · 드래그 회전 · 휠 줌`;
+
+    for (const [id, b] of this.#timeButtons) b.setAttribute('aria-pressed', String(photo.timePreset === id));
+    for (const [id, b] of this.#filterButtons) b.setAttribute('aria-pressed', String(photo.filterPreset === id));
+    this.#gridButton.setAttribute('aria-pressed', String(photo.gridEnabled));
+    this.#postcardButton.setAttribute('aria-pressed', String(photo.postcardEnabled));
+    this.#fovSlider.value = String(photo.fov);
+    this.#shutterLabel.textContent = `촬영 (Space)${photo.photos.length ? ` · ${photo.photos.length}` : ''}`;
+
+    // Same gradient as the saved picture, so the corners look the same before and after the shutter.
+    const preset = FILTER_PRESETS.find((p) => p.id === photo.filterPreset);
+    const stops = preset ? vignetteStops(preset) : null;
+    this.#photoTone.style.background = stops ? `radial-gradient(circle farthest-corner, ${stops.inner} 34vmin, ${stops.outer} 112%)` : '';
+  }
+
+  /** Parts that follow the camera: the postcard caption and the landmark badge. */
+  #updatePhotoLive(): void {
+    const { photo, s } = this.#deps;
+    this.#photoLiveLeftS = PHOTO_LIVE_INTERVAL_S;
+    if (photo.active && photo.postcardEnabled) {
+      const { place, at } = photo.caption();
+      this.#photoPlace.textContent = `${place} · ${at}`;
+    }
+
+    // photo_challenge judges the picture itself, so the badge always names the landmark the shutter would record.
+    const challenge = photo.active ? photoChallengeOf(s) : null;
+    const landmark = challenge?.preview().bestMatch?.landmark ?? null;
+    this.#photoAim.classList.toggle('on', landmark !== null);
+    if (!challenge || !landmark) return;
+    const done = challenge.hasStamp(landmark.id);
+    const label = done ? `✓ 안암 12경 · ${landmark.name}` : `안암 12경 조준 · ${landmark.name}`;
+    this.#photoAim.classList.toggle('done', done);
+    if (this.#photoAim.textContent !== label) this.#photoAim.textContent = label;
   }
 
   dispose(): void {
     for (const off of this.#off.splice(0)) off();
+    const { photo } = this.#deps;
+    photo.onStateChange = () => {};
+    photo.onCapture = () => {};
+    photo.onChange = () => {};
     this.#deps.host.classList.remove('pa-photo-active');
     this.root.remove();
     this.#style.remove();
