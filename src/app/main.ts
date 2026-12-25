@@ -38,7 +38,7 @@ const LABELS: Readonly<Record<string, string>> = {
   sim: '안암 교통·군중 시뮬레이션 깨우는 중',
   medice: '안암병원·아이스링크 준비 중',
   gameplay: '미션·활동 데이터 불러오는 중',
-  dynamic_events: '안암·참살이·법후·병원 동네 돌발 이벤트 27종 준비 중',
+  dynamic_events: '캠퍼스·안암·참살이·법후·병원 돌발 이벤트 33종 준비 중',
   ku_activities: '고려대 시그니처 미니게임·활동 5종 준비 중',
   city: '참살이길·안암동 거리·간판 생성 중',
   campus: '정문·본관·중앙광장 불러오는 중',

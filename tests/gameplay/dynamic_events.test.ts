@@ -3,9 +3,11 @@
  * walks, drives, talks, shoves and takes pictures with the same keys as a person. Needs public/data only.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { after, test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { PerspectiveCamera, Scene } from 'three/webgpu';
+import { allHabitatSpots, DOG_SPECS } from '../../src/actors/campus_animals/catalog.ts';
 import { createCamera } from '../../src/app/camera.ts';
 import { createEntityStore } from '../../src/app/entities.ts';
 import { createEnvironment } from '../../src/app/environment.ts';
@@ -23,6 +25,10 @@ import type { GameEvents } from '../../src/contracts/events.ts';
 import { emptyHud } from '../../src/contracts/hud.ts';
 import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
+import { JOB_SPOTS, PRESS_SITES } from '../../src/gameplay/campus_jobs/catalog.ts';
+import { QUIZ_SPOTS } from '../../src/gameplay/campus_quiz/index.ts';
+import { STOPS } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
+import { SPORT_SPOTS } from '../../src/gameplay/campus_sports/catalog.ts';
 import { checkContent } from '../../src/gameplay/content.ts';
 import type { Content } from '../../src/gameplay/content.ts';
 import { checkCatalog, EVENT_COUNT, failsOf, inSeason, MOST_ACTIVE, pointsAt, TRIGGER_M, within, ZONES } from '../../src/gameplay/dynamic_events/catalog.ts';
@@ -36,10 +42,18 @@ import type { Surface } from '../../src/contracts/world.ts';
 import { contentSpecs, createGameplay } from '../../src/gameplay/module.ts';
 import { inspect, restart } from '../../src/gameplay/inspect.ts';
 import { openWay } from '../../src/gameplay/kit.ts';
+import { allInteractionPoints } from '../../src/gameplay/world_interactions/catalog.ts';
 import { createInput } from '../../src/input/keyboard.ts';
 import { createModule as physicsModule } from '../../src/physics/module.ts';
+import { SHELTER_SITES } from '../../src/places/anam_bus_shelters/sites.ts';
+import { STALL_SITES } from '../../src/places/anam_food_stalls/sites.ts';
 import { site as centralPlaza } from '../../src/places/campus/generated/central_plaza.ts';
 import { toGame } from '../../src/places/campus/landmark.ts';
+import { BOARD_SITES } from '../../src/places/campus_boards/sites.ts';
+import { CLOCK_SITES } from '../../src/places/campus_clocks/sites.ts';
+import { CHEER_SPOT } from '../../src/places/campus_festival/sites.ts';
+import { allCampusMonumentSites } from '../../src/places/campus_monuments/sites.ts';
+import { VIEW_SITES } from '../../src/places/campus_viewpoints/index.ts';
 import { sizeOf, STANDS } from '../../src/places/chamsari_life/sites.ts';
 import { STANDS as HEROES } from '../../src/places/tripo_heroes/sites.ts';
 import { createSimModule } from '../../src/sim/module.ts';
@@ -61,12 +75,12 @@ function kerb(x: number, z: number): { edge: number; middle: number; width: numb
 const spots = (d: EventDef): [string, EventSpot][] => Object.entries(d.spots);
 const nextTo = (x: number, z: number, r: number): string | null => { for (let i = 0; i < 16; i++) for (const k of [0, r]) { const b = world.buildingAt(x + Math.sin(i / 16 * Math.PI * 2) * k, z + Math.cos(i / 16 * Math.PI * 2) * k); if (b) return b.name ?? b.id; } return null; };
 
-test('there are 27 events: 7 on Chamsari-gil, 6 around the gate and the junction, 6 behind the law school, 6 at the hospital and 2 on campus', () => {
-  assert.equal(events.length, EVENT_COUNT); assert.deepEqual(events.map((d) => d.no), Array.from({ length: 27 }, (_, i) => i + 1));
-  assert.deepEqual(Object.fromEntries(Object.keys(ZONES).map((z) => [z, events.filter((d) => d.zone === z).length])), { chamsari: 7, godae: 6, beophu: 6, hospital: 6, campus: 2 });
+test('there are 33 events: 7 on Chamsari-gil, 6 around the gate and the junction, 6 behind the law school, 6 at the hospital and 8 on campus', () => {
+  assert.equal(events.length, EVENT_COUNT); assert.deepEqual(events.map((d) => d.no), Array.from({ length: EVENT_COUNT }, (_, i) => i + 1));
+  assert.deepEqual(Object.fromEntries(Object.keys(ZONES).map((z) => [z, events.filter((d) => d.zone === z).length])), { chamsari: 7, godae: 6, beophu: 6, hospital: 6, campus: 8 });
   for (const d of events) assert.ok(d.steps.length > 0 && d.success.length > 0 && failsOf(d).every((r) => d.fail[r]), d.id);
 });
-test('every spot of all 27 events lies on open ground outside buildings, people off the carriageway and vehicles clear of its middle', () => {
+test('every spot of all events lies on open ground outside buildings, people off the carriageway and vehicles clear of its middle', () => {
   const bad: string[] = []; let n = 0;
   for (const d of events) for (const [name, q] of spots(d)) {
     n++; const at = d.id + '.' + name + ' (' + q.x + ', ' + q.z + ')', g = world.ground(q.x, q.z), k = kerb(q.x, q.z), wall = nextTo(q.x, q.z, q.on === 'lane' ? 1 : 0.45);
@@ -76,6 +90,25 @@ test('every spot of all 27 events lies on open ground outside buildings, people 
     if (q.on === 'walk' && k.edge < 0) bad.push(at + ' stands ' + (-k.edge).toFixed(2) + ' m inside a carriageway'); if (q.on === 'lane' && (k.middle < Math.max(1.19, k.width * 0.2 - 0.01) || k.edge < -2.95)) bad.push(at + ' blocks the middle of a road, ' + k.middle.toFixed(2) + ' m of ' + k.width);
   }
   assert.deepEqual(bad, []); assert.equal(n, events.reduce((k, d) => k + Object.keys(d.spots).length, 0)); assert.ok(n > EVENT_COUNT * 5, n + ' spots');
+});
+test('the first 27 events are what they were before the campus got its own six', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 27))).digest('hex'), 'b96b64defa2eb3f14794465b62f8c8cc7f4e7612c801ca0d800529ada8470d15');
+  assert.deepEqual(events.slice(27).map((d) => [d.no, d.id, d.zone]), [[28, 'cp-coffee-cart', 'campus'], [29, 'cp-midterm-notes', 'campus'], [30, 'cp-inchon-strings', 'campus'], [31, 'cp-hana-club-flyer', 'campus'], [32, 'cp-aegineung-cat', 'campus'], [33, 'cp-minju-night-cheer', 'campus']]);
+});
+test('the new campus events keep 3.5 m from whatever else stands or answers E on campus, and room to walk past', () => {
+  type Mark = readonly [id: string, x: number, z: number]; const mark = (group: string, l: readonly { id: string; x: number; z: number }[]): Mark[] => l.map((q) => [group + ' ' + q.id, q.x, q.z]), bad: string[] = [];
+  const near: Mark[] = [...mark('board', BOARD_SITES), ...BOARD_SITES.map((q): Mark => ['reader of ' + q.id, q.x + Math.sin(q.yaw) * 2, q.z + Math.cos(q.yaw) * 2]), ...mark('clock', CLOCK_SITES), ...mark('viewpoint', VIEW_SITES), ...mark('stall', STALL_SITES), ...mark('shelter', SHELTER_SITES), ...mark('monument', allCampusMonumentSites()), ['cheer stage', CHEER_SPOT[0], CHEER_SPOT[1]],
+    ...[...QUIZ_SPOTS, ...STOPS, ...JOB_SPOTS, ...PRESS_SITES, ...allInteractionPoints(), ...allHabitatSpots()].map((q): Mark => [q.id, q.at[0], q.at[1]]), ...SPORT_SPOTS.map((q): Mark => [q.kind, q.at[0], q.at[1]]), ...DOG_SPECS.flatMap((q) => [q.home, ...q.patrol].map((p): Mark => [q.id, p[0], p[1]])), ...events.slice(0, 27).flatMap((d) => spots(d).map(([n, q]): Mark => [d.id + '.' + n, q.x, q.z]))];
+  assert.ok(near.length > 300, near.length + ' marks'); assert.ok(near.every(([, x, z]) => Number.isFinite(x) && Number.isFinite(z)));
+  for (const d of events.slice(27)) for (const [n, q] of spots(d)) {
+    assert.equal(q.on, 'walk'); for (const [id, x, z] of near) { const m = Math.hypot(x - q.x, z - q.z); if (m < 3.5) bad.push(d.id + '.' + n + ' is ' + m.toFixed(2) + ' m from ' + id); } if (kerb(q.x, q.z).edge < 0.8) bad.push(d.id + '.' + n + ' stands at the kerb');
+    const c = d.cast.find((k) => k.at === n && k.pace); if (c) { const to = d.spots[c.pace!], m = Math.hypot(to.x - q.x, to.z - q.z); for (let i = 0; i <= m; i += 0.4) { const x = q.x + (to.x - q.x) * i / m, z = q.z + (to.z - q.z) * i / m, g = world.ground(x, z); if (!g || g.placeId !== null || g.surface === 'water' || g.surface === 'stairs' || nextTo(x, z, 0.45) || kerb(x, z).edge < 0) bad.push(d.id + '.' + c.id + ' cannot walk at ' + x.toFixed(1) + ', ' + z.toFixed(1)); } }
+  }
+  const starts = events.map((d) => ({ d, q: d.spots[d.at] })); for (const a of starts.slice(27)) for (const b of starts) if (a !== b && Math.hypot(a.q.x - b.q.x, a.q.z - b.q.z) < APART_M) bad.push(a.d.id + ' starts beside ' + b.d.id); assert.deepEqual(bad, []);
+});
+test('the campus has something to offer from morning to night, and the cat waits for rain only', () => {
+  const open = (minutes: number, weather: Weather): string[] => events.filter((d) => d.no > 27 && inSeason(d.when, { clockMinutes: minutes, weather })).map((d) => d.id);
+  assert.deepEqual(open(540, 'clear'), ['cp-coffee-cart']); assert.deepEqual(open(720, 'cloudy'), ['cp-coffee-cart', 'cp-midterm-notes', 'cp-hana-club-flyer']); assert.deepEqual(open(1080, 'clear'), ['cp-midterm-notes', 'cp-inchon-strings']); assert.deepEqual(open(1260, 'clear'), ['cp-minju-night-cheer']); for (let h = 0; h < 24; h++) assert.deepEqual(open(h * 60, 'rain'), ['cp-aegineung-cat']);
 });
 test('nobody stands inside the furniture of the street, and everybody can be reached on foot', () => {
   const bad: string[] = [], stands = [...STANDS.map((q) => ({ x: q.x, z: q.z, r: Math.min(...sizeOf(q.model).slice(0, 2)) + 0.15, id: q.id })), ...HEROES.filter((q) => q.fixedY === null).map((q) => ({ x: q.x, z: q.z, r: 0.9, id: q.id }))];
@@ -107,7 +140,7 @@ test('time limits leave room for the way: on foot without sprinting all the time
 
 test('a damaged file is refused with the name of the event and the reason', () => {
   const broken = (f: (r: ReturnType<typeof raw>) => void, why: RegExp): void => { const r = raw(); f(r); assert.throws(() => checkCatalog(r), why); }, any = (v: unknown): Record<string, any> => v as Record<string, any>;
-  broken((r) => { r.events.pop(); }, /27 events/); broken((r) => { any(r.events[0]).id = r.events[1].id; }, /own ids/); broken((r) => { any(r.events[0]).at = 'nowhere'; }, /cs-busking: at points at the unknown spot/); broken((r) => { any(r.events[3].steps[0]).do = 'dance'; }, /cs-drunk-quarrel: step 1: unknown step 'dance'/);
+  broken((r) => { r.events.pop(); }, new RegExp(EVENT_COUNT + ' events')); broken((r) => { any(r.events[0]).id = r.events[1].id; }, /own ids/); broken((r) => { any(r.events[0]).at = 'nowhere'; }, /cs-busking: at points at the unknown spot/); broken((r) => { any(r.events[3].steps[0]).do = 'dance'; }, /cs-drunk-quarrel: step 1: unknown step 'dance'/);
   broken((r) => { delete any(r.events[14].fail).escaped; }, /wr-parcel-thief: no line for the failure 'escaped'/); broken((r) => { any(r.events[2].cast[0]).as = 'dragon'; }, /unknown archetype 'dragon'/); broken((r) => { any(r.events[4].when).hours = []; }, /when\.hours/); broken((r) => { any(r.events[4].when).weather = ['hail']; }, /weather/);
   broken((r) => { any(r.events[20].steps[0]).who = ['nurse']; }, /only a wheelchair can be pushed/); broken((r) => { any(r.events[1].props).push({ kind: 'amp' }); }, /either at or on/); broken((r) => { any(r.events[1].reward).money = 0; }, /reward needs/); assert.throws(() => checkCatalog(null), /version 1/); assert.throws(() => checkCatalog({ version: 2, events: [] }), /version 1/);
 });
@@ -134,7 +167,8 @@ interface Town { s: Services; d(): Director; run(id: string): EventRun; step(n: 
 const done = (id: string): [string, SaveV1['missions'][string]] => [id, { state: 'done', step: 0, best: 1 }];
 /** Starts in free play: the opening and every part of the story that begins by itself are behind the player. */
 const freePlay = (at: { x: number; z: number }, clock: number, over: Partial<SaveV1['player']> = {}, progress: Record<string, number> = {}): SaveV1 => ({ version: 1, seed: 7, savedAt: '2026-12-25T00:00:00.000Z', clockMinutes: clock, player: { position: { x: at.x, y: world.ground(at.x, at.z)?.y ?? 0, z: at.z }, yaw: 0, health: 100, money: 20000, credits: 10, warningPoints: 0, ...over }, missions: Object.fromEntries([...all.missions, { id: 'opening' }].map((m) => done(m.id))), collectibles: [], unlockedRespawns: [], progress });
-const open: Town[] = []; after(() => { for (const t of open) for (const m of [...t.modules].reverse()) m.dispose(); });
+// A town takes about 40 MB: it goes with its test, or the heap is full before the last event.
+const open: Town[] = []; afterEach(() => { for (const t of open.splice(0)) for (const m of [...t.modules].reverse()) m.dispose(); });
 async function town(at: { x: number; z: number }, o: { clock?: number; weather?: Weather; live?: boolean; player?: Partial<SaveV1['player']>; progress?: Record<string, number>; catalog?: () => unknown } = {}): Promise<Town> {
   const seed = 7, random = createRandom(seed), errors: string[] = [], storage = new Map<string, string>(), fail = (w: string, e: unknown): void => { if (errors.length < 20) errors.push(w + ': ' + (e instanceof Error ? e.stack : String(e))); }, input = createInput(), entities = createEntityStore(), bus = createEventBus(fail), environment = createEnvironment();
   const none = <T>(name: string): T => new Proxy({}, { get(_, k) { throw new Error(name + '.' + String(k) + ' is not available without a screen'); } }) as T, places = createPlaces(() => s, fail);
@@ -242,14 +276,15 @@ test('too slow, too rough and too far away: every kind of loss ends the event wi
   await ends('ph-prescription', 'time', async (t, r, me) => { await accept(r, me); await t.step(60); assert.ok(t.s.hud.timer && t.s.hud.objective && t.s.hud.route, 'task, clock and way are on screen'); await wait(t, r); });
   const left = await ends('ph-prescription', 'left', async (t, r, me) => { await accept(r, me); await t.step(30); assert.ok(r.carrying); await t.at(-140, -100); await t.step(4); }); assert.ok(left.log.some((x) => x.k === 'crime.reported' && x.e.kind === 'theft'), 'running off with the medicine is theft');
   await ends('cs-busking', 'offbeat', async (t, r, me) => { await accept(r, me); await wait(t, r); }); await ends('cs-flyer-battle', 'rival', async (t, r, me) => { await accept(r, me); await wait(t, r); });
-  await ends('wr-parcel-thief', 'escaped', wait);
+  await ends('wr-parcel-thief', 'escaped', wait); await ends('cp-hana-club-flyer', 'rival', async (t, r, me) => { await accept(r, me); await wait(t, r); }); await ends('cp-inchon-strings', 'offbeat', async (t, r, me) => { await accept(r, me); await wait(t, r); });
+  await ends('cp-midterm-notes', 'time', async (t, r, me) => { await accept(r, me); await wait(t, r); }); await ends('cp-aegineung-cat', 'left', async (t, r, me) => { for (let i = 0; i < 600 && r.step?.do === 'tame'; i++) if (!(await me.use())) { if (me.gap(r.stage.target!.at) > 2.1) await me.toward(r.stage.target!.at, false); else await t.step(5); } assert.equal(r.step?.do, 'carry'); await t.at(-140, -100); await t.step(4); });
   await ends('cs-delivery-spill', 'broken', async (t, r, me) => { for (let i = 0; i < 600 && r.step?.do === 'gather'; i++) if (!(await me.use())) await me.toward(r.stage.target!.at, true); for (let i = 0; i < 200 && r.phase !== 'over'; i++) { me.face({ x: me.me.position.x + (i % 40 < 20 ? 0.2 : -0.2), z: me.me.position.z + (i % 40 < 20 ? 5 : -5) }); t.s.input.inject('moveForward', 1, 8); t.s.input.inject('sprint', 1, 8); await t.step(8); } });
   await ends('cs-photo-couple', 'blurred', async (t, r, me) => { await accept(r, me); for (let i = 0; i < 600 && r.phase !== 'over'; i++) { me.face({ x: 2 * me.me.position.x - r.where('girl').x, z: 2 * me.me.position.z - r.where('girl').z }); await t.step(2); await me.use(); } });
   await ends('gs-dawn-coffee', 'downed', async (t, r, me) => { await accept(r, me); await t.step(30); t.s.events.emit('entity.damaged', { target: me.me.id, source: null, amount: 200, cause: 'fall' }); await t.step(4); });
 });
 test('noise belongs to some events: a shout is a beat for the cheer squad and frightens the cat', async () => {
-  const a = await start('gd-cheer'), me = new Person(a.t, a.r); for (let i = 0; i < 300 && a.r.phase === 'live'; i++) if (!(await me.use())) await me.toward(a.r.stage.target!.at, false); for (let i = 0; i < 600 && a.r.stage.gauge?.label !== '지금!'; i++) await a.t.step(1); await a.t.press('megaphone'); await a.t.step(2); assert.ok(a.t.log.some((x) => x.k === 'crowd.startled')); assert.match(a.r.stage.goal!, / 1\//);
-  const b = await start('cs-cat-beojji'), you = new Person(b.t, b.r); for (let i = 0; i < 300 && b.r.phase === 'live'; i++) await you.toward(b.r.stage.target!.at, false); await b.t.press('megaphone'); await b.t.step(3); assert.ok((b.r.stage.gauge?.value ?? 1) < 1, 'the cat minds'); assert.deepEqual([...a.t.errors, ...b.t.errors], []);
+  for (const id of ['gd-cheer', 'cp-minju-night-cheer']) { const a = await start(id), me = new Person(a.t, a.r); for (let i = 0; i < 300 && a.r.phase === 'live'; i++) if (!(await me.use())) await me.toward(a.r.stage.target!.at, false); for (let i = 0; i < 600 && a.r.stage.gauge?.label !== '지금!'; i++) await a.t.step(1); await a.t.press('megaphone'); await a.t.step(2); assert.ok(a.t.log.some((x) => x.k === 'crowd.startled')); assert.match(a.r.stage.goal!, / 1\//, id); assert.deepEqual(a.t.errors, []); }
+  const b = await start('cs-cat-beojji'), you = new Person(b.t, b.r); for (let i = 0; i < 300 && b.r.phase === 'live'; i++) await you.toward(b.r.stage.target!.at, false); await b.t.press('megaphone'); await b.t.step(3); assert.ok((b.r.stage.gauge?.value ?? 1) < 1, 'the cat minds'); assert.deepEqual(b.t.errors, []);
 });
 test('the task runs on the same screen as everything else', async () => {
   const { t, r } = await start('cs-drunk-quarrel'), me = new Person(t, r); for (let i = 0; i < 300 && r.phase === 'live'; i++) if (!(await me.use())) await me.toward(r.stage.target!.at, false); await t.step(2); const { hud } = t.s; assert.ok(hud.objective?.startsWith('취객')); assert.equal(hud.gauge?.label, '진정'); assert.ok(hud.timer!.remainingS < 75); assert.equal(hud.markers.filter((m) => m.kind === 'objective').length, 1); assert.deepEqual(t.errors, []);
@@ -264,5 +299,5 @@ test('a second success pays money and fame but no credits, and starting over lea
   await t.at(d.spots.elder.x + 4, d.spots.elder.z); restart(7); await t.step(3); for (const k of Object.values(EntityKind)) for (const e of t.s.entities.all(k)) assert.ok(!e.tags.has('event')); await t.step(60); assert.equal(t.d().runs.length, 0, 'the saved street remembers its rest'); assert.equal(inspect().progress.fame, 30 + d.reward.fame, 'the good name was saved'); t.modules.find((m) => m.name === 'dynamic_events')!.reset!(1); assert.equal(directorOf(t.s), null); await t.step(30); assert.equal(t.run(d.id).phase, 'live', 'a new game starts fresh'); assert.deepEqual(t.errors, []);
 });
 test('real traffic and the crowd keep running next to the events', async () => {
-  for (const id of ['cs-cat-beojji', 'hp-wheelchair', 'og-crossing']) { const { t, r } = await start(id, { live: true }), before = t.s.sim.stateHash(); await t.step(240); assert.notEqual(t.s.sim.stateHash(), before, id + ': the simulation moves on'); assert.ok([...t.s.entities.all(EntityKind.Ped)].some((e) => e.authority === 'sim'), 'people walk about'); assert.notEqual(r.outcome?.ok, false); assert.deepEqual(t.errors, [], id); }
+  for (const id of ['cs-cat-beojji', 'hp-wheelchair', 'og-crossing', 'cp-hana-club-flyer']) { const { t, r } = await start(id, { live: true }), before = t.s.sim.stateHash(); await t.step(240); assert.notEqual(t.s.sim.stateHash(), before, id + ': the simulation moves on'); assert.ok([...t.s.entities.all(EntityKind.Ped)].some((e) => e.authority === 'sim'), 'people walk about'); assert.notEqual(r.outcome?.ok, false); assert.deepEqual(t.errors, [], id); }
 });

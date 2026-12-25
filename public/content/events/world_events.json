@@ -1088,6 +1088,287 @@
    ],
    "success": [["과대표","여섯 명 다 눈 떴다! 기적이야!"],["졸업생","졸업보다 이게 더 어렵네."]],
    "fail": {"hurt":["주민","도와 달랬더니 사람을 치네! 그만 가세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["과대표","대여한 학사모 반납 시간이에요..."],"left":["과대표","사진사가 또 도망갔어!"],"lost":["딴 데 보는 졸업생","비둘기가 더 재밌는데..."],"blurred":["과대표","전부 비둘기만 나왔는데요?"]}
+  },
+  {
+   "id": "cp-coffee-cart",
+   "no": 28,
+   "zone": "campus",
+   "title": "시험기간 응원 커피차",
+   "notice": "졸업한 선배들이 정문 안쪽에 무료 커피차를 세웠습니다",
+   "at": "cart",
+   "when": {"hours":[[480,1020]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 110,
+   "reward": {"money":4500,"credits":0,"fame":6},
+   "spots": {
+    "cart": {"x":-26.5,"z":37.5,"on":"walk"},
+    "sign": {"x":-28.6,"z":38.4,"on":"walk"},
+    "tray": {"x":-25.6,"z":39.2,"on":"walk"},
+    "q1": {"x":-24.4,"z":35.4,"on":"walk"},
+    "q2": {"x":-23.2,"z":34.4,"on":"walk"},
+    "q3": {"x":-22,"z":33.4,"on":"walk"},
+    "d1": {"x":-31,"z":28,"on":"walk"},
+    "d2": {"x":-42.5,"z":39,"on":"walk"},
+    "d3": {"x":-19.5,"z":46,"on":"walk"}
+   },
+   "cast": [
+    {"id":"cart","name":"커피차 선배","as":"resident","at":"cart","face":"q1"},
+    {"id":"q1","name":"줄 선 새내기","as":"studentB","at":"q1","face":"cart"},
+    {"id":"q2","name":"밤새운 복학생","as":"studentC","at":"q2","face":"cart"},
+    {"id":"q3","name":"텀블러 챙겨 온 학생","as":"studentD","at":"q3","face":"cart"},
+    {"id":"d1","name":"요약본 외우는 학생","as":"studentA","at":"d1"},
+    {"id":"d2","name":"조별과제 조장","as":"studentC","at":"d2"},
+    {"id":"d3","name":"눈 뜨고 자는 학생","as":"studentD","at":"d3"}
+   ],
+   "props": [
+    {"kind":"sign","at":"sign","face":"q1","solid":true},
+    {"kind":"coffee","at":"tray"}
+   ],
+   "barks": [
+    ["cart","시험기간이지? 한 잔씩 가져가요, 공짜야!"],
+    ["q2","어제 산 커피가 아직 안 끝났는데 또 받아도 되나요?"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"커피차 선배와 이야기하기","with":"cart","ask":"일손 돕기","lines":[["커피차 선배","저쪽 세 명은 책에서 눈을 못 떼서 줄도 못 서. 네가 좀 갖다줄래?"]]},
+    {"do":"talk","goal":"줄 선 새내기에게 양해 구하기","with":"q1","ask":"먼저 가져가도 되는지 묻기","lines":[["줄 선 새내기","그럼요. 여기 서 있는 동안은 공부 안 해도 되잖아요."]]},
+    {"do":"carry","goal":"식기 전에 커피 세 잔 나눠주기","hint":"달리면 조금씩 넘칩니다","item":"coffee","to":["d1","d2","d3"],"ask":"커피 건네기","limitS":90,"care":{"label":"커피","run":0.022,"bump":0.2}}
+   ],
+   "success": [["커피차 선배","고생했어. 졸업하면 너도 한 대 보내. 할부 되더라."]],
+   "fail": {"hurt":["커피차 선배","커피 나눠주는 자리에서 주먹을 나누면 어떡해!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["커피차 선배","다 식었네. 아이스였던 걸로 하자."],"left":["커피차 선배","쟁반은 두고 가야지!"],"broken":["눈 뜨고 자는 학생","빈 컵이네요. 향으로 깨 볼게요."]}
+  },
+  {
+   "id": "cp-midterm-notes",
+   "no": 29,
+   "zone": "campus",
+   "title": "중앙도서관 앞 날아간 필기",
+   "notice": "전공 필기 네 장이 바람을 타고 잔디밭으로 흩어졌습니다",
+   "at": "owner",
+   "when": {"hours":[[660,1110]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4000,"credits":0,"fame":6},
+   "spots": {
+    "owner": {"x":9.3,"z":-252.8,"on":"walk"},
+    "bag": {"x":10.2,"z":-253.9,"on":"walk"},
+    "pal": {"x":7.5,"z":-250.7,"on":"walk"},
+    "n1": {"x":15.5,"z":-260,"on":"walk"},
+    "n2": {"x":19.5,"z":-251.5,"on":"walk"},
+    "n3": {"x":25,"z":-258.5,"on":"walk"},
+    "n4": {"x":11.5,"z":-243.5,"on":"walk"}
+   },
+   "cast": [
+    {"id":"owner","name":"필기 주인","as":"studentD","at":"owner","face":"n2"},
+    {"id":"pal","name":"같이 듣는 친구","as":"studentA","at":"pal","face":"owner"}
+   ],
+   "props": [
+    {"kind":"schoolbag","at":"bag"}
+   ],
+   "barks": [
+    ["owner","제본이 풀렸어요! 하필 시험 범위만 날아갔어요!"],
+    ["pal","나도 그 필기 믿고 수업 안 들었는데..."]
+   ],
+   "steps": [
+    {"do":"talk","goal":"필기 주인과 이야기하기","with":"owner","ask":"같이 찾아 주기","lines":[["필기 주인","네 장이에요. 저는 가방을 지킬게요. 나머지 필기도 가출할 것 같아서요."]]},
+    {"do":"gather","goal":"날아간 필기 줍기","items":["n4","n2","n3","n1"],"prop":"flyers","ask":"필기 줍기","limitS":60},
+    {"do":"talk","goal":"필기 돌려주기","with":"owner","ask":"필기 네 장 돌려주기","limitS":45,"lines":[["필기 주인","다 있어요! 한 장은 낙서인데, 이게 제일 잘 그린 거였어요."]]}
+   ],
+   "success": [["같이 듣는 친구","이제 우리 둘 다 살았네요. 저는 원래 죽어 있었지만요."]],
+   "fail": {"hurt":["필기 주인","필기를 주워 달랬지 사람을 치라고 했어요?"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["필기 주인","청소차가 지나갔어요... 교수님 말씀을 떠올려 볼게요. 음, 안 떠올라요."],"left":["필기 주인","제 필기 들고 어디 가세요? 그거 A+ 아니에요!"]}
+  },
+  {
+   "id": "cp-inchon-strings",
+   "no": 30,
+   "zone": "campus",
+   "title": "인촌기념관 앞 현악 리허설",
+   "notice": "공연을 앞둔 현악 동아리가 기념관 앞에서 줄을 고르고 있습니다",
+   "at": "stage",
+   "when": {"hours":[[840,1140]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4500,"credits":0,"fame":7},
+   "spots": {
+    "stage": {"x":-296.6,"z":-131.6,"on":"walk"},
+    "lead": {"x":-298.2,"z":-132.8,"on":"walk"},
+    "g1": {"x":-297,"z":-134.4,"on":"walk"},
+    "g2": {"x":-299.6,"z":-131.4,"on":"walk"},
+    "mic": {"x":-298.4,"z":-131.4,"on":"walk"},
+    "case": {"x":-296.2,"z":-133,"on":"walk"},
+    "a1": {"x":-294.4,"z":-131.4,"on":"walk"},
+    "a2": {"x":-295.6,"z":-129.6,"on":"walk"}
+   },
+   "cast": [
+    {"id":"lead","name":"현악 동아리 악장","as":"studentC","at":"lead","face":"stage"},
+    {"id":"g1","name":"클래식기타 수석","as":"studentB","at":"g1","face":"stage"},
+    {"id":"g2","name":"클래식기타 막내","as":"studentA","at":"g2","face":"stage"},
+    {"id":"a1","name":"지나가다 앉은 어르신","as":"resident","at":"a1","face":"lead"},
+    {"id":"a2","name":"공강 관객","as":"studentD","at":"a2","face":"lead"}
+   ],
+   "props": [
+    {"kind":"guitar","on":"g1"},
+    {"kind":"guitar","on":"g2"},
+    {"kind":"mic","at":"mic","face":"stage"},
+    {"kind":"tipcase","at":"case","face":"stage"}
+   ],
+   "barks": [
+    ["lead","메트로놈 건전지가 나갔네. 누가 박자 좀 잡아 줬으면..."],
+    ["g2","저는 준비됐어요. 손가락만 빼고요."],
+    ["a1","연습이 더 듣기 좋아. 틀리면 한 번 더 해 주거든."]
+   ],
+   "steps": [
+    {"do":"rhythm","goal":"손뼉으로 느린 박자 잡아 주기","hint":"느린 곡입니다. 게이지가 찰 때 E","at":"stage","radius":3.4,"beats":8,"need":6,"everyS":2.2,"windowS":0.45,"ask":"박자 잡아 주기"},
+    {"do":"talk","goal":"악장에게 공연 소식 듣기","with":"lead","ask":"공연이 언제인지 묻기","lines":[["현악 동아리 악장","오늘 저녁 일곱 시요. 맨 앞자리 비워 둘게요. 저희가 흔들리면 손뼉 부탁해요."]]}
+   ],
+   "success": [["클래식기타 막내","끝까지 안 틀린 거 처음이에요. 녹음도 했는데 버튼을 안 눌렀네요."]],
+   "fail": {"hurt":["현악 동아리 악장","악기도 사람도 손대지 마세요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["현악 동아리 악장","대관 시간이 다 됐네요. 들어가 볼게요."],"left":["클래식기타 막내","어, 우리 메트로놈 걸어간다."],"offbeat":["현악 동아리 악장","방금 그 박자, 악보에는 없는데 좀 멋있긴 했어요."]}
+  },
+  {
+   "id": "cp-hana-club-flyer",
+   "no": 31,
+   "zone": "campus",
+   "title": "하나스퀘어 요리 동아리 모집",
+   "notice": "요리 동아리와 야식 동아리가 같은 시간에 홍보를 나왔습니다",
+   "at": "boss",
+   "when": {"hours":[[660,1020]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4000,"credits":0,"fame":6},
+   "spots": {
+    "boss": {"x":-686,"z":362,"on":"walk"},
+    "board": {"x":-687.6,"z":363,"on":"walk"},
+    "rival": {"x":-698,"z":372,"on":"walk"},
+    "p1": {"x":-680,"z":360,"on":"walk"},
+    "q1": {"x":-671,"z":361,"on":"walk"},
+    "p2": {"x":-684,"z":366,"on":"walk"},
+    "q2": {"x":-690,"z":371,"on":"walk"},
+    "p3": {"x":-696,"z":378,"on":"walk"},
+    "q3": {"x":-684,"z":377,"on":"walk"},
+    "p4": {"x":-671,"z":354,"on":"walk"},
+    "q4": {"x":-664,"z":361,"on":"walk"},
+    "p5": {"x":-694,"z":364.5,"on":"walk"},
+    "q5": {"x":-703,"z":369.5,"on":"walk"},
+    "p6": {"x":-683,"z":358,"on":"walk"},
+    "q6": {"x":-672,"z":351.5,"on":"walk"}
+   },
+   "cast": [
+    {"id":"boss","name":"요리 동아리 회장","as":"studentD","at":"boss","face":"p1"},
+    {"id":"rival","name":"야식 동아리 부장","as":"studentC","at":"rival","face":"p3"},
+    {"id":"p1","name":"실험복 입은 학생","as":"studentA","at":"p1","pace":"q1"},
+    {"id":"p2","name":"공강 새내기","as":"studentB","at":"p2","pace":"q2"},
+    {"id":"p3","name":"밥때 놓친 대학원생","as":"studentC","at":"p3","pace":"q3"},
+    {"id":"p4","name":"편입생","as":"studentD","at":"p4","pace":"q4"},
+    {"id":"p5","name":"교환학생","as":"studentB","at":"p5","pace":"q5"},
+    {"id":"p6","name":"복수전공생","as":"studentA","at":"p6","pace":"q6"}
+   ],
+   "props": [
+    {"kind":"flyers","on":"boss"},
+    {"kind":"flyers","on":"rival"},
+    {"kind":"sign","at":"board","face":"p2","solid":true}
+   ],
+   "barks": [
+    ["boss","요리 동아리입니다! 라면 끓일 줄 알면 경력직이에요!"],
+    ["rival","야식 동아리입니다! 저희는 시켜 먹습니다!"]
+   ],
+   "steps": [
+    {"do":"talk","goal":"요리 동아리 회장 돕기","with":"boss","ask":"홍보지 받기","lines":[["요리 동아리 회장","네 장만 돌려 주세요. 뒷면이 시식 쿠폰이에요. 뛰어가면 다들 도망가요."]]},
+    {"do":"flyers","goal":"지나가는 학생에게 홍보지 건네기","hint":"걸어서 다가가 E. 달려들면 도망갑니다","who":["p1","p2","p3","p4","p5","p6"],"need":4,"rivalEveryS":17,"ask":"홍보지 건네기"},
+    {"do":"talk","goal":"회장에게 결과 알리기","with":"boss","ask":"다 돌렸다고 말하기","lines":[["요리 동아리 회장","벌써 신청서가 두 장 들어왔어요! 한 장은 제가 쓴 거지만요."]]}
+   ],
+   "success": [["요리 동아리 회장","첫 모임은 달걀말이예요. 안 말리면 스크램블이라고 우기면 돼요."]],
+   "fail": {"hurt":["요리 동아리 회장","신입을 모으랬더니 환자를 모으면 어떡해요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["요리 동아리 회장","다들 수업 들어갔네요. 내일 또 나와야죠."],"left":["요리 동아리 회장","홍보지는 주고 가셔야죠!"],"rival":["야식 동아리 부장","네 장 끝! 신입 부원들, 치킨 먹으러 갑시다!"]}
+  },
+  {
+   "id": "cp-aegineung-cat",
+   "no": 32,
+   "zone": "campus",
+   "title": "비 오는 애기능 동산 고양이",
+   "notice": "새끼 고양이가 펴 둔 우산 밑에서 떨고 있습니다",
+   "at": "girl",
+   "when": {"hours":[[0,1440]],"weather":["rain"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":4500,"credits":1,"fame":8},
+   "spots": {
+    "girl": {"x":-603.5,"z":456.6,"on":"walk"},
+    "cat": {"x":-602,"z":458,"on":"walk"},
+    "brolly": {"x":-601.6,"z":458.3,"on":"walk"},
+    "eaves": {"x":-581.4,"z":445.2,"on":"walk"},
+    "guard": {"x":-582.8,"z":446,"on":"walk"},
+    "box": {"x":-580.2,"z":444.6,"on":"walk"}
+   },
+   "cast": [
+    {"id":"girl","name":"우산 내준 학생","as":"studentB","at":"girl","face":"cat"},
+    {"id":"cat","name":"새끼 고양이","as":"cat","at":"cat","face":"girl","coat":"grey"},
+    {"id":"guard","name":"생활관 조교","as":"studentC","at":"guard","face":"eaves"}
+   ],
+   "props": [
+    {"kind":"umbrella","at":"brolly"},
+    {"kind":"movingbox","at":"box"},
+    {"kind":"umbrella","on":"guard"}
+   ],
+   "barks": [
+    ["cat","미야아..."],
+    ["girl","우산은 고양이 줬어요. 저는 이미 다 젖어서 괜찮아요."],
+    ["guard","생활관 처마 밑에 상자 놔뒀어요! 이쪽이요!"]
+   ],
+   "steps": [
+    {"do":"tame","goal":"우산 밑 고양이 달래기","hint":"달리지 말고 가까이 가서 가만히 기다리세요","who":"cat","nearM":2.6,"seconds":6,"ask":"조심히 안아 들기","limitS":90},
+    {"do":"carry","goal":"생활관 처마 밑으로 데려가기","hint":"뛰면 고양이가 놀랍니다. 비는 조금 맞아도 됩니다","to":["eaves"],"ask":"처마 밑에 내려 주기","limitS":80,"care":{"label":"고양이 기분","run":0.05,"bump":0.25}}
+   ],
+   "success": [["생활관 조교","수건 가져올게요. 이름은 애기로 하죠. 애기능에서 왔으니까요."],["우산 내준 학생","이제 제 우산 써도 되겠죠? 늦은 것 같지만요."]],
+   "fail": {"hurt":["우산 내준 학생","왜 그러세요! 고양이도 저도 놀랐잖아요!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":[null,"고양이가 덤불 안쪽으로 들어가 버렸습니다."],"left":["우산 내준 학생","고양이는 처마 밑으로 가야 해요! 그쪽 아니에요!"],"broken":[null,"고양이가 품에서 뛰쳐나갔습니다. 다음엔 천천히 걸어야겠습니다."]}
+  },
+  {
+   "id": "cp-minju-night-cheer",
+   "no": 33,
+   "zone": "campus",
+   "title": "민주광장 밤 응원 연습",
+   "notice": "고연전을 앞두고 민주광장에 응원봉이 켜졌습니다",
+   "at": "front",
+   "when": {"hours":[[1110,1410]],"weather":["clear","cloudy"]},
+   "cooldownS": 420,
+   "leashM": 90,
+   "reward": {"money":5000,"credits":0,"fame":7},
+   "spots": {
+    "lead": {"x":-87.5,"z":93,"on":"walk"},
+    "front": {"x":-90,"z":96,"on":"walk"},
+    "amp": {"x":-85.8,"z":94.6,"on":"walk"},
+    "m1": {"x":-85.6,"z":92.2,"on":"walk"},
+    "m2": {"x":-88,"z":90.8,"on":"walk"},
+    "m3": {"x":-84.4,"z":90.2,"on":"walk"},
+    "m4": {"x":-86.4,"z":88.8,"on":"walk"},
+    "n1": {"x":-92.6,"z":95,"on":"walk"},
+    "n2": {"x":-92,"z":97.8,"on":"walk"},
+    "n3": {"x":-89.4,"z":98.8,"on":"walk"}
+   },
+   "cast": [
+    {"id":"lead","name":"응원단 부단장","as":"studentC","at":"lead","face":"front"},
+    {"id":"m1","name":"응원단원","as":"studentA","at":"m1","face":"front"},
+    {"id":"m2","name":"응원단원","as":"studentB","at":"m2","face":"front"},
+    {"id":"m3","name":"깃발 든 단원","as":"studentD","at":"m3","face":"front"},
+    {"id":"m4","name":"깃발 든 단원","as":"studentC","at":"m4","face":"front"},
+    {"id":"n1","name":"동작 못 외운 새내기","as":"studentB","at":"n1","face":"lead"},
+    {"id":"n2","name":"목 풀던 새내기","as":"studentD","at":"n2","face":"lead"},
+    {"id":"n3","name":"구경 온 대학원생","as":"studentA","at":"n3","face":"lead"}
+   ],
+   "props": [
+    {"kind":"amp","at":"amp","face":"front","solid":true},
+    {"kind":"baton","on":"lead"},
+    {"kind":"baton","on":"m1"},
+    {"kind":"baton","on":"m2"},
+    {"kind":"flag","on":"m3"},
+    {"kind":"flag","on":"m4"}
+   ],
+   "barks": [
+    ["lead","고연전이 코앞입니다! 목소리가 아직 방학입니까!"],
+    ["n1","왼팔 다음이 오른팔이에요, 아니면 또 왼팔이에요?"],
+    ["n3","논문보다 이게 덜 어렵겠지..."]
+   ],
+   "steps": [
+    {"do":"rhythm","goal":"밤 응원 구호 맞추기","hint":"게이지가 가득 찰 때 E. Q 확성기는 더 넉넉하게 인정됩니다","at":"front","radius":4,"beats":14,"need":9,"everyS":1.4,"windowS":0.34,"ask":"응원 연습에 끼기","shout":true},
+    {"do":"talk","goal":"새내기와 한숨 돌리기","with":"n1","ask":"동작 외웠는지 묻기","lines":[["동작 못 외운 새내기","선배 보고 따라 했어요. 선배도 틀렸는데 둘이 똑같이 틀리니까 맞는 것 같더라고요."]]}
+   ],
+   "success": [["응원단 부단장","오늘 연습 끝! 물 많이 마시고, 내일 아침 수업에서는 조용히 합시다!"]],
+   "fail": {"hurt":["응원단 부단장","응원은 상대를 이기는 거지 때리는 게 아닙니다!"],"downed":[null,"쓰러지는 바람에 일이 흐지부지됐습니다."],"time":["응원단 부단장","소등 시간입니다. 내일 다시 모입시다!"],"left":["동작 못 외운 새내기","어? 제 앞사람이 없어졌어요. 이제 누굴 보고 해요?"],"offbeat":["응원단 부단장","지금 박자가 셋으로 갈라졌습니다. 물 한 모금 마시고 다시 갑시다."]}
   }
  ]
 }
