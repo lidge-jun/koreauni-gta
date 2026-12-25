@@ -1,0 +1,14 @@
+export { CLOSE_PROMPT, READ_PROMPT, createCampusBoards, createModule } from './module.ts';
+export type { CampusBoardsModule, CampusBoardsOptions } from './module.ts';
+export { CampusBoardsSystem } from './system.ts';
+export type { CampusBoardsServices, CampusBoardsStats, PlacedBoard } from './system.ts';
+export { BoardCollection } from './collection.ts';
+export type { ReadResult } from './collection.ts';
+export { CARD_CSS, NoticeCard } from './card.ts';
+export type { CardContent } from './card.ts';
+export { NOTICES } from './notices.ts';
+export type { Notice, NoticeKind } from './notices.ts';
+export * from './sites.ts';
+export { BOARD_HEIGHT_M, FOOT_DEPTH_M, POST_X_M, buildCork, buildFrame, buildGlass, buildPosters } from './geometry.ts';
+export { ATLAS_H, ATLAS_W, createCorkTexture, createLightTexture, createPosterAtlas, lampLight, paintPosterAtlas } from './textures.ts';
+export type { Canvas2D, PosterAtlas } from './textures.ts';

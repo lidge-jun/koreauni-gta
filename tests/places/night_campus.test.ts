@@ -687,7 +687,7 @@ test('17. src/app/modules.ts wires nightCampus right after campusMonuments', () 
     'src/app/modules.ts must import nightCampus',
   );
   assert.ok(
-    modulesText.includes('campusMonuments, nightCampus,'),
-    'src/app/modules.ts must register nightCampus immediately after campusMonuments in MODULES',
+    /campusMonuments, (?:campusBoards, )?nightCampus,/.test(modulesText),
+    'src/app/modules.ts must register nightCampus after campusMonuments in MODULES',
   );
 });
