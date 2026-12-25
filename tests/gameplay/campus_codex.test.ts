@@ -48,6 +48,9 @@ import { TrapLedger } from '../../src/gameplay/anam_speed_traps/ledger.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, QUIZ_SPOTS, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { QuizController } from '../../src/gameplay/campus_quiz/controller.ts';
+import { ACE_TITLE, COMPLETE_KEY as RUN_BONUS_KEY, COURSES, recordKey as runKey } from '../../src/gameplay/campus_running_club/catalog.ts';
+import { RunController } from '../../src/gameplay/campus_running_club/controller.ts';
+import type { RunSynth } from '../../src/gameplay/campus_running_club/synth.ts';
 import { CARD_S, REVEAL_MAX_S, RIDES_KEY, STOPS } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { ShuttleController } from '../../src/gameplay/campus_shuttle_travel/controller.ts';
 import type { ShuttleSynth } from '../../src/gameplay/campus_shuttle_travel/synth.ts';
@@ -64,7 +67,13 @@ import { ALL_TASTED, COMPLETE_TITLE as STALL_TITLE, STALL_SITES, TASTED_KEY } fr
 import { taste } from '../../src/places/anam_food_stalls/tasting.ts';
 import { BoardCollection } from '../../src/places/campus_boards/collection.ts';
 import { ALL_READ, BOARD_SITES, COLLECTION_TITLE, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { createCampusBusking } from '../../src/places/campus_busking/module.ts';
+import { ALL_TIPPED, BUSKING_SITES, COOLDOWN_S, COUNT_KEY as TIP_COUNT_KEY, SITE_COUNT as STAGE_COUNT, TIPPED_KEY } from '../../src/places/campus_busking/sites.ts';
 import { CLOCK_SITES } from '../../src/places/campus_clocks/sites.ts';
+import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
+import { visit } from '../../src/places/campus_club_fair/visits.ts';
+import { ALL_READ as ALL_PANELS, HISTORY_SITES, READ_KEY as HISTORY_KEY, SITE_COUNT as PANEL_COUNT } from '../../src/places/campus_history_walk/sites.ts';
+import { read as readPanel } from '../../src/places/campus_history_walk/visits.ts';
 import { MIST_SITES } from '../../src/places/campus_living_fx/sites.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { CHEER_KEY, CheerSpot } from '../../src/places/campus_festival/cheer.ts';
@@ -165,15 +174,15 @@ function fakeWindow(): { win: EventTarget & { __campusCodex?: CampusCodexAPI }; 
 
 // ---- catalog
 
-test('catalog: 52 milestones, 14/4/13/13/8 per category', () => {
-  assert.equal(CODEX_MILESTONES.length, 52);
-  assert.equal(CODEX_COUNT, 52);
-  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [14, 4, 13, 13, 8]);
+test('catalog: 60 milestones, 16/4/13/17/10 per category', () => {
+  assert.equal(CODEX_MILESTONES.length, 60);
+  assert.equal(CODEX_COUNT, 60);
+  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [16, 4, 13, 17, 10]);
 });
 
 test('catalog: ids and titles are unique and no id is taken by the bookkeeping keys', () => {
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 52);
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 52);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 60);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 60);
   const kept = [CODEX_RANK_KEY, CODEX_EARNED_KEY, CODEX_MISSIONS_KEY];
   for (const m of CODEX_MILESTONES) {
     assert.match(m.id, /^[a-z0-9_]+$/);
@@ -379,13 +388,13 @@ test('rewards: an entry pays once, also after a reload', async () => {
   second.mod.dispose();
 });
 
-test('titles: eight titles at 0, 5, 11, 18, 23, 32, 40 and 48 entries', () => {
+test('titles: nine titles at 0, 5, 11, 18, 23, 32, 40, 48 and 56 entries', () => {
   assert.deepEqual(CODEX_RANKS.map((r) => [r.title, r.at, r.bonusWon]), [
     ['새내기 아기호랑이', 0, 0], ['안암 통학러', 5, 1000], ['참살이 터줏대감', 11, 2000], ['민주광장 핵인싸', 18, 3000],
     ['안암 전설 호랑이', 23, 5000], ['안암의 전설', 32, 8000], ['크림슨 마스터', 40, 12_000],
-    ['안암 레전드', 48, 15_000],
+    ['안암 레전드', 48, 15_000], ['고대 백년 수호자', 56, 20_000],
   ]);
-  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6], [47, 6], [48, 7], [52, 7]] as const) assert.equal(rankIndexFor(n), want, String(n));
+  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6], [47, 6], [48, 7], [52, 7], [55, 7], [56, 8], [60, 8]] as const) assert.equal(rankIndexFor(n), want, String(n));
 });
 
 test('titles: the entry that completes a step promotes and pays the bonus once', async () => {
@@ -579,7 +588,7 @@ test('API: window.__campusCodex works and dispose() can run twice', async () => 
     const b = bench(), { mod, api } = await start(b);
     assert.equal(w.win.__campusCodex, api);
     assert.equal(api.moduleName, 'campus_codex');
-    assert.equal(api.milestones.length, 52);
+    assert.equal(api.milestones.length, 60);
     assert.equal(api.toggle(), true);
     api.select('night');
     assert.equal(api.tab, 'night');
@@ -663,6 +672,12 @@ const V4: readonly (readonly [string, string, string, number])[] = [
   ['quiz_first', '고대 상식 첫 정답', 'photo', 1000], ['quiz_half', '안암 상식 절반 돌파', 'photo', 2000],
   ['quiz_all', '고대 상식 20문항 완독', 'photo', 4000], ['campus_clock_night', '밤의 캠퍼스 시계탑', 'night', 1500],
 ];
+const V5: readonly (readonly [string, string, string, number])[] = [
+  ['history_first', '고대 120년 첫 발걸음', 'explore', 1000], ['history_all', '고려대 120년 역사 완주', 'explore', 3000],
+  ['club_fair_first', '동아리 박람회 첫 구경', 'photo', 1000], ['club_fair_all', '동아리 박람회 올클리어', 'photo', 3000],
+  ['runclub_first', '러닝 크루 첫 별점', 'photo', 1000], ['runclub_ace', '안암 러닝 크루 에이스', 'photo', 4000],
+  ['busking_tip_first', '버스킹 첫 앵콜 응원', 'night', 1000], ['busking_tip_all', '안암 거리 음악 후원자', 'night', 3000],
+];
 /** Marks of a save that finished the 44 entries of the first three versions. */
 const v3Marks = (): Record<string, number> => Object.fromEntries([...RELEASED, ...ADDED, ...V3].map(([id]) => [codexKey(id), 1]));
 const releasedMarks = (): Record<string, number> => Object.fromEntries(RELEASED.map(([id]) => [codexKey(id), 1]));
@@ -675,14 +690,14 @@ test('compatibility: the 44 entries of the first three versions keep id, title, 
     const m = milestoneById(id);
     assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
   }
-  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V4].map(([id]) => id)));
+  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V4, ...V5].map(([id]) => id)));
 });
 
-test('compatibility: a finished 25-entry save loads as 25 of 52, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 25-entry save loads as 25 of 60, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...releasedMarks(), [CODEX_RANK_KEY]: 4 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 52, '안암 전설 호랑이', '안암의 전설', 7]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 60, '안암 전설 호랑이', '안암의 전설', 7]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1003,12 +1018,12 @@ test('running Game: reading a board, eating at a stall and passing a camera unlo
   game.dispose();
 });
 
-test('compatibility: a finished 36-entry save loads as 36 of 52, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 36-entry save loads as 36 of 60, keeps its title and is not paid again', async () => {
   const old = Object.fromEntries([...RELEASED, ...ADDED].map(([id]) => [codexKey(id), 1]));
   const b = bench(saveWith({ ...old, [CODEX_RANK_KEY]: 5 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 52, '안암의 전설', '크림슨 마스터', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 60, '안암의 전설', '크림슨 마스터', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1253,11 +1268,11 @@ test('running Game: a real shuttle ride, a view and a right answer unlock at onc
   game.dispose();
 });
 
-test('compatibility: a finished 44-entry save loads as 44 of 52, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 44-entry save loads as 44 of 60, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...v3Marks(), [CODEX_RANK_KEY]: 6 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [44, 52, '크림슨 마스터', '안암 레전드', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [44, 60, '크림슨 마스터', '안암 레전드', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1273,7 +1288,7 @@ test('titles: 안암 레전드 comes with the 48th entry and pays 15,000 won onc
   const top = first.api.scan();
   assert.deepEqual([ids(top), top?.count, top?.promotedTo, top?.rewardWon, top?.bonusWon], [['campus_clock_night'], 48, '안암 레전드', 1500, 15_000]);
   const snap = first.api.snapshot();
-  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [7, '안암 레전드', null, 0]);
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [7, '안암 레전드', '고대 백년 수호자', 8]);
   const card = campusCodexOf(b.s)!.drawer.cards.at(-1)!;
   assert.deepEqual([card.kind, card.title], ['rank', '안암 레전드']);
   assert.match(card.note, /₩15,000/);
@@ -1293,6 +1308,275 @@ test('titles: 안암 레전드 comes with the 48th entry and pays 15,000 won onc
   again.flush();
   assert.deepEqual(again.paid.map((p) => p.reason), [CODEX_REWARD_REASON]);
   second.mod.dispose();
+});
+
+// ---- version 5: club fair, running club, history walk, busking
+
+/** Best times that are just good enough for these stars, course by course. 0 is a tenth too slow for bronze. */
+const runs = (...stars: number[]): Record<string, number> =>
+  Object.fromEntries(stars.map((n, i) => { const c = COURSES[i]!; return [runKey(c.id), [c.bronzeS * 10 + 1, c.bronzeS * 10, c.silverS * 10, c.goldS * 10][n]!]; }));
+const v4Marks = (): Record<string, number> => ({ ...v3Marks(), ...Object.fromEntries(V4.map(([id]) => [codexKey(id), 1])) });
+/** Everything that the four activities can leave in a save. */
+const allDone = (): Record<string, number> => ({ [VISITED_KEY]: ALL_VISITED, [HISTORY_KEY]: ALL_PANELS, [TIPPED_KEY]: ALL_TIPPED, ...runs(3, 3, 3) });
+const V5_ALL = ['history_all', 'club_fair_all', 'runclub_ace', 'busking_tip_all'];
+
+test('version 5: the eight new entries have their title, category, reward and target', () => {
+  for (const [id, title, category, won] of V5) {
+    const m = milestoneById(id);
+    assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
+  }
+  const target = (id: string): number | null => { const r = milestoneById(id)!.rule; return r.kind === 'count' ? r.target : null; };
+  assert.deepEqual(V5.map(([id]) => target(id)), [1, PANEL_COUNT, 1, BOOTH_COUNT, 1, COURSES.length * 3, 1, STAGE_COUNT]);
+  assert.deepEqual([PANEL_COUNT, BOOTH_COUNT, COURSES.length * 3, STAGE_COUNT], [6, 6, 9, 3]);
+  assert.deepEqual([VISITED_KEY, HISTORY_KEY, TIPPED_KEY, ...COURSES.map((c) => runKey(c.id))], ['clubfair.visited', 'history.read', 'busking.tipped', 'runclub.plaza_loop', 'runclub.squirrel_trail', 'runclub.anam_street_run']);
+  assert.equal(milestoneById('runclub_ace')!.title, ACE_TITLE);
+});
+
+test('version 5: saved visits, stars, panels and tips unlock at the first scan, one below stays shut', async () => {
+  const cases: [Record<string, number>, string[]][] = [
+    [{ [VISITED_KEY]: 0 }, []], [{ [VISITED_KEY]: 0b10_0000 }, ['club_fair_first']], [{ [VISITED_KEY]: 0b01_1111 }, ['club_fair_first']],
+    [{ [VISITED_KEY]: ALL_VISITED - 1 }, ['club_fair_first']], [{ [VISITED_KEY]: ALL_VISITED }, ['club_fair_first', 'club_fair_all']],
+    [{ [HISTORY_KEY]: 0 }, []], [{ [HISTORY_KEY]: 0b10_0000 }, ['history_first']], [{ [HISTORY_KEY]: 0b01_1111 }, ['history_first']],
+    [{ [HISTORY_KEY]: ALL_PANELS - 1 }, ['history_first']], [{ [HISTORY_KEY]: ALL_PANELS }, ['history_first', 'history_all']],
+    [{ [TIPPED_KEY]: 0 }, []], [{ [TIPPED_KEY]: 0b100 }, ['busking_tip_first']], [{ [TIPPED_KEY]: 0b011 }, ['busking_tip_first']],
+    [{ [TIPPED_KEY]: ALL_TIPPED - 1 }, ['busking_tip_first']], [{ [TIPPED_KEY]: ALL_TIPPED }, ['busking_tip_first', 'busking_tip_all']],
+    [runs(0, 0, 0), []], [runs(1), ['runclub_first']], [runs(0, 1, 0), ['runclub_first']], [runs(0, 0, 1), ['runclub_first']],
+    [runs(3, 3), ['runclub_first']], [runs(2, 3, 3), ['runclub_first']], [runs(3, 2, 3), ['runclub_first']], [runs(3, 3, 2), ['runclub_first']],
+    [runs(3, 3, 3), ['runclub_first', 'runclub_ace']],
+    // The bonus mark of the club, a course that is not there and a pile of tips at no stage are nothing.
+    [{ [RUN_BONUS_KEY]: 1, 'runclub.nowhere': 300, [TIP_COUNT_KEY]: 40 }, []],
+    // The notice boards also keep a set of what was read. The two sets do not mix.
+    [{ [READ_KEY]: ALL_PANELS }, ['board_first']],
+  ];
+  for (const [progress, want] of cases) {
+    const b = bench(saveWith(progress)), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), want, JSON.stringify(progress));
+    mod.dispose();
+  }
+});
+
+test('version 5: the drawer counts booths, stars, panels and stages', async () => {
+  const b = bench(saveWith({ [VISITED_KEY]: 0b10_1101, [HISTORY_KEY]: 0b10_0001, [TIPPED_KEY]: 0b101, ...runs(3, 1, 2) })), { mod, api } = await start(b);
+  assert.deepEqual(V5_ALL.map((id) => item(api, id)), [[2, 6], [4, 6], [6, 9], [2, 3]]);
+  mod.dispose();
+});
+
+test('version 5: damaged values of a stored save unlock nothing and leave the other entries alone', async () => {
+  const records = (v: number): Record<string, number> => Object.fromEntries(COURSES.map((c) => [runKey(c.id), v]));
+  // No whole number in range is no set, and nothing below a tenth of a second is a time.
+  for (const bad of [-1, -3, -63, 0.5, -0.5, -(2 ** 40)]) {
+    const b = bench(saveWith({ [VISITED_KEY]: bad, [HISTORY_KEY]: bad, [TIPPED_KEY]: bad, ...records(bad), printed_report: 1 })), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), ['print_report'], String(bad));
+    assert.deepEqual(V5_ALL.map((id) => item(api, id)[0]), [0, 0, 0, 0], String(bad));
+    mod.dispose();
+  }
+  for (const [key, all] of [[VISITED_KEY, ALL_VISITED], [HISTORY_KEY, ALL_PANELS], [TIPPED_KEY, ALL_TIPPED]] as const) for (const bad of [all + 1, 2 * all + 1, all + 0.5, 1.5, 2 ** 32 + all, 2 ** 40 + 1, Number.MAX_VALUE]) {
+    const b = bench(saveWith({ [key]: bad })), { mod, api } = await start(b);
+    assert.equal(api.scan(), null, key + ' ' + bad);
+    assert.deepEqual(V5_ALL.map((id) => item(api, id)[0]), [0, 0, 0, 0], key + ' ' + bad);
+    mod.dispose();
+  }
+  const slow = bench(saveWith(records(Number.MAX_VALUE))), t = await start(slow);
+  assert.equal(t.api.scan(), null);
+  t.mod.dispose();
+  // One damaged record takes away the stars of its own course only.
+  const b = bench(saveWith({ ...runs(3, 3, 3), [runKey(COURSES[1]!.id)]: -680 })), { mod, api } = await start(b);
+  assert.deepEqual(item(api, 'runclub_ace'), [6, 9]);
+  assert.deepEqual(ids(api.scan()), ['runclub_first']);
+  mod.dispose();
+});
+
+test('version 5: NaN, Infinity and other things in a running Game unlock nothing, and a repaired value counts again', async () => {
+  // JSON cannot hold these, but the progress of a running Game can.
+  const b = bench(saveWith()), game = new Game(b.s, content()), { mod, api } = await start(b);
+  game.script({ tick: 1, dt: 1 / 60, timeS: 0 });
+  step(mod);
+  const { money } = game.g, count = api.snapshot().count;
+  for (const bad of [NaN, Infinity, -Infinity, '63', '7', null, undefined, {}, [1], true]) {
+    Object.assign(game.g.progress, { [VISITED_KEY]: bad, [HISTORY_KEY]: bad, [TIPPED_KEY]: bad }, Object.fromEntries(COURSES.map((c) => [runKey(c.id), bad])));
+    assert.equal(api.scan(), null, String(bad));
+    for (const [id] of V5) assert.deepEqual([api.isUnlocked(id), item(api, id)[0]], [false, 0], id + ' ' + String(bad));
+  }
+  assert.deepEqual([game.g.money, api.snapshot().count], [money, count]);
+  Object.assign(game.g.progress, allDone());
+  assert.deepEqual(ids(api.scan()), V5.map(([id]) => id));
+  mod.dispose();
+  game.dispose();
+});
+
+test('version 5: each new entry pays its reward once, also after a reload', async () => {
+  const cases: [string, Record<string, number>][] = [
+    ['history_first', { [HISTORY_KEY]: 1 }], ['history_all', { [HISTORY_KEY]: ALL_PANELS, [codexKey('history_first')]: 1 }],
+    ['club_fair_first', { [VISITED_KEY]: 1 }], ['club_fair_all', { [VISITED_KEY]: ALL_VISITED, [codexKey('club_fair_first')]: 1 }],
+    ['runclub_first', runs(1)], ['runclub_ace', { ...runs(3, 3, 3), [codexKey('runclub_first')]: 1 }],
+    ['busking_tip_first', { [TIPPED_KEY]: 1 }], ['busking_tip_all', { [TIPPED_KEY]: ALL_TIPPED, [codexKey('busking_tip_first')]: 1 }],
+  ];
+  assert.deepEqual(cases.map(([id]) => id), V5.map(([id]) => id));
+  for (const [id, progress] of cases) {
+    const reward = V5.find((v) => v[0] === id)![3];
+    const b = bench(saveWith(progress)), first = await start(b), u = first.api.scan();
+    assert.deepEqual([ids(u), u?.rewardWon, u?.bonusWon], [[id], reward, 0], id);
+    assert.equal(first.api.scan(), null, id);
+    b.flush();
+    assert.deepEqual(b.paid, [{ delta: reward, reason: CODEX_REWARD_REASON }], id);
+    first.mod.dispose();
+
+    const again = bench(null, b.storage), second = await start(again);
+    assert.equal(second.api.isUnlocked(id), true, id);
+    assert.equal(second.api.scan(), null, id);
+    again.flush();
+    assert.deepEqual(again.paid, [], id);
+    second.mod.dispose();
+  }
+});
+
+test('running Game: a real booth, panel, run and tip unlock at once and reach the save', async () => {
+  const save = saveWith();
+  save.player.money = 100_000;
+  const b = bench(save), game = new Game(b.s, content()), busking = createCampusBusking(b.s, { createContext: () => null });
+  await busking.init();
+  const { mod, api } = await start(b);
+  let tick = 0, interact = false;
+  const pressed = b.s.input.pressed.bind(b.s.input);
+  Object.assign(b.s.input, { pressed: (a: Parameters<typeof pressed>[0]) => (a === 'interact' ? interact : pressed(a)) });
+  const run = (dt = 1 / 60): void => {
+    const c = { tick: ++tick, dt, timeS: tick / 60 };
+    // Only the stages hear E here, so nothing else on the campus answers it.
+    const e = interact;
+    interact = false;
+    game.script({ ...c, dt: 1 / 60 });
+    interact = e;
+    busking.tick?.script?.(c);
+    interact = false;
+    step(mod, 0.5, tick);
+    game.resolve(c);
+    busking.tick?.resolve?.(c);
+    b.flush();
+  };
+  const opened = (): string[] => V5.map(([id]) => id).filter((id) => api.isUnlocked(id));
+  run();
+  assert.deepEqual(opened(), []);
+
+  assert.equal(visit(game, BOOTH_SITES[4]!).fresh, true); run();
+  assert.deepEqual(opened(), ['club_fair_first']);
+  for (const q of BOOTH_SITES.slice(0, -1)) visit(game, q);
+  run();
+  assert.deepEqual(opened(), ['club_fair_first'], 'the last tent is missing');
+  visit(game, BOOTH_SITES.at(-1)!); run();
+  assert.deepEqual(opened(), ['club_fair_first', 'club_fair_all']);
+
+  assert.equal(readPanel(game, HISTORY_SITES[5]!).fresh, true); run();
+  assert.deepEqual(opened(), ['history_first', 'club_fair_first', 'club_fair_all']);
+  for (const q of HISTORY_SITES) readPanel(game, q);
+  run();
+  assert.deepEqual(opened(), ['history_first', 'history_all', 'club_fair_first', 'club_fair_all']);
+
+  // The clock of the club runs while the player stands at the start for a while, then goes from ring to ring.
+  const silent = { count() {}, go() {}, pass() {}, finish() {} } as unknown as RunSynth, club = new RunController(b.s, game, silent, () => false);
+  const race = (i: number, waitS: number): number | undefined => {
+    const course = COURSES[i]!;
+    let [x, z] = course.start;
+    b.moveTo(x, z);
+    assert.equal(club.start(course), true, 'the run is blocked: ' + club.block());
+    for (let t = 0; t < 3.05; t += 0.1) club.tick(0.1);
+    if (waitS > 0) club.tick(waitS);
+    for (const { at } of course.checkpoints) {
+      const n = Math.ceil(Math.hypot(at[0] - x, at[1] - z) / 4), from = [x, z] as const;
+      for (let k = 1; k <= n; k++) { x = from[0] + ((at[0] - from[0]) * k) / n; z = from[1] + ((at[1] - from[1]) * k) / n; b.moveTo(x, z); club.tick(0.01); }
+    }
+    assert.equal(club.run, null, 'the run did not finish: ' + club.lastCancel);
+    b.moveTo(FAR.x, FAR.z);
+    return club.receipt?.stars;
+  };
+  assert.equal(race(0, COURSES[0]!.bronzeS + 1), 0); run();
+  assert.equal(api.isUnlocked('runclub_first'), false, 'a run without a star');
+  assert.equal(race(0, COURSES[0]!.silverS + 1), 1); run();
+  assert.deepEqual([api.isUnlocked('runclub_first'), api.isUnlocked('runclub_ace')], [true, false]);
+  for (const i of [0, 1]) assert.equal(race(i, 0), 3);
+  run();
+  assert.deepEqual([club.totalStars, item(api, 'runclub_ace')], [6, [6, 9]]);
+  assert.equal(race(2, 0), 3); run();
+  assert.equal(api.isUnlocked('runclub_ace'), true);
+  club.dispose();
+
+  b.s.environment.setClock(16 * 60);
+  for (const [i, site] of BUSKING_SITES.entries()) {
+    b.moveTo(site.x, site.z);
+    b.s.hud.prompt = null;
+    run(COOLDOWN_S + 1); run();
+    assert.equal(busking.near?.id, site.id);
+    interact = true;
+    run();
+    assert.deepEqual(busking.last, { site: site.id, paid: true, fresh: true });
+    run();
+    assert.deepEqual([api.isUnlocked('busking_tip_first'), api.isUnlocked('busking_tip_all')], [true, i === STAGE_COUNT - 1], site.id);
+  }
+
+  assert.deepEqual(opened(), V5.map(([id]) => id));
+  for (const id of opened()) assert.equal(b.stored().progress[codexKey(id)], 1, id);
+  const { money } = game.g;
+  run();
+  assert.equal(game.g.money, money);
+  assert.equal(b.stored().player.money, money);
+  mod.dispose();
+  busking.dispose?.();
+  game.dispose();
+});
+
+test('compatibility: a finished 52-entry save loads as 52 of 60, keeps its title and is not paid again', async () => {
+  assert.equal(Object.keys(v4Marks()).length, 52);
+  const b = bench(saveWith({ ...v4Marks(), [CODEX_RANK_KEY]: 7 })), { mod, api } = await start(b);
+  assert.equal(api.scan(), null);
+  const snap = api.snapshot();
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [52, 60, '안암 레전드', '고대 백년 수호자', 4]);
+  b.flush();
+  assert.deepEqual(b.paid, []);
+  mod.dispose();
+});
+
+test('compatibility: a 52-entry save that already did the four activities gets the eight entries and the ninth title at once', async () => {
+  const b = bench(saveWith({ ...v4Marks(), [CODEX_RANK_KEY]: 7, ...allDone() })), first = await start(b), u = first.api.scan();
+  assert.deepEqual([ids(u), u?.count, u?.rewardWon, u?.promotedTo, u?.bonusWon], [V5.map(([id]) => id), 60, 17_000, '고대 백년 수호자', 20_000]);
+  assert.equal(first.api.scan(), null);
+  first.mod.dispose();
+  const again = bench(null, b.storage), second = await start(again);
+  assert.equal(second.api.snapshot().count, 60);
+  assert.equal(second.api.scan(), null);
+  again.flush();
+  assert.deepEqual(again.paid, []);
+  second.mod.dispose();
+});
+
+test('titles: 고대 백년 수호자 comes with the 56th entry and pays 20,000 won once, also after a reload', async () => {
+  const b = bench(saveWith({ ...v4Marks(), [CODEX_RANK_KEY]: 7, [VISITED_KEY]: ALL_VISITED, [HISTORY_KEY]: 1 })), first = await start(b);
+  const u = first.api.scan();
+  assert.deepEqual([u?.count, u?.promotedTo, u?.bonusWon], [55, null, 0]);
+  assert.deepEqual([first.api.snapshot().title, first.api.snapshot().toNext], ['안암 레전드', 1]);
+  first.mod.dispose();
+
+  const near = b.stored(), top = bench({ ...near, progress: { ...near.progress, [TIPPED_KEY]: 1 } }), second = await start(top);
+  const last = second.api.scan();
+  assert.deepEqual([ids(last), last?.count, last?.promotedTo, last?.rewardWon, last?.bonusWon], [['busking_tip_first'], 56, '고대 백년 수호자', 1000, 20_000]);
+  const snap = second.api.snapshot();
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [8, '고대 백년 수호자', null, 0]);
+  const card = campusCodexOf(top.s)!.drawer.cards.at(-1)!;
+  assert.deepEqual([card.kind, card.title], ['rank', '고대 백년 수호자']);
+  assert.match(card.note, /₩20,000/);
+  assert.equal(second.api.scan(), null);
+  top.flush();
+  assert.deepEqual(top.paid.filter((p) => p.reason === CODEX_RANK_REASON), [{ delta: 20_000, reason: CODEX_RANK_REASON }]);
+  assert.equal(top.stored().progress[CODEX_RANK_KEY], 8);
+  second.mod.dispose();
+
+  // The rest of the entries bring their rewards, but no second bonus.
+  const save = top.stored(), again = bench({ ...save, progress: { ...save.progress, ...allDone() } }), third = await start(again);
+  assert.equal(third.api.snapshot().title, '고대 백년 수호자');
+  const rest = third.api.scan();
+  assert.deepEqual([rest?.count, rest?.promotedTo, rest?.bonusWon, rest?.rewardWon], [60, null, 0, 3000 + 1000 + 4000 + 3000]);
+  assert.equal(third.api.scan(), null);
+  again.flush();
+  assert.deepEqual(again.paid.map((p) => p.reason), [CODEX_REWARD_REASON]);
+  third.mod.dispose();
 });
 
 // ---- the drawer on a page
@@ -1352,18 +1636,18 @@ async function onPage(save: SaveV1 | null, body: (r: {
 }
 const titles = (ui: PageElement): string[] => ui.all('ccx-title').map((e) => e.textContent);
 
-test('drawer: the head shows n / 52, the title and a bar with a mark for every title', async () => {
-  await onPage(saveWith({ ...marks(13), [CODEX_RANK_KEY]: 2 }), ({ api, ui }) => {
+test('drawer: the head shows n / 60, the title and a bar with a mark for every title', async () => {
+  await onPage(saveWith({ ...marks(15), [CODEX_RANK_KEY]: 2 }), ({ api, ui }) => {
     assert.equal(api.open(), true);
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '13 / 52');
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '15 / 60');
     assert.equal(ui.all('ccx-rank')[0]!.textContent, '참살이 터줏대감');
-    assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 민주광장 핵인싸까지 5개');
+    assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 민주광장 핵인싸까지 3개');
     const { attributes } = ui.all('ccx-track')[0]!;
-    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '13', '52']);
+    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '15', '60']);
     assert.equal(ui.all('ccx-fill')[0]!.style.transform, 'scaleX(0.25)');
-    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 52) * 100 + '%'));
-    assert.equal(ui.all('ccx-mark').length, 7);
-    assert.equal(ui.all('ccx-item').length, 52);
+    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 60) * 100 + '%'));
+    assert.equal(ui.all('ccx-mark').length, 8);
+    assert.equal(ui.all('ccx-item').length, 60);
   });
 });
 
@@ -1371,7 +1655,7 @@ test('drawer: a click on a chip shows its category only, with its own count', as
   await onPage(saveWith(marks(3)), ({ api, ui }) => {
     api.open();
     const chips = ui.all('ccx-tab');
-    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/52', '캠퍼스 탐방3/14', '동물 친구0/4', '미식·생활0/13', '포토·활동0/13', '밤과 계절0/8']);
+    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/60', '캠퍼스 탐방3/16', '동물 친구0/4', '미식·생활0/13', '포토·활동0/17', '밤과 계절0/10']);
     CODEX_CATEGORIES.forEach((c, i) => {
       chips[i + 1]!.click();
       assert.equal(api.tab, c.id);
@@ -1379,20 +1663,20 @@ test('drawer: a click on a chip shows its category only, with its own count', as
       assert.deepEqual(chips.map((q) => q.attributes['aria-selected'] === 'true'), chips.map((_, k) => k === i + 1));
     });
     chips[0]!.click();
-    assert.equal(titles(ui).length, 52);
+    assert.equal(titles(ui).length, 60);
   });
 });
 
 test('drawer: 미달성만 보기 hides finished entries in every category and stays on when the drawer opens again', async () => {
-  await onPage(saveWith(marks(14)), ({ b, api, ui }) => {
+  await onPage(saveWith(marks(16)), ({ b, api, ui }) => {
     api.open();
     const only = (): PageElement => ui.all('ccx-only')[0]!;
     assert.deepEqual([only().tag, only().attributes.role, only().attributes['aria-checked'], only().textContent], ['button', 'switch', 'false', '미달성만 보기']);
     only().click();
     assert.equal(api.pendingOnly, true);
     assert.equal(only().attributes['aria-checked'], 'true');
-    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(14).map((m) => m.title));
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '14 / 52', 'the count is that of the whole codex');
+    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(16).map((m) => m.title));
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '16 / 60', 'the count is that of the whole codex');
     api.select('explore');
     assert.deepEqual(titles(ui), []);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '이 분류는 모두 기록했습니다.');
@@ -1409,12 +1693,12 @@ test('drawer: 미달성만 보기 hides finished entries in every category and s
   });
 });
 
-test('drawer: with all 52 entries the list of missing ones says so', async () => {
-  await onPage(saveWith({ ...marks(52), [CODEX_RANK_KEY]: 7 }), ({ api, ui }) => {
+test('drawer: with all 60 entries the list of missing ones says so', async () => {
+  await onPage(saveWith({ ...marks(60), [CODEX_RANK_KEY]: 8 }), ({ api, ui }) => {
     api.open();
     api.showPendingOnly(true);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '도감을 모두 채웠습니다.');
-    assert.equal(ui.all('ccx-rank')[0]!.textContent, '안암 레전드');
+    assert.equal(ui.all('ccx-rank')[0]!.textContent, '고대 백년 수호자');
     assert.equal(ui.all('ccx-next')[0]!.textContent, '모든 칭호를 얻었습니다');
   });
 });

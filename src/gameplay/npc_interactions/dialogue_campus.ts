@@ -33,7 +33,7 @@ export type CampusDeeds = ReadonlySet<DeedId>;
 export const NO_DEEDS: CampusDeeds = new Set<DeedId>();
 
 /** Index into CODEX_RANKS from which people notice a title: the upper half of the list. */
-export const TITLED_FROM = CODEX_RANKS.length / 2;
+export const TITLED_FROM = Math.floor(CODEX_RANKS.length / 2);
 /** From this ride on the driver of the shuttle greets first. */
 export const REGULAR_RIDES = 5;
 /** Milestones of campus_codex for a walk after dark. */

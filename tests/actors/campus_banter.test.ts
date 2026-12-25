@@ -687,7 +687,7 @@ test('26. at least 180 lines: the first ninety untouched, 60 beside sights, 15 a
   const near = LINES_V2.filter((l) => l.near), about = LINES_V2.filter((l) => l.deed), day = LINES_V2.filter((l) => !l.near && !l.deed);
   assert.ok(near.length >= 60 && about.length >= 15 && day.length >= 15, [near.length, about.length, day.length].join(' '));
   for (const mark of LANDMARKS) assert.ok(near.filter((l) => l.near!.mark === mark).length >= 5, mark);
-  for (const text of ['응원단 소리 우렁차다!', '호영회 사진 멋지네', '푸드트럭 줄 길다', '와플 냄새 진짜 좋다', '어, 안암 레전드다!', '12경 다 찍은 분!']) assert.ok(LINES_V2.some((l) => l.text === text), text);
+  for (const text of ['응원단 소리 우렁차다!', '호영회 사진 멋지네', '푸드트럭 줄 길다', '와플 냄새 진짜 좋다', '어, 고대 백년 수호자다!', '12경 다 찍은 분!']) assert.ok(LINES_V2.some((l) => l.text === text), text);
   // Everything can be heard at some hour: no line has conditions that exclude each other.
   const everything = new Set(LINES_V2.flatMap((l) => l.deed ?? []));
   for (const line of LINES_V2) {

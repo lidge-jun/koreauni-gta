@@ -235,7 +235,7 @@ test('hold: does not claim a clock that something else has stopped', () => {
 // ---- Progress
 
 const ZERO = {
-  codex: { connected: false, count: 0, total: 52, title: null }, photos: { count: 0, total: 12 },
+  codex: { connected: false, count: 0, total: 60, title: null }, photos: { count: 0, total: 12 },
   badges: { count: 0, total: 15, nearestZone: null }, records: { barista: 0, study: 0, press: 0, cheer: 0 },
 };
 

@@ -73,7 +73,7 @@ const inPhotoView = (): boolean =>
   typeof document !== 'undefined' && document.querySelector('#ui.pa-photo-active, #ui .ui.shooting') !== null;
 
 /**
- * GameModule 'campus_codex' ('고대 생활 도감'): 52 milestones of campus life, found by watching saves, events, place, time and weather.
+ * GameModule 'campus_codex' ('고대 생활 도감'): 60 milestones of campus life, found by watching saves, events, place, time and weather.
  * J opens and closes the drawer.
  */
 export function createCampusCodex(s: Services, options: CampusCodexOptions = {}): GameModule {
