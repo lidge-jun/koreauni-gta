@@ -1,0 +1,11 @@
+export * from './catalog.ts';
+export { CARD_GAP_PX, CARD_TOP_PX, NEIGHBOURS, overlaps, placeCard, RADIO_CARD_PX, RADIO_CARD_TOP_PX, SPEED_CARD_CSS, SpeedCard, textOf } from './card.ts';
+export type { Box, CardText, Spot } from './card.ts';
+export { crossesGate, GATE_HEIGHT_M, gateEnds, gateHalfWidth, JUMP_M } from './gate.ts';
+export { buildLenses, buildPole, drawLettering, FOOT_DEPTH_M, POLE_HEIGHT_M, POLE_REACH_M } from './geometry.ts';
+export { TrapLedger } from './ledger.ts';
+export type { PassReceipt } from './ledger.ts';
+export { createAnamSpeedTraps, createModule } from './module.ts';
+export type { AnamSpeedTrapsAPI, AnamSpeedTrapsModule, Block, SpeedTrapSnapshot } from './module.ts';
+export { CULL_DISTANCE_M, flashLevel, MAX_DRAW_CALLS, poleYaw, TrapVisuals } from './visuals.ts';
+export type { TrapVisualStats } from './visuals.ts';

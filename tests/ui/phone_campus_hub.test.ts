@@ -12,6 +12,7 @@ import { emptyHud } from '../../src/contracts/hud.ts';
 import type { HudState } from '../../src/contracts/hud.ts';
 import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
+import { COMPLETE_KEY, recordKey, SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { createPhotoChallenge } from '../../src/gameplay/photo_challenge/module.ts';
 import { ALL_READ, BOARD_COUNT, READ_KEY } from '../../src/places/campus_boards/sites.ts';
@@ -266,7 +267,12 @@ test('progress: a running photo challenge answers before the saved game', async 
 // ---- Boards, food stalls and speed cameras
 
 const NOT_NUMBERS = [-1, -255, NaN, Infinity, -Infinity, 1.5, null, undefined, '7', {}] as unknown as number[];
-const speed = (...stars: number[]): Record<string, number> => Object.fromEntries(stars.map((n, i) => ['speedtrap.site_' + i, n]));
+const speed = (...stars: number[]): Record<string, number> =>
+  Object.fromEntries(stars.slice(0, SPEED_TRAPS.length).map((n, i) => {
+    const t = SPEED_TRAPS[i]!;
+    const tenths = typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 3 ? t.starsKmh[n - 1]! * 10 : n;
+    return [recordKey(t.id), tenths];
+  }));
 
 test('activities: boards and food stalls count the bits of the saved sets', () => {
   assert.deepEqual([READ_KEY, BOARD_COUNT, ALL_READ, STALLS_KEY], ['boards.read', 8, 255, 'stalls.tasted']);
@@ -275,12 +281,12 @@ test('activities: boards and food stalls count the bits of the saved sets', () =
   for (const [mask, count] of [[0, 0], [0b1, 1], [0b1_0000, 1], [0b1_0110, 3], [0b0_1111, 4], [0b1_1111, 5]] as const) assert.equal(campusActivities({ 'stalls.tasted': mask }).stalls.count, count, 'stalls ' + mask);
 });
 
-test('activities: speed cameras add up the stars of every key of theirs', () => {
+test('activities: speed cameras convert saved tenth-km/h records into stars and ignore non-trap keys', () => {
   const stars = (saved: Record<string, number>): number => campusActivities(saved).speed.stars;
   assert.equal(stars(speed(0, 0, 0)), 0);
   assert.equal(stars(speed(3, 1, 0, 2)), 6);
   assert.equal(stars(speed(3, 3, 3, 3, 3, 3)), 18);
-  assert.equal(stars({ ...speed(2), 'myspeedtrap.a': 3, speedtrap: 3, speedtraps: 3, 'jobs.speedtrap.a': 3 }), 2, 'other keys are not speed cameras');
+  assert.equal(stars({ ...speed(2), [COMPLETE_KEY]: 1, 'myspeedtrap.a': 900, speedtrap: 900, 'jobs.speedtrap.a': 900 }), 2, 'other keys and speedtrap.complete are not trap records');
 });
 
 test('activities: values that no game could have written count as nothing and spoil nothing else', () => {
@@ -288,10 +294,10 @@ test('activities: values that no game could have written count as nothing and sp
     const p = campusActivities({ 'boards.read': bad, 'stalls.tasted': bad, ...speed(2, bad, 1) });
     assert.deepEqual([p.boards.count, p.stalls.count, p.speed.stars], [0, 0, 3], String(bad));
   }
-  const over = campusActivities({ 'boards.read': ALL_READ + 1, 'stalls.tasted': 32, ...speed(4, 87, 3) });
-  assert.deepEqual([over.boards.count, over.stalls.count, over.speed.stars], [0, 0, 3], 'more bits or stars than there are');
+  const over = campusActivities({ 'boards.read': ALL_READ + 1, 'stalls.tasted': 32, [recordKey(SPEED_TRAPS[0]!.id)]: 9e8 });
+  assert.deepEqual([over.boards.count, over.stalls.count, over.speed.stars], [0, 0, 3], 'clamped speed caps at 3 stars per trap');
   assert.equal(campusActivities({ 'stalls.tasted': 2 ** 40 + 1 }).stalls.count, 0);
-  assert.equal(campusActivities(speed(3, 3, 3, 3, 3, 3, 3)).speed.stars, 18, 'never more than the total');
+  assert.equal(campusActivities(speed(3, 3, 3, 3, 3, 3)).speed.stars, 18, 'never more than the total');
 });
 
 test('activities: come from the saved game, also when it is empty or cannot be read', () => {

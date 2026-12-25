@@ -1,0 +1,10 @@
+export { createAnamFoodStalls, createModule } from './module.ts';
+export type { AnamFoodStallsModule } from './module.ts';
+export { FoodStallsSystem } from './system.ts';
+export type { FoodStallsServices, FoodStallsStats, PlacedStall } from './system.ts';
+export { taste, tastedOf } from './tasting.ts';
+export type { TasteResult } from './tasting.ts';
+export * from './sites.ts';
+export { FOOT_DEPTH_M, STALL_HEIGHT_M, buildBody, buildGround, buildSheets, buildVinyl } from './geometry.ts';
+export { ATLAS_H, ATLAS_W, GLOW_H, GLOW_W, createStallAtlas, paintAtlas, paintGlow } from './textures.ts';
+export type { Canvas2D, StallAtlas } from './textures.ts';

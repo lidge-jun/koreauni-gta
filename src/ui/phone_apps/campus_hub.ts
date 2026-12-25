@@ -1,11 +1,13 @@
 import { cue } from '../../audio/cues.ts';
 import type { Weather } from '../../contracts/environment.ts';
 import type { Services } from '../../contracts/loop.ts';
+import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } from '../../gameplay/anam_speed_traps/catalog.ts';
 import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
 import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
 import { BADGE_TOTAL } from '../../gameplay/tiger_badges/catalog.ts';
+import { countTasted, STALL_COUNT, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
 import { BOARD_COUNT, countRead, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
 import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
 import { Cell, h } from '../dom.ts';
@@ -32,12 +34,12 @@ export const PROGRESS_INTERVAL_S = 0.5;
 const TIME_MARK_MIN = 15;
 
 /** SaveV1.progress key of the night food stalls in 안암. Bit n is set once the food of stall n has been tasted. */
-export const STALLS_KEY = 'stalls.tasted';
-export const STALL_COUNT = 5;
-/** Every speed camera keeps its best result, 0 to 3 stars, under a SaveV1.progress key of its own. */
+export const STALLS_KEY = TASTED_KEY;
+export { STALL_COUNT };
+/** Every speed camera keeps its best speed (tenths of a km/h) under SaveV1.progress['speedtrap.<id>']. */
 export const SPEEDTRAP_KEY_RE = /^speedtrap\./;
-export const SPEEDTRAP_STARS = 3;
-export const SPEEDTRAP_STAR_TOTAL = 18;
+export const SPEEDTRAP_STARS = MAX_STARS;
+export const SPEEDTRAP_STAR_TOTAL = TOTAL_STARS;
 
 type Saved = Readonly<Record<string, number>>;
 
@@ -57,24 +59,18 @@ export interface CampusActivities {
 
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
-/** Bits set in a stored set of `size` things. Like a set of read boards, a value that no game could have written counts as nothing. */
-function countBits(v: unknown, size: number): number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= 2 ** size) return 0;
-  let n = 0;
-  for (let rest = v; rest > 0; rest >>= 1) n += rest & 1;
-  return n;
-}
-
 /** Boards, food stalls and speed cameras. All of it is in the saved game, so it does not matter whether their modules are there. */
 export function campusActivities(saved: Saved): CampusActivities {
   let stars = 0;
-  for (const [key, v] of Object.entries(saved)) {
-    // Anything else under these keys, such as a speed, is not a number of stars.
-    if (SPEEDTRAP_KEY_RE.test(key) && Number.isInteger(v) && v > 0 && v <= SPEEDTRAP_STARS) stars += v;
+  for (const trap of SPEED_TRAPS) {
+    const v = saved[recordKey(trap.id)];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      stars += starsFor(trap, Math.min(MAX_KMH * 10, Math.round(v)));
+    }
   }
   return {
     boards: { count: countRead(readMask(saved[READ_KEY])), total: BOARD_COUNT },
-    stalls: { count: countBits(saved[STALLS_KEY], STALL_COUNT), total: STALL_COUNT },
+    stalls: { count: countTasted(tastedMask(saved[STALLS_KEY])), total: STALL_COUNT },
     speed: { stars: Math.min(stars, SPEEDTRAP_STAR_TOTAL), total: SPEEDTRAP_STAR_TOTAL },
   };
 }
