@@ -9,6 +9,7 @@ export {
   CODEX_RANK_KEY,
   CODEX_RANKS,
   codexKey,
+  DEEP_NIGHT_LEVEL,
   milestoneById,
   rankIndexFor,
   ZONES,

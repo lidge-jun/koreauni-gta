@@ -37,12 +37,15 @@ export interface CampusCodexAPI {
   readonly milestones: readonly CodexMilestone[];
   readonly isOpen: boolean;
   readonly tab: CodexTab;
+  /** The list leaves out what is already unlocked. */
+  readonly pendingOnly: boolean;
   /** False when a menu, the title or a camera view is on screen. */
   open(): boolean;
   close(): void;
   /** Returns whether the drawer is open afterwards. */
   toggle(): boolean;
   select(tab: CodexTab): void;
+  showPendingOnly(on: boolean): void;
   snapshot(): CodexSnapshot;
   isUnlocked(id: string): boolean;
   /** Looks at the game now, without waiting for the next regular scan. */
@@ -70,7 +73,7 @@ const inPhotoView = (): boolean =>
   typeof document !== 'undefined' && document.querySelector('#ui.pa-photo-active, #ui .ui.shooting') !== null;
 
 /**
- * GameModule 'campus_codex' ('고대 생활 도감'): 25 milestones of campus life, found by watching saves, events, place, time and weather.
+ * GameModule 'campus_codex' ('고대 생활 도감'): 36 milestones of campus life, found by watching saves, events, place, time and weather.
  * J opens and closes the drawer.
  */
 export function createCampusCodex(s: Services, options: CampusCodexOptions = {}): GameModule {
@@ -121,10 +124,12 @@ export function createCampusCodex(s: Services, options: CampusCodexOptions = {})
     milestones: CODEX_MILESTONES,
     get isOpen() { return drawer?.isOpen ?? false; },
     get tab() { return drawer?.tab ?? 'all'; },
+    get pendingOnly() { return drawer?.pendingOnly ?? false; },
     open: () => drawer?.open() ?? false,
     close: () => { drawer?.close(); },
     toggle: () => drawer?.toggle() ?? false,
     select: (tab) => { drawer?.select(tab); },
+    showPendingOnly: (on) => { drawer?.showPendingOnly(on); },
     snapshot: () => tracker.snapshot(),
     isUnlocked: (id) => tracker.isUnlocked(id),
     scan: () => (drawer ? tracker.scan() : null),

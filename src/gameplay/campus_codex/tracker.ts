@@ -17,7 +17,6 @@ import {
   CODEX_RANK_KEY,
   CODEX_RANKS,
   codexKey,
-  NIGHT_LEVEL,
   RAIN_LEVEL,
   rankIndexFor,
   ZONES,
@@ -202,7 +201,7 @@ export class CampusCodexTracker {
     if (!me || !inside(me.position, rule.zones)) return false;
     if (rule.onFoot && me.vehicle !== null) return false;
     const env = this.#s.environment;
-    if (rule.night && !(env.night >= NIGHT_LEVEL)) return false;
+    if (rule.night !== undefined && !(env.night >= rule.night)) return false;
     if (rule.rain) {
       if (!(env.rain >= RAIN_LEVEL)) return false;
       if (this.#s.world.ground(me.position.x, me.position.z, me.position.y)?.surface === 'indoor') return false;

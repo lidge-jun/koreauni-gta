@@ -1,4 +1,6 @@
 import { BEOJJI_FOLLOW_AFFINITY, BEOJJI_SAVE_KEY } from '../../actors/street_life/types.ts';
+import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
+import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../campus_jobs/catalog.ts';
 import {
   npcRoleAffinityKey,
   REGULAR_THRESHOLD,
@@ -9,8 +11,10 @@ import { ATM_WITHDRAWALS_KEY, PRINTED_REPORT_KEY, VENDING_DRINKS_KEY } from '../
 import { MONUMENTS_FOUND_KEY } from '../world_interactions/monuments.ts';
 
 /**
- * Catalog of '고대 생활 도감': 25 milestones in 5 categories and the 5 student titles.
- * Zone centres follow CAMPUS_DISTRICTS (src/ui/radar.ts), the campus_animals habitats and the campus_ambience anchors.
+ * Catalog of '고대 생활 도감': 36 milestones in 5 categories and the 6 student titles.
+ * Zone centres follow CAMPUS_DISTRICTS (src/ui/radar.ts), the campus_animals habitats, the campus_ambience anchors and the sites of the
+ * fountain, the 4.18 tower and the science campus. tests/gameplay/campus_codex.test.ts measures them against public/data/world.json.
+ * Ids are part of the saved game: entries may be added, but an id never changes or goes away.
  */
 
 export type CodexCategoryId = 'explore' | 'animal' | 'life' | 'photo' | 'night';
@@ -52,7 +56,8 @@ export type CodexRule =
       readonly kind: 'zone';
       readonly zones: readonly CodexZone[];
       readonly onFoot?: boolean;
-      readonly night?: boolean;
+      /** Least darkness, 0 to 1. */
+      readonly night?: number;
       /** Rain is falling and the player stands in the open. */
       readonly rain?: boolean;
     }
@@ -69,7 +74,7 @@ export interface CodexMilestone {
   readonly rule: CodexRule;
 }
 
-export const CODEX_COUNT = 25;
+export const CODEX_COUNT = 36;
 export const CODEX_PREFIX = 'codex.';
 export const codexKey = (id: string): string => CODEX_PREFIX + id;
 
@@ -79,6 +84,7 @@ export const CODEX_EARNED_KEY = codexKey('earned');
 export const CODEX_MISSIONS_KEY = codexKey('missions');
 
 export const NIGHT_LEVEL = 0.5;
+export const DEEP_NIGHT_LEVEL = 0.7;
 export const RAIN_LEVEL = 0.2;
 /** The main hall bell counts as heard within this distance, metres. */
 export const BELL_RADIUS_M = 120;
@@ -86,14 +92,17 @@ export const ALLOWANCE_TARGET_WON = 30_000;
 
 const zone = (x: number, z: number, r: number): CodexZone => ({ x, z, r });
 
+const chamsari = [zone(-410, 425, 120)];
+/** The plaza itself and the 4.18 memorial tower at its entrance. */
+const democracyPlaza = [zone(-160, 148, 45), zone(-120, 110, 25)];
+
 export const ZONES = {
   mainGate: [zone(4.5, -1, 32)],
   centralPlaza: [zone(-29.5, -36, 42)],
   mainHall: [zone(-145, -130, 38)],
-  /** The plaza itself and the 4.18 memorial tower at its entrance. */
-  democracyPlaza: [zone(-160, 148, 45), zone(-120, 110, 25)],
+  democracyPlaza,
   squirrelPath: [zone(-214, -124, 30)],
-  chamsari: [zone(-410, 425, 120)],
+  chamsari,
   /** 법후, 참살이길, 안암병원. */
   anamQuarters: [zone(35, -535, 110), zone(-410, 425, 120), zone(-620, 115, 130)],
   /** Where the two squirrels of 다람쥐길 live. */
@@ -101,6 +110,15 @@ export const ZONES = {
   /** Landing spots of the central plaza, clock tower and main hall flocks. */
   pigeonFlocks: [zone(-42, 5, 9), zone(-18, 5, 9), zone(0, -40, 10), zone(-142, -124, 9), zone(-117, -111, 10)],
   campus: [zone(-135, -75, 295)],
+  /** 애기능 동산, 하나스퀘어, 창의관 앞. */
+  scienceCampus: [zone(-638, 466, 40), zone(-710, 366, 30), zone(-701, 555.5, 30)],
+  /** The fountain of campus_living_fx. */
+  plazaFountain: [zone(-29.5, -28.5, 15)],
+  /** 종암로5길 behind the law school, west of the 법후 circle of anamQuarters. */
+  beophuAlley: [zone(-70, -398, 26)],
+  /** The tower of campus_monuments. */
+  monument418: [zone(-120, 110, 18)],
+  nightWalk: [...chamsari, ...democracyPlaza],
 } as const satisfies Record<string, readonly CodexZone[]>;
 
 const photos: readonly CodexSource[] = [
@@ -109,13 +127,17 @@ const photos: readonly CodexSource[] = [
 ];
 
 export const CODEX_MILESTONES: readonly CodexMilestone[] = [
-  // ---- 캠퍼스 탐방 (6)
+  // ---- 캠퍼스 탐방 (10)
   { id: 'visit_main_gate', category: 'explore', title: '정문 첫 발도장', hint: '고려대 정문 앞에 서 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.mainGate } },
   { id: 'visit_central_plaza', category: 'explore', title: '중앙광장 한복판', hint: '정문을 지나 중앙광장 잔디까지 걸어 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.centralPlaza } },
   { id: 'visit_main_hall', category: 'explore', title: '본관 돌계단 아래', hint: '중앙광장 끝, 석조 본관 앞에 가 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.mainHall } },
   { id: 'visit_democracy_plaza', category: 'explore', title: '민주광장 입성', hint: '4.18 기념탑을 지나 민주광장에 들러 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.democracyPlaza } },
   { id: 'visit_squirrel_path', category: 'explore', title: '다람쥐길 산책', hint: '본관 뒤에서 인촌기념관으로 오르는 다람쥐길을 찾아가세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.squirrelPath } },
   { id: 'visit_anam_quarter', category: 'explore', title: '안암 생활권 진출', hint: '법후, 참살이길, 안암병원 가운데 한 곳에 가 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.anamQuarters } },
+  { id: 'science_campus', category: 'explore', title: '자연계 캠퍼스 순례', hint: '애기능 동산, 하나스퀘어, 창의관 앞 가운데 한 곳에 가 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.scienceCampus } },
+  { id: 'plaza_fountain', category: 'explore', title: '중앙광장 분수 산책', hint: '중앙광장 한가운데 분수 곁까지 다가가 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.plazaFountain } },
+  { id: 'beophu_alley', category: 'explore', title: '법후 골목 산책가', hint: '법학관 뒤 북악산로를 건너 종암로5길 골목을 걸어 보세요.', rewardWon: 700, rule: { kind: 'zone', zones: ZONES.beophuAlley } },
+  { id: 'monument_418', category: 'explore', title: '4.18 기념탑 참배', hint: '민주광장 어귀의 4.18 기념탑 앞에 서 보세요.', rewardWon: 700, rule: { kind: 'zone', zones: ZONES.monument418 } },
 
   // ---- 고대 동물 친구 (4)
   { id: 'friend_beojji', category: 'animal', title: '버찌의 간택', hint: '중앙광장 고양이 버찌와 친해져 친밀도 ' + BEOJJI_FOLLOW_AFFINITY + '을 채우세요.', rewardWon: 1500, rule: { kind: 'count', target: BEOJJI_FOLLOW_AFFINITY, sources: [{ from: 'key', key: BEOJJI_SAVE_KEY }] } },
@@ -123,7 +145,7 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'meet_squirrel', category: 'animal', title: '다람쥐와 눈 맞추기', hint: '걸어서 다람쥐길 다람쥐들의 보금자리 가까이 가 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.squirrelHomes, onFoot: true } },
   { id: 'meet_pigeons', category: 'animal', title: '비둘기 광장 탐방', hint: '중앙광장이나 본관 잔디의 비둘기 떼 곁을 걸어 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.pigeonFlocks, onFoot: true } },
 
-  // ---- 안암 미식 & 생활 (6)
+  // ---- 안암 미식 & 생활 (9)
   { id: 'vending_drink', category: 'life', title: '자판기 한 캔', hint: '캠퍼스 자판기에서 음료를 뽑으세요.', rewardWon: 500, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: VENDING_DRINKS_KEY }] } },
   { id: 'print_report', category: 'life', title: '마감 3분 전 출력', hint: '무인출력기에서 과제 리포트를 출력하세요.', rewardWon: 700, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: PRINTED_REPORT_KEY }] } },
   { id: 'atm_cash', category: 'life', title: 'ATM 비상금', hint: '교내 ATM에서 오늘의 비상금을 인출하세요.', rewardWon: 500, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: ATM_WITHDRAWALS_KEY }] } },
@@ -140,19 +162,26 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
     },
   },
   { id: 'monument_seen', category: 'life', title: '기념비 앞에서', hint: '캠퍼스 기념비나 동상을 E로 살펴보세요.', rewardWon: 700, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: MONUMENTS_FOUND_KEY }, { from: 'prefix', prefix: 'monument.' }] } },
+  { id: 'barista_first', category: 'life', title: '안암 카페 알바생', hint: '참살이길이나 안암역 카페 테라스에서 알바를 한 번 마치세요.', rewardWon: 700, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: BARISTA_KEY }] } },
+  { id: 'barista_pro', category: 'life', title: '참살이 바리스타 달인', hint: '카페 알바를 세 번 마치세요.', rewardWon: 1500, rule: { kind: 'count', target: 3, sources: [{ from: 'key', key: BARISTA_KEY }] } },
+  { id: 'study_focus', category: 'life', title: '시험기간 초집중', hint: '중앙도서관이나 LG-POSCO경영관 앞 라운지에서 집중 공부를 마치세요.', rewardWon: 700, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: STUDY_KEY }] } },
 
-  // ---- 포토 & 활동 (5)
+  // ---- 포토 & 활동 (8)
   { id: 'photo_first', category: 'photo', title: '안암 12경 첫 스탬프', hint: '안암 12경 가운데 한 곳을 촬영하세요.', rewardWon: 500, rule: { kind: 'count', target: 1, sources: photos } },
   { id: 'photo_six', category: 'photo', title: '안암 6경 수집', hint: '안암 12경 가운데 여섯 곳을 촬영하세요.', rewardWon: 1500, rule: { kind: 'count', target: 6, sources: photos } },
   { id: 'photo_all', category: 'photo', title: '안암 12경 완주', hint: '안암 12경을 모두 촬영하세요.', rewardWon: 2000, rule: { kind: 'count', target: 12, sources: photos } },
   { id: 'mission_clear', category: 'photo', title: '첫 미션 클리어', hint: '미션이나 활동을 하나 완료하세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: [{ from: 'signal', signal: 'missionsCleared' }] } },
   { id: 'allowance_saved', category: 'photo', title: '용돈 3만 원', hint: '용돈을 모두 합쳐 3만 원 벌어 보세요.', rewardWon: 1500, rule: { kind: 'count', target: ALLOWANCE_TARGET_WON, sources: [{ from: 'signal', signal: 'moneyEarned' }] } },
+  { id: 'festival_cheer', category: 'photo', title: '입실렌티의 함성', hint: '입실렌티 응원 단상에서 E로 함성을 외치세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: CHEER_KEY }] } },
+  { id: 'press_cub', category: 'photo', title: '고대신문 1면 기자', hint: '민주광장 학보사 게시판에서 취재를 받아 기사를 한 번 송고하세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: PRESS_KEY }] } },
+  { id: 'press_veteran', category: 'photo', title: '안암 특종 제조기', hint: '고대신문 기사를 세 번 송고하세요.', rewardWon: 2000, rule: { kind: 'count', target: 3, sources: [{ from: 'key', key: PRESS_KEY }] } },
 
-  // ---- 밤과 계절 (4)
-  { id: 'night_chamsari', category: 'night', title: '밤의 참살이길', hint: '해가 진 뒤 참살이길을 걸어 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.chamsari, onFoot: true, night: true } },
+  // ---- 밤과 계절 (5)
+  { id: 'night_chamsari', category: 'night', title: '밤의 참살이길', hint: '해가 진 뒤 참살이길을 걸어 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.chamsari, onFoot: true, night: NIGHT_LEVEL } },
   { id: 'main_hall_bell', category: 'night', title: '본관 정각 종소리', hint: '정각에 본관 가까이에서 종소리를 들어 보세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: [{ from: 'signal', signal: 'bellsHeard' }] } },
   { id: 'rain_campus', category: 'night', title: '빗속 캠퍼스 산책', hint: '비 오는 날 캠퍼스를 걸어 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.campus, onFoot: true, rain: true } },
-  { id: 'night_democracy', category: 'night', title: '민주광장의 밤', hint: '해가 진 뒤 민주광장에 들러 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.democracyPlaza, night: true } },
+  { id: 'night_democracy', category: 'night', title: '민주광장의 밤', hint: '해가 진 뒤 민주광장에 들러 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.democracyPlaza, night: NIGHT_LEVEL } },
+  { id: 'anam_night_owl', category: 'night', title: '안암의 밤을 걷다', hint: '밤이 깊어지면 참살이길이나 민주광장에 들러 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.nightWalk, night: DEEP_NIGHT_LEVEL } },
 ];
 
 export const milestoneById = (id: string): CodexMilestone | null => CODEX_MILESTONES.find((m) => m.id === id) ?? null;
@@ -171,6 +200,7 @@ export const CODEX_RANKS: readonly CodexRank[] = [
   { title: '참살이 터줏대감', at: 11, bonusWon: 2000 },
   { title: '민주광장 핵인싸', at: 18, bonusWon: 3000 },
   { title: '안암 전설 호랑이', at: 23, bonusWon: 5000 },
+  { title: '안암의 전설', at: 32, bonusWon: 8000 },
 ];
 
 /** Index into CODEX_RANKS for a number of unlocked milestones. */
