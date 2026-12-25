@@ -1,0 +1,17 @@
+diff --git a/src/app/modules.ts b/src/app/modules.ts
+index fc00d89..ee5cf42 100644
+--- a/src/app/modules.ts
++++ b/src/app/modules.ts
+@@ -67,10 +67,11 @@ import { createModule as tigerBadges } from '../gameplay/tiger_badges/module.ts'
+ import { createModule as campusCodex } from '../gameplay/campus_codex/module.ts';
+ import { createModule as campusJobs } from '../gameplay/campus_jobs/module.ts';
+ import { createModule as campusShuttleTravel } from '../gameplay/campus_shuttle_travel/module.ts';
++import { createModule as campusQuiz } from '../gameplay/campus_quiz/module.ts';
+ import { createModule as ui } from '../ui/module.ts';
+ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
+ 
+ const sim = createSimModule();
+ 
+ /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
+-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, campusBoards, anamFoodStalls, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, anamAlleyCraft, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx];
++export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusQuiz, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, campusBoards, anamFoodStalls, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, anamAlleyCraft, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx];
