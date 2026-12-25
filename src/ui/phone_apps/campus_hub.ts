@@ -5,6 +5,7 @@ import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } fro
 import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
 import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
+import { COURSES, recordKey as runKey, recordOf, STAR_WON, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY, ridesOf } from '../../gameplay/campus_shuttle_travel/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
 import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
@@ -44,6 +45,8 @@ export { STALL_COUNT };
 export const SPEEDTRAP_KEY_RE = /^speedtrap\./;
 export const SPEEDTRAP_STARS = MAX_STARS;
 export const SPEEDTRAP_STAR_TOTAL = TOTAL_STARS;
+/** The running club pays for zero to three stars on every course. */
+export const RUNCLUB_STAR_TOTAL = COURSES.length * (STAR_WON.length - 1);
 
 type Saved = Readonly<Record<string, number>>;
 
@@ -69,6 +72,10 @@ export interface CampusOutings {
 
 export interface CampusFair {
   readonly booths: { readonly count: number; readonly total: number };
+}
+
+export interface CampusRunClub {
+  readonly runs: { readonly stars: number; readonly total: number };
 }
 
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -101,6 +108,13 @@ export function campusOutings(saved: Saved): CampusOutings {
 /** Tents of the club fair that have been visited, read from the saved game in the same way. */
 export function campusFair(saved: Saved): CampusFair {
   return { booths: { count: countVisited(visitedMask(saved[VISITED_KEY])), total: BOOTH_COUNT } };
+}
+
+/** Stars of the running club for the best time on every course, read from the saved game in the same way. */
+export function campusRunClub(saved: Saved): CampusRunClub {
+  let stars = 0;
+  for (const c of COURSES) stars += starsOf(c, recordOf(saved[runKey(c.id)]));
+  return { runs: { stars, total: RUNCLUB_STAR_TOTAL } };
 }
 
 /** The dashboard only looks at other modules. One that is missing or cannot answer counts as nothing, and the tab stays usable. */
@@ -234,6 +248,7 @@ export class CampusPanel {
   readonly #codex: Meter;
   readonly #photos = new Meter('안암 12경');
   readonly #badges: Meter;
+  readonly #runs = new Cell(h('span.pa-campus-count', null));
   readonly #booths = new Cell(h('span.pa-campus-count', null));
   readonly #boards = new Cell(h('span.pa-campus-count', null));
   readonly #stalls = new Cell(h('span.pa-campus-count', null));
@@ -273,7 +288,7 @@ export class CampusPanel {
       h('section', { 'aria-label': '고대 생활 현황' },
         h('h3', null, '고대 생활 현황'),
         this.#codex.root, this.#photos.root, this.#badges.root,
-        h('div.pa-campus-row', null, line('동아리 박람회', this.#booths), line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed),
+        h('div.pa-campus-row', null, line('러닝 크루 타임어택', this.#runs), line('동아리 박람회', this.#booths), line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed),
           line('고대 순환 셔틀', this.#shuttle), line('캠퍼스 전망대', this.#views), line('고대 상식 퀴즈', this.#quiz)),
         h('div.pa-campus-row', null, h('h4', null, '캠퍼스 활동 기록'), this.#records.el)));
   }
@@ -318,12 +333,14 @@ export class CampusPanel {
     const { boards, stalls, speed } = campusActivities(saved);
     const { shuttle, views, quiz } = campusOutings(saved);
     const { booths } = campusFair(saved);
+    const { runs } = campusRunClub(saved);
     this.#codex.set(codex.count, codex.total);
     this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
     this.#openCodex.disabled = !codex.connected;
     this.#photos.set(photos.count, photos.total);
     this.#badges.set(badges.count, badges.total);
     this.#hint.text(badges.nearestZone ? '가까운 배지: ' + badges.nearestZone + ' 방면' : badges.count >= badges.total ? '배지를 모두 찾았습니다' : '');
+    this.#runs.text(runs.stars + ' / ' + runs.total + '★');
     this.#booths.text(booths.count + ' / ' + booths.total);
     this.#boards.text(boards.count + ' / ' + boards.total);
     this.#stalls.text(stalls.count + ' / ' + stalls.total);

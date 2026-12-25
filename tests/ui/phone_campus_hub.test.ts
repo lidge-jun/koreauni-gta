@@ -14,13 +14,14 @@ import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
 import { COMPLETE_KEY, recordKey, SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { COURSES, recordKey as runKey } from '../../src/gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { createPhotoChallenge } from '../../src/gameplay/photo_challenge/module.ts';
 import { ALL_READ, BOARD_COUNT, READ_KEY } from '../../src/places/campus_boards/sites.ts';
 import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT } from '../../src/places/campus_viewpoints/sites.ts';
-import { campusActivities, campusFair, campusOutings, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
+import { campusActivities, campusFair, campusOutings, campusRunClub, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
 import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
 import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
 import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
@@ -368,6 +369,54 @@ test('fair: the other summaries keep their form and do not look at the tents', (
   assert.deepEqual([Object.keys(campusActivities({})), Object.keys(campusOutings({}))], [['boards', 'stalls', 'speed'], ['shuttle', 'views', 'quiz']]);
 });
 
+// ---- Running club
+
+const COURSE_IDS = ['plaza_loop', 'squirrel_trail', 'anam_street_run'] as const;
+const runStars = (saved: Record<string, number>): number => campusRunClub(saved).runs.stars;
+/** Records that give each course that many stars. */
+const runs = (...stars: number[]): Record<string, number> => Object.fromEntries(stars.map((n, i) => {
+  const c = COURSES[i]!;
+  return [runKey(c.id), [c.bronzeS * 10 + 1, c.bronzeS * 10, c.silverS * 10, c.goldS * 10][n]!];
+}));
+
+test('running club: adds up the stars of the best times, from none to nine', () => {
+  assert.deepEqual([COURSES.map((c) => c.id), RUNCLUB_STAR_TOTAL], [[...COURSE_IDS], 9]);
+  assert.deepEqual(COURSES.map((c) => runKey(c.id)), COURSE_IDS.map((id) => 'runclub.' + id));
+  assert.deepEqual(campusRunClub({}), { runs: { stars: 0, total: 9 } });
+  for (const a of [0, 1, 2, 3]) for (const b of [0, 1, 2, 3]) for (const c of [0, 1, 2, 3]) assert.deepEqual(campusRunClub(runs(a, b, c)), { runs: { stars: a + b + c, total: 9 } }, [a, b, c].join());
+});
+
+test('running club: a tenth of a second too slow costs the star, on every course', () => {
+  for (const c of COURSES) {
+    for (const [seconds, stars] of [[c.goldS, 3], [c.silverS, 2], [c.bronzeS, 1]] as const) {
+      assert.equal(runStars({ [runKey(c.id)]: seconds * 10 }), stars, c.id);
+      assert.equal(runStars({ [runKey(c.id)]: seconds * 10 + 1 }), stars - 1, c.id);
+    }
+  }
+});
+
+test('running club: values that no game could have written, and a save that cannot be read, count as nothing', () => {
+  for (const bad of [...NOT_NUMBERS.filter((v) => v !== 1.5), 0, 0.4, 1e12, true as unknown as number]) {
+    assert.equal(runStars({ [runKey('plaza_loop')]: bad }), 0, String(bad));
+    assert.equal(runStars({ ...runs(3, 2, 1), [runKey('squirrel_trail')]: bad }), 4, 'the other courses keep their stars: ' + String(bad));
+  }
+  assert.equal(runStars({ 'runclub.complete': 1, runclub: 500, 'runclub.other': 500, 'myrunclub.plaza_loop': 500 }), 0, 'other keys are no records');
+  const { s, store } = world(), hub = new CampusHub(s);
+  assert.equal(runStars(hub.saved()), 0);
+  store(runs(3, 0, 2));
+  assert.equal(runStars(hub.saved()), 5);
+  Object.assign(s.save, { read: () => ({ status: 'corrupt' }) });
+  assert.equal(runStars(hub.saved()), 0);
+  Object.assign(s.save, { read: () => { throw new Error('storage is blocked'); } });
+  assert.equal(runStars(hub.saved()), 0);
+});
+
+test('running club: the other summaries keep their form and do not look at the runs', () => {
+  const saved = runs(3, 3, 3);
+  assert.deepEqual([campusActivities(saved), campusOutings(saved), campusFair(saved)], [campusActivities({}), campusOutings({}), campusFair({})]);
+  assert.deepEqual([campusActivities({}), campusOutings({}), campusFair({})].map((v) => Object.keys(v)), [['boards', 'stalls', 'speed'], ['shuttle', 'views', 'quiz'], ['booths']]);
+});
+
 // ---- The tab
 
 test('tab: comes fifth and leaves the four others as they were', async () => {
@@ -495,6 +544,21 @@ test('tab: shows the club fair on one line above the boards and keeps up with th
   t.store({});
   t.frame(1);
   assert.deepEqual(fair(), ['동아리 박람회 0 / 6']);
+  assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|-\d/);
+  t.mod.dispose();
+});
+
+test('tab: shows the running club on one line above the club fair and keeps up with the saved game', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const lines = (): string[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')).map((e) => e.children.map((c) => c.textContent).join(' ')), club = (): string[] => lines().filter((l) => l.startsWith('러닝'));
+  assert.deepEqual(lines().slice(-8).map((l) => l.replace(/ \d.*$/, '')), ['러닝 크루 타임어택', '동아리 박람회', '고대 게시판 열람', '안암 야식 포차', '스피드 단속', '고대 순환 셔틀', '캠퍼스 전망대', '고대 상식 퀴즈']);
+  assert.deepEqual(club(), ['러닝 크루 타임어택 0 / 9★']);
+  for (const [saved, want] of [[runs(1), 1], [runs(3, 0, 2), 5], [runs(3, 3, 3), 9], [{ ...runs(3, 3, 3), [runKey('plaza_loop')]: NaN }, 6], [{ [runKey('plaza_loop')]: -1 }, 0], [runs(0, 0, 0), 0]] as const) {
+    t.store({ ...saved, [VISITED_KEY]: 0b11 });
+    t.frame(1);
+    assert.deepEqual(club(), ['러닝 크루 타임어택 ' + want + ' / 9★']);
+    assert.ok(lines().includes('동아리 박람회 2 / 6'));
+  }
   assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|-\d/);
   t.mod.dispose();
 });
