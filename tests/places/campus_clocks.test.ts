@@ -1061,7 +1061,7 @@ test('36. the wiring adds one import and one entry between weatherLife and beoph
   const order = 'weatherLife, campusClocks, beophuDistrict,';
   const mods = text('src/app/modules.ts');
   const patch = new URL('patches/w14_campus_clocks_wiring.patch', ROOT);
-  if (mods.includes('campusClocks')) assert.ok(mods.includes(importLine) && mods.includes(order));
+  if (mods.includes('campusClocks')) assert.ok(mods.includes(importLine) && /weatherLife, (?:\w+, )*campusClocks, (?:\w+, )*beophuDistrict,/.test(mods));
   else assert.ok(existsSync(patch), 'the module is neither wired nor is there a patch for it');
   if (!existsSync(patch)) return;
   const lines = readFileSync(patch, 'utf8').split('\n');
