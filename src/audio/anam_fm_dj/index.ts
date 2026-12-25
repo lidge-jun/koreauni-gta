@@ -1,5 +1,7 @@
 export * from './channels.ts';
 export * from './context.ts';
+export * from './spots.ts';
+export * from './feats.ts';
 export * from './lines.ts';
 export * from './songs.ts';
 export * from './synth.ts';

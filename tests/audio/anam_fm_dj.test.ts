@@ -1,10 +1,12 @@
 /**
  * Tests of the GameModule 'anam_fm_dj': three stations and their keys, earphones, cars, the host and his pauses, finite AudioParams,
- * the older radio on R, the on-air card, dispose() and the wiring patch.
+ * the older radio on R, the on-air card, dispose() and the wiring patch. From 33 on: campus life, small places, short hours and answers to
+ * what the player has done.
  */
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,15 +14,25 @@ import { radioState } from '../../src/audio/cues.ts';
 import type { CampusAudioContextLike } from '../../src/audio/campus_ambience/safe_audio.ts';
 import {
   CARD_S, CHANNEL_KEY, channelOf, CHANNELS, COOLDOWN_MAX_S, COOLDOWN_MIN_S, createAnamFmDj, createModule, dayPartOf, distanceTo, DJ_LINES,
-  fits, hourLine, hourName, KUBS_JINGLE, LinePicker, LOOKAHEAD_S, MAX_VOICES, MODULE_NAME, overlaps, POWER_KEY, RadioSynth, readChoice,
-  skyOf, SONGS, stepChannel, TalkTimer, writeChoice, zoneAt, ZONES,
-  type AnamFmDjOptions, type AnamFmDjStats, type ChannelId, type DayPart, type Moment, type Sky, type ZoneId,
+  FeatLog, featsOf, fits, hourLine, hourName, KUBS_JINGLE, LinePicker, LOOKAHEAD_S, MAX_VOICES, MODULE_NAME, overlaps, POWER_KEY, RadioSynth,
+  readChoice, skyOf, SONGS, SPOTS, spotsAt, stepChannel, TalkTimer, writeChoice, zoneAt, ZONES,
+  type AnamFmDjOptions, type AnamFmDjStats, type ChannelId, type DayPart, type DjLine, type FeatId, type Moment, type Sky, type SpotId, type ZoneId,
 } from '../../src/audio/anam_fm_dj/index.ts';
 import type { EntityId } from '../../src/contracts/entity.ts';
 import { emptyHud } from '../../src/contracts/hud.ts';
 import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
+import { recordKey, SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { CODEX_MILESTONES, codexKey } from '../../src/gameplay/campus_codex/catalog.ts';
+import { ALL_SOLVED, QUESTION_COUNT } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { Game } from '../../src/gameplay/game.ts';
+import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
+import { badgeKey, TIGER_BADGES } from '../../src/gameplay/tiger_badges/catalog.ts';
+import { linesAt, SHELTER_SITES } from '../../src/places/anam_bus_shelters/sites.ts';
+import { ALL_TASTED, STALL_COUNT } from '../../src/places/anam_food_stalls/sites.ts';
+import { ALL_READ } from '../../src/places/campus_boards/sites.ts';
+import { CLOCK_SITES } from '../../src/places/campus_clocks/sites.ts';
+import { ALL_SEEN, VIEW_COUNT } from '../../src/places/campus_viewpoints/sites.ts';
 import { settings } from '../../src/ui/settings.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -452,3 +464,152 @@ test('32. patches/w10_anam_fm_dj_wiring.patch adds one import and one entry righ
   assert.deepEqual([...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]), ['src/app/modules.ts']);
   if (wired) assert.match(now, /campusAmbience, anamFmDj\b/); else execFileSync('git', ['apply', '--check', file], { cwd: ROOT, stdio: 'pipe' });
 });
+
+// ==== version 2: campus life
+
+const FIRST = 42, PARTS: DayPart[] = ['morning', 'lunch', 'afternoon', 'evening', 'night'], SKIES: Sky[] = ['clear', 'cloudy', 'rain'];
+const CLOCKS: Record<DayPart, number[]> = { morning: [480], lunch: [720], afternoon: [900, 1030], evening: [1085, 1200], night: [1380, 180] };
+const NEW = DJ_LINES.slice(FIRST), lineOf = (id: string | null): DjLine | undefined => DJ_LINES.find((l) => l.id === id);
+/** A save in which everything has been done. */
+const everything = (): Record<string, number> => ({
+  'stalls.tasted': ALL_TASTED, 'shuttle.rides': 7, 'quiz.solved': ALL_SOLVED, 'boards.read': ALL_READ, 'views.seen': ALL_SEEN,
+  ...Object.fromEntries([...ANAM_12_LANDMARKS.map((l) => photoStampKey(l.id)), ...TIGER_BADGES.map((b) => badgeKey(b.id)), ...CODEX_MILESTONES.map((c) => codexKey(c.id))].map((k) => [k, 1])),
+  ...Object.fromEntries(SPEED_TRAPS.map((t) => [recordKey(t.id), t.starsKmh[2] * 10])),
+});
+/** Gives the module a running game, as its first tick does. */
+const play = (s: Services, progress: Record<string, number>): { g: { progress: Record<string, number> } } => {
+  const game = { s, g: { progress } };
+  try { Game.prototype.script.call(game as unknown as Game, { tick: 0, dt: 1 / 60, timeS: 0 }); } catch { /* this game has no other parts */ }
+  return game;
+};
+
+test('33. the first 42 lines are unchanged and at least 40 new ones follow, all short, Korean and different', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(DJ_LINES.slice(0, FIRST))).digest('hex'), '042c90d8689a309b08f2dce88f321369f8dc261186e68574a222c87245bedc04');
+  assert.ok(NEW.filter((l) => !l.feat).length >= 40, String(NEW.length)); assert.ok(DJ_LINES.length >= 64);
+  const bare = DJ_LINES.map((l) => l.text.replace(/[^가-힣0-9]/g, '')); assert.equal(new Set(bare).size, bare.length);
+  for (const l of NEW) { assert.ok(l.text.length >= 20 && l.text.length <= 44, l.text.length + ' ' + l.text); assert.match(l.text, /[.!?]$/, l.id); assert.doesNotMatch(l.text, /\s\s|undefined|NaN|[A-Za-z]{5,}/, l.id); }
+});
+
+test('34. each station talks about campus life in its own way', () => {
+  const said = (channel: ChannelId): string => NEW.filter((l) => l.channel === channel).map((l) => l.text).join('\n');
+  for (const word of ['셔틀', '전망대', '게시판', '대자보', '시계탑', '상식 퀴즈', '포차', '승차대', '273번', '144번', '인공폭포', '비오톱', '단속', '등굣길', '출근길', '해가 집니다', '비 오는', '밤']) assert.ok(said(1).includes(word), 'KUBS ' + word);
+  for (const word of ['중도', '하나스퀘어', '다람쥐길', '전망대', '국물', '노을', '새벽', '골목']) assert.ok(said(2).includes(word), 'lo-fi ' + word);
+  for (const word of ['민주광장', '본관', '정문', '셔틀', '자연계', '호랑이 배지', '도감', '단속']) assert.ok(said(3).includes(word), 'cheering ' + word);
+  for (const word of ['토스트', '호떡', '어묵', '떡볶이', '컵밥']) assert.ok(NEW.some((l) => l.text.includes(word)), word);
+  for (const c of [1, 2, 3] as ChannelId[]) assert.ok(NEW.filter((l) => l.channel === c).length >= 10, String(c));
+});
+
+test('35. what the hosts say about numbers and buses agrees with the map', () => {
+  const text = (id: string): string => lineOf(id)!.text, buses = (id: string): string[] => linesAt(SHELTER_SITES.find((q) => q.id === id)!).map((l) => l.id).sort();
+  assert.deepEqual(buses('anam_station'), ['ku_shuttle', 'seoul_273']); assert.deepEqual(buses('anam_ogeori'), ['seoul_144']);
+  assert.match(text('station_bus'), /273번과 고대 셔틀이 섭니다\. 144번은 오거리/); assert.match(text('ogeori_bus'), /144번입니다\. 273번과 셔틀은 안암역/);
+  assert.deepEqual([STALL_COUNT, VIEW_COUNT, QUESTION_COUNT, CLOCK_SITES.length, TIGER_BADGES.length, SPEED_TRAPS.length, ANAM_12_LANDMARKS.length], [5, 5, 20, 4, 15, 6, 12]);
+  assert.match(text('stalls_open'), /다섯/); assert.match(text('view_count'), /다섯/); assert.match(text('quiz_call'), /스무/); assert.match(text('kubs_night_clock'), /네 곳/); assert.match(text('cheer_badge_hunt'), /열다섯/); assert.match(text('did_speed_all'), /여섯/);
+});
+
+test('36. small places are found on the map, speed cameras only by drivers', () => {
+  const spots: [number, number, SpotId][] = [[-446, 201, 'anam_station'], [-371, 197, 'anam_station'], [-95, 88, 'minju_plaza'], [-101, -394, 'law_back'], [-253, -70, 'inchon_hill'], [-545, 357, 'black_wall'], [-57, 80, 'biotope']];
+  for (const [x, z, id] of spots) assert.ok(spotsAt(x, z, false).includes(id), id);
+  for (const t of SPEED_TRAPS) { assert.ok(spotsAt(...t.at, true).includes('speed_road'), t.id); assert.ok(!spotsAt(...t.at, false).includes('speed_road'), t.id); }
+  for (const [x, z] of [[600, 600], [NaN, 0], [0, Infinity], [0, 0]] as const) assert.deepEqual(spotsAt(x, z, true), []);
+  for (const q of SPOTS) assert.ok(DJ_LINES.some((l) => l.spot === q.id), q.id);
+});
+
+test('37. a line asks for its place, minutes and deed, and fits nowhere while they are unknown', () => {
+  const sunset = lineOf('kubs_sunset')!, dawn = lineOf('lofi_dawn')!, tent = lineOf('station_tent')!, snack = lineOf('did_snack')!;
+  assert.deepEqual([1019, 1020, 1069, 1070].map((clock) => fits(sunset, at({ part: 'afternoon', clock }))), [false, true, true, false]);
+  assert.equal(fits(sunset, at({ clock: 1030, sky: 'rain' })), false); assert.equal(fits(sunset, at()), false); assert.equal(fits(sunset, at({ clock: NaN })), false);
+  assert.deepEqual([119, 120, 359, 360].map((clock) => fits(dawn, at({ channel: 2, part: 'night', clock }))), [false, true, true, false]);
+  assert.equal(fits(tent, at({ part: 'night', spots: ['anam_station'] })), true); assert.equal(fits(tent, at({ part: 'night', spots: ['biotope'] })), false); assert.equal(fits(tent, at({ part: 'night' })), false);
+  assert.equal(fits(snack, at({ feats: new Set<FeatId>(['snack']) })), true); assert.equal(fits(snack, at({ feats: new Set<FeatId>(['quiz']) })), false); assert.equal(fits(snack, at()), false);
+});
+
+test('38. every single line is heard somewhere, always at a moment it fits', () => {
+  const heard = new Set<string>(), feats = new Set(Object.keys(featsOf(null)) as FeatId[]);
+  const places: Pick<Moment, 'zone' | 'spots'>[] = [{ zone: null, spots: [] }, ...ZONES.map((q) => ({ zone: q.id, spots: [] })), ...SPOTS.map((q) => { const [x, z] = q.at[0]!; return { zone: zoneAt(x, z)?.id ?? null, spots: spotsAt(x, z, true) }; })];
+  for (const channel of [1, 2, 3] as ChannelId[]) for (const part of PARTS) for (const clock of CLOCKS[part]) for (const sky of SKIES) for (const place of places) {
+    assert.equal(dayPartOf(clock), part); const picker = new LinePicker(seq(clock + channel)), m: Moment = { channel, part, sky, clock, feats, ...place };
+    for (let i = 0; i < 40; i++) { const l = picker.pick(m)!; assert.ok(fits(l, m), l.id); picker.remember(l); heard.add(l.id); }
+  }
+  assert.deepEqual(DJ_LINES.filter((l) => !heard.has(l.id)).map((l) => l.id), []);
+});
+
+test('39. deeds are read as their own modules count them', () => {
+  const none = featsOf({}), all = featsOf(everything()); assert.ok(Object.values(none).every((n) => n === 0));
+  assert.deepEqual(all, { snack: 5, snack_all: 1, shuttle: 7, quiz: 20, quiz_all: 1, photo: 12, photo_all: 1, speed3: 6, speed_all: 1, badge: 15, badge_all: 1, board: 8, view: 5, codex: CODEX_MILESTONES.length });
+  const trap = SPEED_TRAPS[0]!, fast = trap.starsKmh[2] * 10; assert.equal(featsOf({ [recordKey(trap.id)]: fast }).speed3, 1); assert.equal(featsOf({ [recordKey(trap.id)]: fast - 1 }).speed3, 0, 'two stars');
+  assert.deepEqual([featsOf({ 'stalls.tasted': 0b101 }).snack, featsOf({ 'quiz.solved': 0b111 }).quiz, featsOf({ 'codex.rank': 3, 'codex.earned': 900 }).codex], [2, 3, 0]);
+  for (const id of Object.keys(none)) assert.ok(DJ_LINES.some((l) => l.feat === id && !l.channel && !l.parts && !l.sky && !l.zone && !l.spot && !l.hours), id + ' is answered on every station');
+});
+
+test('40. damaged values count as nothing done', () => {
+  for (const p of [null, undefined, 7, 'save', [], NaN, true, () => 1, Object.create(null)]) assert.ok(Object.values(featsOf(p)).every((n) => n === 0));
+  for (const v of [NaN, Infinity, -Infinity, -1, 'x', '3', null, {}, [], true, 5n, Symbol('x')]) {
+    const now = featsOf(Object.fromEntries(Object.keys(everything()).map((k) => [k, v]))); for (const [id, n] of Object.entries(now)) assert.equal(n, 0, id + ' ' + String(v));
+  }
+  for (const v of [1e300, 0.5, 2 ** 31]) for (const n of Object.values(featsOf(Object.fromEntries(Object.keys(everything()).map((k) => [k, v]))))) assert.ok(Number.isFinite(n) && n >= 0);
+});
+
+test('41. a new deed is news until somebody has talked about it, an old one is not', () => {
+  const log = new FeatLog(); log.look({ 'stalls.tasted': 1 }); assert.deepEqual([[...log.done], [...log.fresh]], [['snack'], []]);
+  log.look({ 'stalls.tasted': 1, 'shuttle.rides': 1 }); assert.deepEqual([...log.fresh], ['shuttle']); log.look({ 'stalls.tasted': 1, 'shuttle.rides': 1 }); assert.deepEqual([...log.fresh], ['shuttle'], 'it waits');
+  log.spoken('shuttle'); log.look({ 'stalls.tasted': 1, 'shuttle.rides': 1 }); assert.equal(log.fresh.size, 0); log.look({ 'stalls.tasted': 1, 'shuttle.rides': 2 }); assert.deepEqual([...log.fresh], ['shuttle']);
+  log.look(null); assert.equal(log.done.size, 0); log.reset(); log.look(everything()); assert.equal(log.fresh.size, 0, 'another save');
+
+  const feats = new Set<FeatId>(['snack', 'quiz']), share = (m: Partial<Moment>, id: FeatId): number => { let n = 0; for (let i = 0; i < 200; i++) if (new LinePicker(seq(i + 1)).pick(at({ zone: 'hospital', ...m }))!.feat === id) n++; return n; };
+  const news = share({ feats, fresh: new Set<FeatId>(['quiz']) }, 'quiz'), old = share({ feats }, 'quiz'); assert.ok(news > 120, 'news ' + news); assert.ok(old > 0 && old < 40, 'old ' + old); assert.equal(share({}, 'quiz'), 0);
+});
+
+test('42. in a running game the host answers soon after the deed, and only once in a while', () => rig((r) => {
+  const game = play(r.w.s, { 'quiz.solved': 1 }), said: string[] = []; let talks = 0;
+  const listen = (seconds: number): void => { r.run(seconds, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; said.push(r.stats.lastLine!); } }); };
+  // Not on the full hour, when KUBS would begin with its time signal.
+  r.w.env.clockMinutes = 15 * 60 + 20; r.w.enter(); listen(10); assert.equal(said.length, 1); const before = structuredClone(game.g.progress);
+  game.g.progress['stalls.tasted'] = 0b100; listen(COOLDOWN_MAX_S * 3); assert.ok(said.slice(1).some((id) => lineOf(id)!.feat === 'snack'), said.join());
+  listen(600); assert.ok(said.filter((id) => lineOf(id)?.feat).length < said.length / 2, said.join()); assert.ok(said.every((id) => lineOf(id)!.feat !== 'photo'));
+  assert.deepEqual({ ...game.g.progress, 'stalls.tasted': 0 }, { ...before, 'stalls.tasted': 0 }, 'the radio only reads');
+}));
+
+test('43. missing, broken and throwing saves never stop the radio', async () => {
+  const before = { ...radioState.now };
+  const saves: unknown[] = [
+    undefined, null, { read: () => { throw new Error('storage is blocked'); } }, { read: () => undefined }, { read: () => null }, { read: () => ({ status: 'corrupt' }) }, { read: () => ({ status: 'ok' }) },
+    ...[null, 'x', 5, [], { 'stalls.tasted': 'soup', 'quiz.solved': -3, 'speedtrap.goryeodaero': NaN, 'shuttle.rides': {}, [CHANNEL_KEY]: 'x', [POWER_KEY]: [] }].map((progress) => ({ read: () => ({ status: 'ok', save: { progress } }) })),
+  ];
+  for (const save of saves) {
+    const w = world(); (w.s as unknown as { save: unknown }).save = save; const m = createModule(w.s);
+    try { await m.init(); w.enter(); for (let i = 0; i < 2600; i++) m.frame!.ui!({ frameDt: 0.05, alpha: 0, tick: i }); const stats = w.s.scene.userData.anamFmDjStats as AnamFmDjStats; assert.ok(stats.talks >= 3); assert.equal(stats.channel, 1); assert.equal(lineOf(stats.lastLine)!.feat, undefined); m.reset!(1); m.frame!.ui!({ frameDt: 0.05, alpha: 0, tick: 0 }); }
+    finally { m.dispose(); radioState.set(before); }
+  }
+});
+
+test('44. the stored save is parsed once, however long the radio plays', async () => {
+  const before = { ...radioState.now }, w = world(everything()), read = w.s.save.read; let reads = 0, feats = 0, talks = 0;
+  (w.s.save as { read: () => unknown }).read = () => { reads++; return read(); }; const m = createModule(w.s);
+  try {
+    await m.init(); w.enter(); const stats = w.s.scene.userData.anamFmDjStats as AnamFmDjStats;
+    for (let i = 0; i < 12_000; i++) { m.frame!.ui!({ frameDt: 0.05, alpha: 0, tick: i }); if (stats.talks !== talks) { talks = stats.talks; if (lineOf(stats.lastLine)?.feat) feats++; } }
+    assert.equal(reads, 1); assert.ok(talks >= 10); assert.ok(feats > 0 && feats < talks, feats + ' of ' + talks);
+  } finally { m.dispose(); radioState.set(before); }
+});
+
+test('45. the host names the small place the player is at, and no speed camera to a walker', () => rig((r) => {
+  const told = (seconds: number): DjLine[] => { const said: DjLine[] = []; let talks = r.stats.talks; r.run(seconds, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; said.push(lineOf(r.stats.lastLine)!); } }); return said; };
+  r.w.env.clockMinutes = 20 * 60 + 20; r.w.goto(-456, 199); r.p.key('BracketRight'); assert.ok(told(170).some((l) => l.spot === 'anam_station'));
+  const trap = SPEED_TRAPS.find((t) => t.id === 'jongamro_beophu')!; r.w.goto(...trap.at); assert.ok(told(300).every((l) => l.spot !== 'speed_road'));
+  r.w.enter(); assert.ok(told(170).some((l) => l.spot === 'speed_road'));
+}));
+
+test('46. a long tour of all places and stations stays finite and leaves nothing behind', () => rig((r) => {
+  const game = play(r.w.s, {}), done = Object.entries(everything()), stops = [...ZONES.map((q) => q.from), ...SPOTS.map((q) => q.at[0]!)]; let i = 0; r.w.enter();
+  r.run(600, () => {
+    if (i % 60 === 0) { const [key, value] = done[(i / 60) % done.length]!; game.g.progress[key] = i % 420 === 0 ? NaN : value; }
+    if (i % 400 === 0) r.w.goto(...stops[(i / 400) % stops.length]!);
+    if (i % 2400 === 0) r.p.key('BracketRight');
+    if (i % 1600 === 0) { const wet = (i / 1600) % 2; r.w.env.weather = wet ? 'rain' : 'clear'; r.w.env.rain = wet; }
+    r.w.env.clockMinutes = (17 * 60 + i++ * 0.05) % 1440;
+  });
+  assert.ok(r.stats.talks >= 10, String(r.stats.talks)); for (const n of r.a.nodes) for (const p of n.params) assert.ok(Number.isFinite(p.last) && Number.isFinite(p.value), p.name);
+  assert.ok(alive(r.a).length < MAX_VOICES * 4); assert.equal((r.w.s.scene as unknown as { children: unknown[] }).children.length, 0);
+  r.m.dispose(); assert.equal(alive(r.a).length, 0); assert.equal(r.a.nodes.filter((n) => n.connected).length, 0); assert.deepEqual([r.p.count(), r.w.handlers(), r.p.ui.children.length, r.p.head.children.length], [0, 0, 0, 0]);
+}));

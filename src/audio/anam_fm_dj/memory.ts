@@ -42,3 +42,14 @@ export function noteGames(): void {
 
 /** Progress of the running game, which the game itself writes to the save, or null before it has started. */
 export const progressOf = (s: Services): Progress | null => games.get(s)?.g.progress ?? null;
+
+/** Progress of the stored save, for the time before a game runs. A save that cannot be read is no save: the radio plays without it. */
+export function storedProgress(s: Services): Progress | null {
+  try {
+    const stored = s.save?.read();
+    const progress: unknown = stored?.status === 'ok' ? stored.save?.progress : null;
+    return typeof progress === 'object' && progress !== null ? progress as Progress : null;
+  } catch {
+    return null;
+  }
+}

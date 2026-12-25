@@ -1,6 +1,6 @@
 /**
  * GameModule 'anam_fm_dj': three radio stations around Korea University, played by the synthesizer in synth.ts, with a host who knows the
- * hour, the weather and the place.
+ * hour, the weather, the place and what the player has done around it.
  *
  * Cars play the last station by themselves. On foot the radio is silent until the player puts in earphones.
  *   in a car   [ and ] change the station, 0 switches off and on
@@ -19,8 +19,10 @@ import { kindOfEngine } from '../engines.ts';
 import { OnAirCard, type CardText } from './card.ts';
 import { channelOf, DEFAULT_CHANNEL, stepChannel, type ChannelId } from './channels.ts';
 import { clockOf, dayPartOf, skyOf, zoneAt, type DayPart, type Sky, type ZoneId } from './context.ts';
+import { FeatLog } from './feats.ts';
 import { hourLine, LinePicker, TalkTimer, type Moment } from './lines.ts';
-import { noteGames, progressOf, readChoice, writeChoice, type Power } from './memory.ts';
+import { noteGames, progressOf, readChoice, storedProgress, writeChoice, type Power } from './memory.ts';
+import { spotsAt } from './spots.ts';
 import { RadioSynth } from './synth.ts';
 
 export const MODULE_NAME = 'anam_fm_dj';
@@ -112,6 +114,7 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
   const picker = new LinePicker(rng);
   const timer = new TalkTimer(rng);
   const hours = new HourlyChimeTracker();
+  const feats = new FeatLog();
 
   let live = false;
   let off: (() => void)[] = [];
@@ -129,6 +132,8 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
   let ident = false;
 
   let bound: Record<string, number> | null = null;
+  /** The stored save, read once. The running game replaces it with its first tick. */
+  let stored: Record<string, number> | null = null;
   let chosen = false;
   /** The older radio is off because of this module, not because of the player. */
   let parked = false;
@@ -185,6 +190,8 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     const progress = progressOf(s);
     if (progress === bound) return;
     bound = progress;
+    feats.reset();
+    feats.look(bound ?? stored);
     if (!progress) return;
     const saved = readChoice(progress);
     if (saved) {
@@ -305,9 +312,19 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
 
   // ---- the host
 
+  const placeNow = (): { readonly x: number; readonly z: number } | undefined => s.entities?.get(s.entities.playerId)?.position ?? s.camera?.position;
   const momentAt = (): Moment => {
-    const at = s.entities?.get(s.entities.playerId)?.position ?? s.camera?.position;
+    const at = placeNow();
     return { channel, part: dayPartOf(s.environment.clockMinutes), sky, zone: at ? zoneAt(at.x, at.z)?.id ?? null : null };
+  };
+  /** Everything else a line may ask for. Only looked up when the host is about to speak. */
+  const detailed = (moment: Moment): Moment => {
+    const at = placeNow();
+    feats.look(bound ?? stored);
+    return {
+      ...moment, clock: clockOf(s.environment.clockMinutes), spots: at ? spotsAt(at.x, at.z, mode === 'car') : [],
+      feats: feats.done, fresh: feats.fresh,
+    };
   };
 
   const talk = (dt: number, moment: Moment): void => {
@@ -318,7 +335,7 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     if (channel === 1 && !hourNews && !timer.overdue && clockOf(s.environment.clockMinutes) % 60 >= 45) return;
 
     const c = channelOf(channel);
-    const line = hourNews ? null : picker.pick(moment, rainNews ? (l) => l.sky?.length === 1 && l.sky[0] === 'rain' : undefined);
+    const line = hourNews ? null : picker.pick(detailed(moment), rainNews ? (l) => l.sky?.length === 1 && l.sky[0] === 'rain' : undefined);
     const text = hourNews ? hourLine(hourNews.hour) : line?.text;
     if (!text) return;
     const kind = hourNews ? 'hour' : line!.kind;
@@ -328,6 +345,7 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     }
     if (line) {
       picker.remember(line);
+      if (line.feat) feats.spoken(line.feat);
       rainNews = false;
     }
     hourNews = null;
@@ -406,6 +424,8 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     subtitleS = retryS = 0;
     bound = null;
     chosen = false;
+    feats.reset();
+    feats.look(stored);
     synth?.tune(null);
   };
 
@@ -423,6 +443,8 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     if (parked && radioState.now.station === 0 && !radioState.now.onPhone) setBase({ station: 1 });
     parked = false;
     bound = null;
+    stored = null;
+    feats.reset();
     stats.state = 'disposed';
     stats.onAir = stats.heard = false;
     if (s.scene?.userData?.anamFmDjStats === stats) delete s.scene.userData.anamFmDjStats;
@@ -440,8 +462,10 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
       stats.state = 'waiting';
       if (s.scene?.userData) s.scene.userData.anamFmDjStats = stats;
       if (typeof window !== 'undefined') window.__anamFmDj = stats;
-      const stored = s.save?.read();
-      const saved = readChoice(stored?.status === 'ok' ? stored.save.progress : null);
+      stored = storedProgress(s);
+      feats.reset();
+      feats.look(stored);
+      const saved = readChoice(stored);
       if (saved) ({ channel, power } = saved);
       // Done once here, so that getting into a car does not flash a message about the older radio.
       if (power !== 'base') park();
