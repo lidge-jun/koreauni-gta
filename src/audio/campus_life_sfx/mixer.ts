@@ -31,8 +31,8 @@ import {
 import type { LoopSourceLike, WaterAudioContext } from '../campus_water_sfx/engine.ts';
 import { Glide } from '../campus_water_sfx/glide.ts';
 import {
-  bakeLoop, BEDS, CHIME_ATTACK_S, CHIME_LEVEL, CHIME_WAVES, CHIMES, LOOP_RATE, numbers, RECIPES, SHOT_NAMES, SHOTS,
-  type Baking, type BedName, type Layer, type LoopName, type Part, type ShotName,
+  ALL_BEDS, ALL_RECIPES, ALL_SHOT_NAMES, ALL_SHOTS, bakeLoop, CHIME_ATTACK_S, CHIME_LEVEL, CHIME_WAVES, CHIMES, LOOP_RATE, numbers, ONCE,
+  type Baking, type Layer, type LifeBedName, type LifeShotName, type LoopName, type Part,
 } from './synth.ts';
 
 export type LifeAudioContext = WaterAudioContext;
@@ -106,8 +106,8 @@ export class LifeSfxEngine {
   readonly #volume: Glide;
   readonly #gate: Glide;
   readonly #loops = new Map<LoopName, CampusAudioBufferLike>();
-  readonly #beds: Record<BedName, Bed | null> = { stall: null, wind: null, glass: null, canvas: null, train: null, patio: null, fair: null };
-  readonly #shots: Record<ShotName, Ringing | null> = { arrival: null, steam: null, clink: null, drum: null, strum: null, bell: null, dock: null };
+  readonly #beds: Record<LifeBedName, Bed | null> = { stall: null, wind: null, glass: null, canvas: null, train: null, patio: null, fair: null, cat_shelter: null, food_truck: null, delivery_hub: null };
+  readonly #shots: Record<LifeShotName, Ringing | null> = { arrival: null, steam: null, clink: null, drum: null, strum: null, bell: null, dock: null, meow: null, purr: null, order: null };
   #chime: Voice | null = null;
   /** The loop that is being computed. One piece of it is done per frame, so that no frame has to wait for a whole loop. */
   #baking: { readonly loop: LoopName; readonly work: Baking } | null = null;
@@ -148,14 +148,14 @@ export class LifeSfxEngine {
   /** Beds that have nodes now. */
   get beds(): number {
     let n = 0;
-    for (let i = 0; i < BEDS.length; i++) if (this.#beds[BEDS[i]!]) n++;
+    for (let i = 0; i < ALL_BEDS.length; i++) if (this.#beds[ALL_BEDS[i]!]) n++;
     return n;
   }
   get chiming(): boolean { return this.#chime !== null; }
   /** Single sounds that have nodes now. */
   get shots(): number {
     let n = 0;
-    for (let i = 0; i < SHOT_NAMES.length; i++) if (this.#shots[SHOT_NAMES[i]!]) n++;
+    for (let i = 0; i < ALL_SHOT_NAMES.length; i++) if (this.#shots[ALL_SHOT_NAMES[i]!]) n++;
     return n;
   }
   /** Loops that have been computed. */
@@ -209,11 +209,11 @@ export class LifeSfxEngine {
   }
 
   /** level, closeness, dense: 0..1. pan: -1..1. A level of 0 lets the bed fade and then takes its nodes away. */
-  setBed(name: BedName, rawLevel: number, pan: number, closeness: number, dense = 0): void {
+  setBed(name: LifeBedName, rawLevel: number, pan: number, closeness: number, dense = 0): void {
     if (this.#disposed) return;
     const now = this.#now();
     const level = safeClamp(rawLevel, 0, 1, 0);
-    const recipe = RECIPES[name];
+    const recipe = ALL_RECIPES[name];
     let bed = this.#beds[name];
     if (level <= 0) {
       if (!bed) return;
@@ -238,10 +238,10 @@ export class LifeSfxEngine {
     bed.dense?.to(dense, now, 1);
   }
 
-  #start(name: BedName, pan: number, hz: number, now: number): Bed {
+  #start(name: LifeBedName, pan: number, hz: number, now: number): Bed {
     const ctx = this.#ctx;
     const voice = new Voice();
-    const panner = ctx.createStereoPanner?.() ?? null;
+    const panner = ALL_RECIPES[name].wide ? null : ctx.createStereoPanner?.() ?? null;
     if (panner) voice.add(panner).connect(this.#mix);
     const tone = voice.add(ctx.createBiquadFilter());
     tone.type = 'lowpass';
@@ -250,10 +250,10 @@ export class LifeSfxEngine {
     const level = voice.add(ctx.createGain());
     const levelGlide = new Glide(level.gain, 0, 0, 1);
     level.connect(tone);
-    const rng = numbers(this.#seed + BEDS.indexOf(name) * 104729);
+    const rng = numbers(this.#seed + ALL_BEDS.indexOf(name) * 104729);
     let dense: Glide | null = null;
     let denseIn: CampusGainNodeLike | null = null;
-    for (const layer of RECIPES[name].layers) {
+    for (const layer of ALL_RECIPES[name].layers) {
       let out = level;
       if (layer.dense) {
         if (!denseIn) {
@@ -266,7 +266,7 @@ export class LifeSfxEngine {
       this.#layer(voice, layer, out, rng, now);
     }
     // A Glide leaves out steps that are small next to its range, so the narrow band of a train gets a narrow range.
-    const { far, near } = RECIPES[name];
+    const { far, near } = ALL_RECIPES[name];
     const toneGlide = near < 200 ? new Glide(tone.frequency, hz, 20, 200, far) : new Glide(tone.frequency, hz, 200, 18000, 1000);
     return { voice, level: levelGlide, tone: toneGlide, pan: panner && new Glide(panner.pan, pan, -1, 1, 0), dense };
   }
@@ -359,13 +359,13 @@ export class LifeSfxEngine {
    * Call once per frame for every name, before shot(). Prepares the loops while a place is in reach, moves the sound that rings now, and
    * takes its nodes away when it has ended or faded. level: 0..1, 0 is out of reach.
    */
-  follow(name: ShotName, rawLevel: number, pan: number): void {
+  follow(name: LifeShotName, rawLevel: number, pan: number): void {
     if (this.#disposed) return;
     const level = safeClamp(rawLevel, 0, 1, 0);
     const ringing = this.#shots[name];
     if (!ringing) {
       // All variants of a shot use the same loops.
-      if (level > 0) this.#ready(SHOTS[name][0]!.parts);
+      if (level > 0) this.#ready(ALL_SHOTS[name][0]!.parts);
       return;
     }
     const now = this.#now();
@@ -378,10 +378,10 @@ export class LifeSfxEngine {
     if (level > 0) ringing.pan?.to(pan, now, FOLLOW_S);
   }
 
-  /** Plays a single sound. variant: which of SHOTS[name]. False when nothing was played. */
-  shot(name: ShotName, variant: number, rawLevel: number, pan: number): boolean {
+  /** Plays a single sound. variant: which of ALL_SHOTS[name]. False when nothing was played. */
+  shot(name: LifeShotName, variant: number, rawLevel: number, pan: number): boolean {
     const level = safeClamp(rawLevel, 0, 1, 0);
-    const recipe = SHOTS[name][variant];
+    const recipe = ALL_SHOTS[name][variant];
     if (this.#disposed || this.#shots[name] || level <= 0 || !recipe || !this.#ready(recipe.parts)) return false;
     const ctx = this.#ctx;
     const voice = new Voice();
@@ -421,13 +421,13 @@ export class LifeSfxEngine {
     if (part.loop !== undefined) {
       const source = voice.loop(ctx.createBufferSource());
       const buffer = this.#loops.get(part.loop)!;
-      const plucked = part.loop === 'string';
+      const once = ONCE.includes(part.loop);
       source.buffer = buffer;
-      source.loop = !plucked;
+      source.loop = !once;
       setParamValue(source.playbackRate, part.rate ?? 1, 1, 0.5, 2);
       source.connect(into);
       // Noise begins somewhere else each time the clock has moved on, so that two clicks are never quite the same.
-      safeStartBuffer(source, first, plucked ? 0 : (first * 0.618) % ((buffer.length / LOOP_RATE) * 0.95));
+      safeStartBuffer(source, first, once ? 0 : (first * 0.618) % ((buffer.length / LOOP_RATE) * 0.95));
       safeStopBuffer(source, end, first);
       return end;
     }
@@ -445,8 +445,8 @@ export class LifeSfxEngine {
     return end;
   }
 
-  /** Writes the envelope: a straight rise to every hit and a bent fall after it, which the next hit may cut short. Ends at 0. */
-  #strike(gain: SafeAudioParamLike, { hits, attack }: Part, level: number, begin: number): number {
+  /** Writes the envelope: a straight rise to every hit, its hold, and a bent fall after it, which the next hit may cut short. Ends at 0. */
+  #strike(gain: SafeAudioParamLike, { hits, attack, hold = 0 }: Part, level: number, begin: number): number {
     setParamValue(gain, 0, 0, 0, 1);
     setValueAtTime(gain, 0, begin + hits[0]!.at, 0, 0, 1);
     let end = begin;
@@ -456,11 +456,13 @@ export class LifeSfxEngine {
       const top = begin + at + attack;
       const low = Math.max(EXP_MIN, peak * RING_END);
       linearRampToValueAtTime(gain, peak, top, 0, 0, 1);
-      end = top + ring;
+      const fall = top + hold;
+      if (hold > 0) linearRampToValueAtTime(gain, peak, fall, 0, 0, 1);
+      end = fall + ring;
       const next = hits[i + 1];
       const cut = next ? begin + next.at : Infinity;
       if (cut < end + 0.02) {
-        exponentialRampToValueAtTime(gain, peak * (low / peak) ** ((cut - top) / ring), cut, EXP_MIN, EXP_MIN, 1);
+        exponentialRampToValueAtTime(gain, peak * (low / peak) ** ((cut - fall) / ring), cut, EXP_MIN, EXP_MIN, 1);
         continue;
       }
       exponentialRampToValueAtTime(gain, low, end, EXP_MIN, EXP_MIN, 1);
@@ -474,13 +476,13 @@ export class LifeSfxEngine {
 
   /** Takes every source away at once. For a moment in which the gate is closed or nothing is left to hear. */
   silence(): void {
-    for (const name of BEDS) {
+    for (const name of ALL_BEDS) {
       this.#beds[name]?.voice.release();
       this.#beds[name] = null;
     }
     this.#chime?.release();
     this.#chime = null;
-    for (const name of SHOT_NAMES) {
+    for (const name of ALL_SHOT_NAMES) {
       this.#shots[name]?.voice.release();
       this.#shots[name] = null;
     }

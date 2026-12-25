@@ -20,8 +20,14 @@ const GRAIN_SLICE = 12000;
 const samples = (n: number): Samples => new Float32Array(new ArrayBuffer(n * 4));
 
 export const LOOPS = ['pink', 'brown', 'hiss', 'crackle', 'broth', 'glass', 'canvas', 'murmur'] as const;
-/** 'string' is one plucked guitar string. It is played once and never repeated. */
-export type LoopName = (typeof LOOPS)[number] | 'string';
+/** The engine of a scooter, the call of a cat and its purr. */
+export const LOOPS_V3 = ['idle', 'meow', 'purr'] as const;
+/** 'string' is one plucked guitar string. */
+export type LoopName = (typeof LOOPS)[number] | (typeof LOOPS_V3)[number] | 'string';
+/** These are played once from the beginning and never repeated. */
+export const ONCE: readonly LoopName[] = ['string', 'meow', 'purr'];
+/** The place in this list goes into the seed. */
+const SEEDED: readonly LoopName[] = [...LOOPS, ...LOOPS_V3];
 
 function toPeak(x: Samples, peak: number): Samples {
   let sum = 0;
@@ -161,6 +167,118 @@ function* murmur(n: number, rng: Rng): Baking {
   return toPeak(x, 0.9);
 }
 
+// ---- a scooter and a cat
+
+/** Strokes per second of a small engine that idles, Hz. */
+export const IDLE_HZ = 13;
+/** Low thuds of the exhaust, never quite even. Those at the end run on at the beginning, so that the loop has no seam. */
+function* idle(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const strokes = Math.round((n / LOOP_RATE) * IDLE_HZ);
+  const length = Math.floor(0.16 * LOOP_RATE);
+  for (let k = 0; k < strokes; k++) {
+    const start = Math.floor(((k + 0.12 * rng()) / strokes) * n);
+    const loud = (k % 2 ? 0.72 : 1) * (0.85 + 0.15 * rng());
+    for (let i = 0; i < length; i++) {
+      const t = i / LOOP_RATE;
+      const thud = Math.sin(TAU * 78 * t) + 0.6 * Math.sin(TAU * 131 * t) + 0.3 * Math.sin(TAU * 214 * t);
+      const at = (start + i) % n;
+      x[at] = x[at]! + thud * loud * Math.min(1, t / 0.004) * Math.exp(-t / 0.024);
+    }
+    if (k % 4 === 3) yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Length of the call and of the purr at their own speed, seconds. */
+export const MEOW_S = 0.9;
+export const PURR_S = 2.8;
+/** The mouth of a cat that calls 야옹 softly: time 0..1, pitch of the voice, and the three resonances, Hz. */
+const MEOW = [
+  [0, 440, 420, 2150, 3300],
+  [0.2, 590, 700, 1950, 3200],
+  [0.45, 640, 1050, 1650, 3100],
+  [0.75, 560, 720, 1150, 2900],
+  [1, 430, 430, 850, 2800],
+] as const;
+/** Width in Hz and strength of the three resonances. */
+const MOUTH = [[190, 1], [260, 0.5], [420, 0.16]] as const;
+/** Column of MEOW at a time 0..1. */
+function mouth(t: number, column: 1 | 2 | 3 | 4): number {
+  let i = 1;
+  while (i < MEOW.length - 1 && t > MEOW[i]![0]) i++;
+  const from = MEOW[i - 1]!;
+  const to = MEOW[i]!;
+  const u = (t - from[0]) / (to[0] - from[0]);
+  return from[column] + (to[column] - from[column]) * u * u * (3 - 2 * u);
+}
+/** The harmonics of the voice, each as loud as the resonances let it through. Added up one by one, nothing folds back at the upper end. */
+function* meow(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const harmonics = 10;
+  const block = 64;
+  const from = samples(harmonics);
+  const to = samples(harmonics);
+  const open = (at: number, out: Samples): void => {
+    const t = Math.min(1, at / n);
+    const hz = mouth(t, 1);
+    for (let h = 1; h <= harmonics; h++) {
+      let g = 0;
+      for (let k = 0; k < MOUTH.length; k++) g += MOUTH[k]![1] / (1 + ((h * hz - mouth(t, (k + 2) as 2 | 3 | 4)) / MOUTH[k]![0]) ** 2);
+      out[h - 1] = g / h ** 0.8;
+    }
+  };
+  open(0, to);
+  let phase = 0;
+  let air = 0;
+  for (let i = 0; i < n; i++) {
+    if (i % block === 0) {
+      from.set(to);
+      open(i + block, to);
+    }
+    const t = i / n;
+    phase += (mouth(t, 1) * (1 + 0.012 * Math.sin(TAU * 5.5 * (i / LOOP_RATE)))) / LOOP_RATE;
+    phase -= Math.floor(phase);
+    const u = (i % block) / block;
+    let y = 0;
+    for (let h = 0; h < harmonics; h++) y += (from[h]! + (to[h]! - from[h]!) * u) * Math.sin(TAU * (h + 1) * phase);
+    air += (rng() * 2 - 1 - air) * 0.35;
+    x[i] = (y + 0.05 * air) * Math.sin(Math.PI * t ** 0.75) ** 1.4;
+    if (i % 3000 === 2999) yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Soft pushes, about 25 per second, through three resonances of the chest and the throat, while the cat breathes out, in and out again. */
+function* purr(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const body = ([[135, 0.012, 1], [270, 0.007, 1.1], [560, 0.003, 0.8]] as const).map(([hz, s, level]) => {
+    const r = Math.exp(-1 / (s * LOOP_RATE));
+    return { a: 2 * r * Math.cos((TAU * hz) / LOOP_RATE), b: r * r, level: level * (1 - r), y1: 0, y2: 0 };
+  });
+  let phase = 0;
+  let still = 0;
+  for (let i = 0; i < n; i++) {
+    const breath = (i / n) * 3;
+    const out = breath < 1 || breath >= 2;
+    phase += (out ? 25.5 : 23) / LOOP_RATE;
+    phase -= Math.floor(phase);
+    const push = Math.exp(-phase / 0.1) * (0.6 + 0.8 * (rng() * 2 - 1));
+    let y = 0;
+    for (const q of body) {
+      const now = push + q.a * q.y1 - q.b * q.y2;
+      q.y2 = q.y1;
+      q.y1 = now;
+      y += now * q.level;
+    }
+    // Every push goes the same way. This takes out the part that does not move the air.
+    still += (y - still) * 0.006;
+    x[i] = (y - still) * Math.sin(Math.PI * (breath % 1)) ** 0.8 * (out ? 1 : 0.6);
+    if (i % GRAIN_SLICE === GRAIN_SLICE - 1) yield;
+  }
+  return toPeak(x, 0.9);
+}
+
 /** Pitch of 'string' at its own speed, Hz. The string is a whole number of samples long, so it is not exactly the 220 Hz it is asked for. */
 export const STRING_HZ = LOOP_RATE / 109.5;
 
@@ -172,6 +290,9 @@ const MAKERS: Readonly<Record<Exclude<LoopName, 'pink'>, { readonly seconds: num
   glass: { seconds: 5, make: (n, rng) => grains(n, rng, { perSecond: 34, from: 1500, to: 4600, short: 0.0016, long: 0.007, noise: 0.45, rise: 0, spread: 2.4 }) },
   canvas: { seconds: 5, make: (n, rng) => grains(n, rng, { perSecond: 30, from: 260, to: 1100, short: 0.004, long: 0.014, noise: 0.4, rise: 0, spread: 2.2 }) },
   murmur: { seconds: 6, make: murmur },
+  idle: { seconds: 4, make: idle },
+  meow: { seconds: MEOW_S, make: meow },
+  purr: { seconds: PURR_S, make: purr },
   string: { seconds: 2, make: function* (n, rng) { return toPeak(string(220, n / LOOP_RATE, 0.3, LOOP_RATE, 1 + Math.floor(rng() * 1e6)), 0.9); } },
 };
 
@@ -179,7 +300,7 @@ const MAKERS: Readonly<Record<Exclude<LoopName, 'pink'>, { readonly seconds: num
 export function* bakeLoop(name: LoopName, seed: number): Baking {
   if (name === 'pink') return waterLoop('pink', seed);
   const m = MAKERS[name];
-  return yield* m.make(Math.floor(m.seconds * LOOP_RATE), numbers(seed + (LOOPS as readonly LoopName[]).indexOf(name) * 7919));
+  return yield* m.make(Math.floor(m.seconds * LOOP_RATE), numbers(seed + SEEDED.indexOf(name) * 7919));
 }
 /** One loop in a single go. */
 export function makeLoop(name: LoopName, seed: number): Samples {
@@ -206,6 +327,8 @@ export interface Layer {
 }
 export interface Recipe {
   readonly level: number;
+  /** Plays in the middle and has no left and right of its own. Distance still takes away level and treble. */
+  readonly wide?: true;
   /** Treble that is left at the edge of the radius and right at the source, Hz. */
   readonly far: number;
   readonly near: number;
@@ -265,6 +388,33 @@ export const RECIPES: Readonly<Record<BedName, Recipe>> = {
   ] },
 };
 
+/** The beds of the third version. Their recipes stand apart, so that the lists above stay as they are. */
+export const BEDS_V3 = ['cat_shelter', 'food_truck', 'delivery_hub'] as const;
+export type BedNameV3 = (typeof BEDS_V3)[number];
+export type LifeBedName = BedName | BedNameV3;
+export const ALL_BEDS: readonly LifeBedName[] = [...BEDS, ...BEDS_V3];
+
+export const RECIPES_V3: Readonly<Record<BedNameV3, Recipe>> = {
+  // A light breeze, and the blades of grass that rub against each other in it.
+  cat_shelter: { level: 0.2, far: 800, near: 5200, layers: [
+    { loop: 'pink', gain: 0.5, filter: { type: 'bandpass', hz: 560, q: 0.6 }, sway: [0.083, 0.35], sweep: [[0.051, 150], [0.119, 60]] },
+    { loop: 'pink', gain: 0.55, rate: 1.21, filter: { type: 'bandpass', hz: 2900, q: 0.6 }, sway: [0.17, 0.45] },
+  ] },
+  // An even griddle below the hatch, and a few guests who wait in line: low voices whose vowels wander. Truck and line surround the guest.
+  food_truck: { level: 0.46, far: 1300, near: 7500, wide: true, layers: [
+    { loop: 'hiss', gain: 0.24, rate: 0.9, filter: { type: 'bandpass', hz: 3600, q: 0.6 }, sway: [0.16, 0.25] },
+    { loop: 'crackle', gain: 0.14, rate: 0.85, filter: { type: 'bandpass', hz: 2600, q: 0.5 } },
+    { loop: 'murmur', gain: 0.5, rate: 0.88, filter: { type: 'bandpass', hz: 430, q: 0.8 }, sway: [0.093, 0.3], sweep: [[0.21, 90], [0.077, 60]] },
+  ] },
+  // Kitchen fans, talk behind the doors, and a scooter down the street that idles, now closer, now farther away.
+  delivery_hub: { level: 0.4, far: 240, near: 2400, layers: [
+    { loop: 'brown', gain: 0.26, rate: 1.4, filter: { type: 'bandpass', hz: 170, q: 0.5 }, sway: [0.071, 0.2] },
+    { loop: 'murmur', gain: 0.46, rate: 0.93, filter: { type: 'lowpass', hz: 560, q: 0.5 }, sway: [0.11, 0.3] },
+    { loop: 'idle', gain: 0.26, filter: { type: 'lowpass', hz: 260, q: 0.5 }, sway: [0.043, 0.6] },
+  ] },
+};
+export const ALL_RECIPES: Readonly<Record<LifeBedName, Recipe>> = { ...RECIPES, ...RECIPES_V3 };
+
 // ---- the chime of a shelter
 
 export interface Note { /** Hz */ readonly hz: number; /** seconds after the start */ readonly at: number; readonly level: number; /** seconds until it has faded away */ readonly ring: number }
@@ -292,6 +442,7 @@ export interface Part {
   readonly filter?: { readonly type: BiquadFilterType; readonly hz: number; readonly q: number };
   readonly level: number;
   readonly attack: number;
+  /** Seconds at the peak between the rise and the fall. For a part with a single hit. */ readonly hold?: number;
   readonly hits: readonly Hit[];
 }
 export interface Shot {
@@ -415,3 +566,50 @@ export const SHOTS: Readonly<Record<ShotName, readonly Shot[]>> = {
 export const SHOT_GAP_S: Readonly<Record<Exclude<ShotName, 'arrival'>, readonly [number, number]>> = {
   steam: [9, 21], clink: [2.4, 7], drum: [8, 16], strum: [3.4, 6.5], bell: [10, 24], dock: [7, 18],
 };
+
+// ---- single sounds of the third version
+
+export const SHOT_NAMES_V3 = ['meow', 'purr', 'order'] as const;
+export type ShotNameV3 = (typeof SHOT_NAMES_V3)[number];
+export type LifeShotName = ShotName | ShotNameV3;
+export const ALL_SHOT_NAMES: readonly LifeShotName[] = [...SHOT_NAMES, ...SHOT_NAMES_V3];
+
+/** A sample that brings its own rise and fall. It is held at its level, and only its very ends are rounded. */
+const whole = (loop: 'meow' | 'purr', seconds: number, rate: number, level: number, tone: number): Shot => ({
+  level,
+  tone,
+  parts: [{ loop, rate, level: 1, attack: 0.02, hold: seconds / rate - 0.09, hits: [{ at: 0, level: 1, ring: 0.05 }] }],
+});
+
+/** A bell on the counter: each note is a sine with a little triangle one octave above. Notes: Hz, seconds after the start, level, ring. */
+const order = (notes: readonly (readonly [hz: number, at: number, level: number, ring: number])[]): Shot => ({
+  level: 0.08,
+  tone: 9000,
+  parts: notes.flatMap(([hz, at, level, ring]): Part[] => [
+    { wave: 'sine', hz, level: 0.62 * level, attack: 0.004, hits: [{ at, level: 1, ring }] },
+    { wave: 'triangle', hz: hz * 2, level: 0.16 * level, attack: 0.004, hits: [{ at, level: 1, ring: ring * 0.55 }] },
+  ]),
+});
+
+export const SHOTS_V3: Readonly<Record<ShotNameV3, readonly Shot[]>> = {
+  // Three cats: a grown one, a small one and a heavy one.
+  meow: [whole('meow', MEOW_S, 1, 0.075, 3400), whole('meow', MEOW_S, 1.16, 0.06, 3600), whole('meow', MEOW_S, 0.87, 0.075, 3000)],
+  purr: [whole('purr', PURR_S, 1, 0.085, 1500), whole('purr', PURR_S, 0.9, 0.085, 1300)],
+  // B and G#, one long E, and B twice, in the key of the campus bells.
+  order: [
+    order([[1975.53, 0, 1, 0.8], [1661.22, 0.21, 0.9, 1.1]]),
+    order([[1319, 0, 1, 1.4]]),
+    order([[1975.53, 0, 0.8, 0.4], [1975.53, 0.16, 1, 0.9]]),
+  ],
+};
+export const ALL_SHOTS: Readonly<Record<LifeShotName, readonly Shot[]>> = { ...SHOTS, ...SHOTS_V3 };
+
+/** One entry is drawn for every call: which sound, and which of its variants. */
+export interface Call { readonly name: ShotNameV3; readonly variant: number }
+export const CAT_CALLS: readonly Call[] = [
+  { name: 'meow', variant: 0 }, { name: 'purr', variant: 0 }, { name: 'meow', variant: 1 }, { name: 'purr', variant: 1 }, { name: 'meow', variant: 2 },
+];
+export const ORDER_CALLS: readonly Call[] = [{ name: 'order', variant: 0 }, { name: 'order', variant: 1 }, { name: 'order', variant: 2 }];
+/** Shortest and longest time between the starts of two calls, seconds. Neither rain nor the hour changes it. */
+export const CAT_GAP_S = [12, 18] as const;
+export const ORDER_GAP_S = [9, 22] as const;

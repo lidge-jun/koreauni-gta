@@ -1,7 +1,7 @@
 /**
  * GameModule 'campus_life_sfx': the griddles of the food stalls, the chime of the bus shelters, the wind at the viewpoints, rain on the
- * roofs of shelters and stalls, trains below the subway exits, café terraces, the club fair and the bike stations. Everything is
- * computed, no sound file is loaded and nothing is drawn.
+ * roofs of shelters and stalls, trains below the subway exits, café terraces, the club fair, the bike stations, the cat shelters, the
+ * crimson food trucks and the pickup places for deliveries. Everything is computed, no sound file is loaded and nothing is drawn.
  * Register at the end of the list, right after 'campusWaterSfx', in src/app/modules.ts (patches/w17_campus_life_sfx_wiring.patch).
  *
  * The AudioContext is made when something first comes into reach after the first click or key. Nodes are made once it is running, and it
@@ -30,6 +30,9 @@ import {
   BOOTH_SPOTS,
   CANOPY_RADIUS_M,
   canopyStrength,
+  CAT_RADIUS_M,
+  CAT_SPOTS,
+  catStrength,
   CHEER_BOOTH,
   chimeGap,
   cookStrength,
@@ -39,6 +42,10 @@ import {
   EXIT_SPOTS,
   EXIT_STATION,
   fairStrength,
+  HUB_RADIUS_M,
+  HUB_SPOTS,
+  hubStrength,
+  nearAnyPlace,
   nearest,
   PATIO_RADIUS_M,
   PATIO_SPOTS,
@@ -54,13 +61,19 @@ import {
   TRAIN_PASS_S,
   trainService,
   trainSwell,
+  TRUCK_RADIUS_M,
+  TRUCK_SPOTS,
+  truckStrength,
   VIEW_RADIUS_M,
   VIEW_SITES,
   windStrength,
   type Aim,
   type Spot,
 } from './sites.ts';
-import { CHIMES, numbers, SHOT_GAP_S, SHOT_NAMES, SHOTS, type BedName, type ShotName } from './synth.ts';
+import {
+  ALL_SHOT_NAMES, CAT_CALLS, CAT_GAP_S, CHIMES, numbers, ORDER_CALLS, ORDER_GAP_S, SHOT_GAP_S, SHOTS,
+  type Call, type LifeBedName, type LifeShotName, type ShotNameV3,
+} from './synth.ts';
 
 export const MODULE_NAME = 'campus_life_sfx';
 
@@ -81,13 +94,17 @@ export interface CampusLifeSfxStats {
   fair: number;
   /** what a bell at the closest bike station would reach */
   bikes: number;
+  /** grass and cats at a feeding station, the closest food truck, and the closest pickup place */
+  cat_shelter: number;
+  food_truck: number;
+  delivery_hub: number;
   /** id of the shelter whose chime is in reach */
   shelter: string | null;
   chimes: number;
   /** id of the subway exit in reach */
   exit: string | null;
   /** Single sounds played so far, by name. */
-  readonly shots: Record<ShotName, number>;
+  readonly shots: Record<LifeShotName, number>;
   /** Somebody stands still or looks at a view, 0..1. */
   calm: number;
   duck: number;
@@ -127,6 +144,14 @@ const VIEW_CLASS = 'cv-root';
 const HEARD = 0.01;
 /** Sounds that come by chance. The arrival of a train follows its timetable. */
 const CHANCE = ['steam', 'clink', 'drum', 'strum', 'bell', 'dock'] as const;
+/** Sounds that keep their pause in any weather: the cats of the shelters, and the order bell of the pickup places. */
+interface Caller { readonly spots: readonly Spot[]; readonly radius: number; readonly gap: readonly [number, number]; readonly names: readonly ShotNameV3[]; readonly calls: readonly Call[] }
+const CATS = 0;
+const ORDERS = 1;
+const CALLERS: readonly Caller[] = [
+  { spots: CAT_SPOTS, radius: CAT_RADIUS_M, gap: CAT_GAP_S, names: ['meow', 'purr'], calls: CAT_CALLS },
+  { spots: HUB_SPOTS, radius: HUB_RADIUS_M, gap: ORDER_GAP_S, names: ['order'], calls: ORDER_CALLS },
+];
 
 const defaultContext = (): LifeAudioContext | null => {
   const Ctor = (globalThis as { AudioContext?: new (o?: AudioContextOptions) => AudioContext }).AudioContext;
@@ -138,8 +163,8 @@ const finiteAt = (p: { readonly x: number; readonly y: number; readonly z: numbe
 
 export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions = {}): GameModule {
   const stats: CampusLifeSfxStats = {
-    state: 'waiting', open: false, stall: 0, wind: 0, glass: 0, canvas: 0, train: 0, patio: 0, fair: 0, bikes: 0, shelter: null,
-    chimes: 0, exit: null, shots: { arrival: 0, steam: 0, clink: 0, drum: 0, strum: 0, bell: 0, dock: 0 }, calm: 0, duck: 1, beds: 0,
+    state: 'waiting', open: false, stall: 0, wind: 0, glass: 0, canvas: 0, train: 0, patio: 0, fair: 0, bikes: 0, cat_shelter: 0, food_truck: 0, delivery_hub: 0,
+    shelter: null, chimes: 0, exit: null, shots: { arrival: 0, steam: 0, clink: 0, drum: 0, strum: 0, bell: 0, dock: 0, meow: 0, purr: 0, order: 0 }, calm: 0, duck: 1, beds: 0,
   };
   let live = false;
   let off: (() => void)[] = [];
@@ -174,6 +199,10 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
   let dice: (() => number)[] = [];
   const waitS: number[] = [];
   const turn: number[] = [];
+  /** For each entry of CALLERS: seconds until the next call, and which one it will be. */
+  let callDice: (() => number)[] = [];
+  const callS: number[] = [];
+  const nextCall: number[] = [];
 
   const volumes = (): void => { engine?.setVolumes(settings.now.master, settings.now.ambience); };
 
@@ -257,7 +286,7 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
   // ---- what is heard
 
   /** One background at the closest spot of a list. Returns its level at the ears. clear: 0..1 how much treble is left, else by distance. */
-  const bed = (name: BedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0, clear = -1): number => {
+  const bed = (name: LifeBedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0, clear = -1): number => {
     const i = strength > 0 ? nearest(spots, x, z, radius) : -1;
     if (i < 0) {
       out?.setBed(name, 0, 0, 0);
@@ -292,13 +321,15 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
   };
 
   /** Moves one kind of single sound with the listener. Returns its level at the ears. */
-  const follow = (name: ShotName, q: Spot | null, radius: number, strength: number, x: number, z: number): number => {
+  const follow = (name: LifeShotName, q: Spot | null, radius: number, strength: number, x: number, z: number): number => {
     const level = q && strength > 0 ? falloff(distanceTo(q, x, z), radius) * strength : 0;
     out?.follow(name, level, q && level > 0 ? panOf(q.x - x, q.z - z, right) : 0);
     return level;
   };
-  const play = (name: ShotName, variant: number, q: Spot, level: number, x: number, z: number): void => {
-    if (level >= HEARD && out?.shot(name, variant, level, panOf(q.x - x, q.z - z, right))) stats.shots[name]++;
+  const play = (name: LifeShotName, variant: number, q: Spot, level: number, x: number, z: number): boolean => {
+    const played = level >= HEARD && out !== null && out.shot(name, variant, level, panOf(q.x - x, q.z - z, right));
+    if (played) stats.shots[name]++;
+    return played;
   };
 
   /** A sound that comes by chance, and less often in rain and at night. Returns the level at which it would reach the ears. */
@@ -367,9 +398,43 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     return train || stats.patio > 0 || stats.fair > 0 || stats.bikes >= HEARD;
   };
 
+  /** Draws the pause before the next call, and the call. */
+  const drawCall = (i: number): void => {
+    const { gap, calls } = CALLERS[i]!;
+    const rng = callDice[i]!;
+    callS[i] = gap[0] + rng() * (gap[1] - gap[0]);
+    nextCall[i] = Math.floor(rng() * calls.length);
+  };
+  /** Lets one entry of CALLERS wait, and call from the closest place. A call that is due waits until the sound device is ready for it. */
+  const calling = (i: number, strength: number, x: number, z: number, dt: number): void => {
+    const { spots, radius, names, calls } = CALLERS[i]!;
+    const q = spots[nearest(spots, x, z, radius)] ?? null;
+    let level = 0;
+    for (let k = 0; k < names.length; k++) level = follow(names[k]!, q, radius, strength, x, z);
+    callS[i] = callS[i]! - dt;
+    if (callS[i]! > 0) return;
+    const call = calls[nextCall[i]!]!;
+    if (q && level >= HEARD && !noSound && !play(call.name, call.variant, q, level, x, z)) return;
+    drawCall(i);
+  };
+
+  /** Cat shelters, food trucks and pickup places. True while one of them is to be heard. */
+  const corners = (x: number, z: number, dt: number): boolean => {
+    const { clockMinutes, rain } = s.environment;
+    const cats = catStrength(rain);
+    stats.cat_shelter = bed('cat_shelter', CAT_SPOTS, CAT_RADIUS_M, cats, x, z);
+    calling(CATS, cats, x, z, dt);
+    stats.food_truck = bed('food_truck', TRUCK_SPOTS, TRUCK_RADIUS_M, truckStrength(clockMinutes, rain), x, z);
+    const orders = hubStrength(clockMinutes);
+    stats.delivery_hub = bed('delivery_hub', HUB_SPOTS, HUB_RADIUS_M, orders, x, z);
+    calling(ORDERS, orders, x, z, dt);
+    return stats.cat_shelter > 0 || stats.food_truck > 0 || stats.delivery_hub > 0;
+  };
+
   const nothing = (): void => {
     stats.stall = stats.wind = stats.glass = stats.canvas = stats.calm = 0;
     stats.train = stats.patio = stats.fair = stats.bikes = 0;
+    stats.cat_shelter = stats.food_truck = stats.delivery_hub = 0;
     stats.shelter = stats.exit = null;
     still.s = 0;
     at = -1;
@@ -386,9 +451,7 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     let open = playing && p !== null && !!env && Number.isFinite(env.night) && Number.isFinite(env.rain) && Number.isFinite(frameDt) && master > 0 && ambience > 0 && !pageHidden();
     wanted = false;
     if (open && p) {
-      const inReach = nearest(STALL_SITES, p.x, p.z, STALL_RADIUS_M) >= 0 || nearest(SHELTER_SITES, p.x, p.z, SHELTER_RADIUS_M) >= 0 || nearest(VIEW_SITES, p.x, p.z, VIEW_RADIUS_M) >= 0
-        || nearest(EXIT_SPOTS, p.x, p.z, EXIT_RADIUS_M) >= 0 || nearest(PATIO_SPOTS, p.x, p.z, PATIO_RADIUS_M) >= 0 || nearest(BOOTH_SPOTS, p.x, p.z, BOOTH_RADIUS_M) >= 0 || nearest(BIKE_SPOTS, p.x, p.z, BIKE_RADIUS_M) >= 0;
-      if (!inReach) lookS = 0;
+      if (!nearAnyPlace(p.x, p.z)) lookS = 0;
       else if (indoors(p, dt)) open = false;
     }
     stats.open = open;
@@ -410,7 +473,8 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
       stats.canvas = bed('canvas', STALL_SITES, CANOPY_RADIUS_M, patter, p.x, p.z, dense);
       buses(p.x, p.z, dt);
       const more = places(p.x, p.z, dt);
-      wanted = more || stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
+      const corner = corners(p.x, p.z, dt);
+      wanted = more || corner || stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
     } else nothing();
     run(dt);
     stats.beds = engine?.beds ?? 0;
@@ -434,10 +498,16 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
       waitS[i] = dice[i]!() * SHOT_GAP_S[CHANCE[i]!][1];
       turn[i] = 0;
     }
+    callDice = CALLERS.map((_, i) => numbers(SEED + 120011 + i * 7919));
+    for (let i = 0; i < CALLERS.length; i++) {
+      drawCall(i);
+      // Any part of the first pause may already have passed.
+      callS[i] = callS[i]! * callDice[i]!();
+    }
     idleS = resumeS = lookS = 0;
     covered = wanted = false;
     stats.chimes = 0;
-    for (const name of SHOT_NAMES) stats.shots[name] = 0;
+    for (const name of ALL_SHOT_NAMES) stats.shots[name] = 0;
     nothing();
   };
 

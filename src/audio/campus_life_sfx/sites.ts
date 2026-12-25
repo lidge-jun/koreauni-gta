@@ -1,21 +1,24 @@
 /**
- * Where the food stalls, bus shelters, viewpoints, subway exits, café terraces, club tents and bike stations of the campus are heard, and
- * when. Pure functions without Web Audio.
+ * Where the food stalls, bus shelters, viewpoints, subway exits, café terraces, club tents, bike stations, cat shelters, food trucks and
+ * pickup places of the campus are heard, and when. Pure functions without Web Audio.
  *
- * No coordinate is written down here. The seven lists come from the modules that draw them. Everything that runs once per frame
+ * No coordinate is written down here. The ten lists come from the modules that draw them. Everything that runs once per frame
  * returns plain numbers or writes into an object of the caller, so it leaves no garbage behind.
  */
 
+import { DELIVERY_ORDERS, PICKUP_HUBS, wantedAt } from '../../gameplay/anam_delivery_express/catalog.ts';
 import { SHELTER_SITES } from '../../places/anam_bus_shelters/sites.ts';
 import { PATIO_SITES } from '../../places/anam_cafe_patios/sites.ts';
 import { STALL_SITES } from '../../places/anam_food_stalls/sites.ts';
 import { EXIT_SITES } from '../../places/anam_subway_craft/sites.ts';
 import { BIKE_STATIONS } from '../../places/campus_bike_stations/sites.ts';
+import { SHELTER_SITES as CAT_SITES } from '../../places/campus_cat_shelters/sites.ts';
 import { BOOTH_SITES } from '../../places/campus_club_fair/sites.ts';
 import { smooth01 } from '../../places/campus_skies/sites.ts';
 import { VIEW_SITES } from '../../places/campus_viewpoints/sites.ts';
+import { TRUCK_SITES } from '../../places/ku_signature_props/sites.ts';
 
-export { BIKE_STATIONS, BOOTH_SITES, EXIT_SITES, PATIO_SITES, SHELTER_SITES, STALL_SITES, VIEW_SITES };
+export { BIKE_STATIONS, BOOTH_SITES, CAT_SITES, EXIT_SITES, PATIO_SITES, PICKUP_HUBS, SHELTER_SITES, STALL_SITES, TRUCK_SITES, VIEW_SITES };
 
 // ---- space
 
@@ -30,6 +33,10 @@ export const EXIT_RADIUS_M = 24;
 export const PATIO_RADIUS_M = 18;
 export const BOOTH_RADIUS_M = 24;
 export const BIKE_RADIUS_M = 16;
+/** Grass and cats at a feeding station, a crimson food truck, and a pickup place for deliveries. */
+export const CAT_RADIUS_M = 16;
+export const TRUCK_RADIUS_M = 22;
+export const HUB_RADIUS_M = 24;
 
 export interface Spot { readonly id: string; readonly x: number; readonly z: number }
 
@@ -40,6 +47,9 @@ export const EXIT_SPOTS: readonly Spot[] = EXIT_SITES.map((q) => spot(q.id, q.st
 export const PATIO_SPOTS: readonly Spot[] = PATIO_SITES.map((q) => spot(q.id, q.x, q.z));
 export const BOOTH_SPOTS: readonly Spot[] = BOOTH_SITES.map((q) => spot(q.id, q.x, q.z));
 export const BIKE_SPOTS: readonly Spot[] = BIKE_STATIONS.map((q) => spot(q.id, q.x, q.z));
+export const CAT_SPOTS: readonly Spot[] = CAT_SITES.map((q) => spot(q.id, q.x, q.z));
+export const TRUCK_SPOTS: readonly Spot[] = TRUCK_SITES.map((q) => spot(q.id, q.x, q.z));
+export const HUB_SPOTS: readonly Spot[] = PICKUP_HUBS.map((q) => spot(q.id, q.at[0], q.at[1]));
 /** The stations below the exits. All exits of one station hear the same train. */
 export const STATIONS = [...new Set(EXIT_SITES.map((q) => q.station))];
 /** For each exit: index into STATIONS. */
@@ -67,6 +77,29 @@ export function nearest(spots: readonly Spot[], x: number, z: number, radius: nu
     }
   }
   return best;
+}
+
+export interface LifePlace { readonly kind: string; readonly spots: readonly Spot[]; readonly radius: number }
+/** Every kind of place that this module gives a sound to, with the distance from which on none of its sounds is heard. */
+export const LIFE_PLACES: readonly LifePlace[] = [
+  { kind: 'food_stall', spots: STALL_SITES, radius: STALL_RADIUS_M },
+  { kind: 'bus_shelter', spots: SHELTER_SITES, radius: SHELTER_RADIUS_M },
+  { kind: 'viewpoint', spots: VIEW_SITES, radius: VIEW_RADIUS_M },
+  { kind: 'subway_exit', spots: EXIT_SPOTS, radius: EXIT_RADIUS_M },
+  { kind: 'cafe_patio', spots: PATIO_SPOTS, radius: PATIO_RADIUS_M },
+  { kind: 'club_booth', spots: BOOTH_SPOTS, radius: BOOTH_RADIUS_M },
+  { kind: 'bike_station', spots: BIKE_SPOTS, radius: BIKE_RADIUS_M },
+  { kind: 'cat_shelter', spots: CAT_SPOTS, radius: CAT_RADIUS_M },
+  { kind: 'food_truck', spots: TRUCK_SPOTS, radius: TRUCK_RADIUS_M },
+  { kind: 'delivery_hub', spots: HUB_SPOTS, radius: HUB_RADIUS_M },
+];
+/** True while any of these places is in reach. */
+export function nearAnyPlace(x: number, z: number): boolean {
+  for (let i = 0; i < LIFE_PLACES.length; i++) {
+    const p = LIFE_PLACES[i]!;
+    if (nearest(p.spots, x, z, p.radius) >= 0) return true;
+  }
+  return false;
 }
 
 /** Horizontal unit vector to the right of the camera. Zero puts everything in the middle. */
@@ -145,6 +178,35 @@ export const BIKE_NIGHT_TO_MIN = 330;
 const BIKE_NIGHT = 0.12;
 export const bikeStrength = (clockMinutes: number, rain: number, wetness: number): number =>
   Number.isFinite(clockMinutes) ? (1 - (1 - BIKE_NIGHT) * between(clockMinutes, BIKE_NIGHT_FROM_MIN, BIKE_NIGHT_TO_MIN, 30)) * dryStrength(rain, wetness) : 0;
+
+// ---- cats, food trucks and pickup places, each 0..1
+
+/** What steady rain leaves of a sound. It is reached at rain 0.5. */
+const inRain = (rain: number, left: number): number => (Number.isFinite(rain) ? 1 - (1 - left) * smooth01(0.08, 0.5, rain) : 0);
+/** Minutes from opening to full business, and from the last guests to closing. */
+export const OPENING_MIN = 10;
+/** Exactly 0 outside the opening hours, which may pass midnight. It swells over the first minutes and fades over the last ones. */
+const whileOpen = (clockMinutes: number, opens: number, closes: number): number =>
+  between(clockMinutes, opens + OPENING_MIN, closes - OPENING_MIN, OPENING_MIN);
+
+/** Cats are there day and night. In the rain they stay under the roof of the shelter. */
+export const CAT_RAIN = 0.35;
+export const catStrength = (rain: number): number => inRain(rain, CAT_RAIN);
+
+/** The trucks sell from 09:00 to 21:00. ku_signature_props draws them all day and knows no hours, so they are set here. */
+export const TRUCK_OPENS_MIN = 540;
+export const TRUCK_CLOSES_MIN = 1260;
+export const TRUCK_RAIN = 0.4;
+export const truckStrength = (clockMinutes: number, rain: number): number => whileOpen(clockMinutes, TRUCK_OPENS_MIN, TRUCK_CLOSES_MIN) * inRain(rain, TRUCK_RAIN);
+
+/** True for an hour of the day in which people order at every pickup place. */
+const hubsBusy = (hour: number): boolean => PICKUP_HUBS.every((h) => DELIVERY_ORDERS.some((o) => o.hubId === h.id && wantedAt(o, hour * 60)));
+const HOURS: readonly number[] = Array.from({ length: 24 }, (_, hour) => hour);
+/** The hours that all pickup places share in the order catalogue: 07:00 to 02:00, past midnight. */
+export const HUB_OPENS_MIN = 60 * HOURS.findIndex((h) => hubsBusy(h) && !hubsBusy(h - 1));
+export const HUB_CLOSES_MIN = 60 * HOURS.findIndex((h) => !hubsBusy(h) && hubsBusy(h - 1));
+/** Food is ordered in any weather. */
+export const hubStrength = (clockMinutes: number): number => whileOpen(clockMinutes, HUB_OPENS_MIN, HUB_CLOSES_MIN);
 
 // ---- one train
 

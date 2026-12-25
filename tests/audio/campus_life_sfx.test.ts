@@ -1578,3 +1578,618 @@ test('59. offline, everything at once at full level stays below 0.95', () => {
   assert.ok(a.peak > 0.2 && a.peak <= 0.95, String(a.peak));
   e.dispose();
 });
+
+// ---- 12. third version: cat shelters, crimson food trucks and pickup places for deliveries
+
+import {
+  ALL_BEDS, ALL_RECIPES, ALL_SHOT_NAMES, ALL_SHOTS, BEDS_V3, CAT_CALLS, CAT_GAP_S, CAT_RADIUS_M, CAT_RAIN, CAT_SITES, CAT_SPOTS, catStrength, HUB_CLOSES_MIN,
+  HUB_OPENS_MIN, HUB_RADIUS_M, HUB_SPOTS, hubStrength, IDLE_HZ, LIFE_PLACES, LOOPS_V3, nearAnyPlace, ORDER_GAP_S, PICKUP_HUBS, RECIPES_V3, SHOT_NAMES_V3,
+  SHOTS_V3, TRUCK_CLOSES_MIN, TRUCK_OPENS_MIN, TRUCK_RADIUS_M, TRUCK_RAIN, TRUCK_SITES, TRUCK_SPOTS, truckStrength, type BedNameV3, type ShotNameV3,
+} from '../../src/audio/campus_life_sfx/index.ts';
+import * as delivery from '../../src/gameplay/anam_delivery_express/catalog.ts';
+import * as cats from '../../src/places/campus_cat_shelters/sites.ts';
+import * as props from '../../src/places/ku_signature_props/sites.ts';
+
+const CORNERS: readonly { key: BedNameV3; sites: readonly Spot[]; radius: number }[] = [
+  { key: 'cat_shelter', sites: CAT_SPOTS, radius: 16 },
+  { key: 'food_truck', sites: TRUCK_SPOTS, radius: 22 },
+  { key: 'delivery_hub', sites: HUB_SPOTS, radius: 24 },
+];
+const CAT = CAT_SPOTS[2]!, TRUCK = TRUCK_SPOTS[1]!, HUB = HUB_SPOTS[1]!;
+/**
+ * Goes to a distance from CAT, TRUCK or HUB, on the side where no sound of the first two versions is in reach. A viewpoint and a bike station
+ * lie next to the truck, so there this holds from 6 m on.
+ */
+const beside = (w: World, q: Spot, d: number): void => {
+  const x = q === TRUCK ? q.x - d * Math.SQRT1_2 : q.x + d, z = q === TRUCK ? q.z + d * Math.SQRT1_2 : q.z;
+  for (const p of LIFE_PLACES.slice(0, 7)) assert.equal(nearest(p.spots, x, z, p.radius), -1, q.id + ' ' + d + ' is beside a ' + p.kind);
+  w.to(x, z);
+};
+const NEAR_TRUCK_M = 6.2;
+const callsOf = (w: World): number => SHOT_NAMES_V3.reduce((n, k) => n + w.stats.shots[k], 0);
+/** Times at which one of the named sounds begins, seconds. */
+function callsAt(w: World, names: readonly ShotNameV3[], seconds: number, dt = 0.05): number[] {
+  const list: number[] = [];
+  const count = (): number => names.reduce((n, k) => n + w.stats.shots[k], 0);
+  let n = count();
+  for (let t = 0; t < seconds; t += dt) {
+    w.step(dt);
+    if (count() > n) { n = count(); list.push(t); }
+  }
+  return list;
+}
+const rms = (x: ArrayLike<number>): number => { let e = 0; for (let i = 0; i < x.length; i++) e += x[i]! ** 2; return Math.sqrt(e / Math.max(1, x.length)); };
+/** Strength of one pitch in some samples. */
+const strengthAt = (x: ArrayLike<number>, hz: number): number => {
+  let a = 0, b = 0;
+  for (let i = 0; i < x.length; i++) { const p = (2 * Math.PI * hz * i) / LOOP_RATE; a += x[i]! * Math.cos(p); b += x[i]! * Math.sin(p); }
+  return Math.hypot(a, b) / x.length;
+};
+
+test('60. V3: five cat shelters, two trucks and three pickup places come from the modules that own them, and no coordinate is copied', () => {
+  assert.equal(CAT_SITES, cats.SHELTER_SITES);
+  assert.equal(TRUCK_SITES, props.TRUCK_SITES);
+  assert.equal(PICKUP_HUBS, delivery.PICKUP_HUBS);
+  assert.deepEqual(CAT_SPOTS, cats.SHELTER_SITES.map(({ id, x, z }) => ({ id, x, z })));
+  assert.deepEqual(TRUCK_SPOTS, props.TRUCK_SITES.map(({ id, x, z }) => ({ id, x, z })));
+  assert.deepEqual(HUB_SPOTS, delivery.PICKUP_HUBS.map(({ id, at: [x, z] }) => ({ id, x, z })));
+  assert.deepEqual([CAT_SPOTS.length, TRUCK_SPOTS.length, HUB_SPOTS.length], [5, 2, 3]);
+  assert.deepEqual([CAT_RADIUS_M, TRUCK_RADIUS_M, HUB_RADIUS_M], [16, 22, 24]);
+  const code = readdirSync(DIR).map((f) => readFileSync(DIR + f, 'utf8')).join('\n');
+  for (const { sites } of CORNERS) for (const q of sites) {
+    assert.ok(!code.includes(q.id), q.id + ' is written down in the module');
+    assert.doesNotMatch(code, new RegExp('x: *' + q.x + '\\b|z: *' + q.z + '\\b|' + q.x + ', *' + q.z + '\\b'), q.id);
+  }
+});
+
+test('61. V3: ten kinds of places, while the lists of the first two versions stay as they were', () => {
+  assert.deepEqual(LIFE_PLACES.map((p) => p.kind), ['food_stall', 'bus_shelter', 'viewpoint', 'subway_exit', 'cafe_patio', 'club_booth', 'bike_station', 'cat_shelter', 'food_truck', 'delivery_hub']);
+  assert.deepEqual(LIFE_PLACES.map((p) => [p.spots.length, p.radius]), [[5, 22], [6, 18], [5, 28], [10, 24], [10, 18], [6, 24], [6, 16], [5, 16], [2, 22], [3, 24]]);
+  assert.deepEqual([BEDS.length, SHOT_NAMES.length, LOOPS.length], [7, 7, 8]);
+  assert.deepEqual(ALL_BEDS, [...BEDS, 'cat_shelter', 'food_truck', 'delivery_hub']);
+  assert.deepEqual(ALL_SHOT_NAMES, [...SHOT_NAMES, 'meow', 'purr', 'order']);
+  for (const b of BEDS) assert.equal(ALL_RECIPES[b], RECIPES[b]);
+  for (const n of SHOT_NAMES) assert.equal(ALL_SHOTS[n], SHOTS[n]);
+  for (const { spots, radius } of LIFE_PLACES) for (const q of spots) assert.ok(nearAnyPlace(q.x, q.z) && nearAnyPlace(q.x + radius * 0.99, q.z), q.id);
+  assert.equal(nearAnyPlace(AWAY.x, AWAY.z), false);
+  for (const v of BROKEN) assert.equal(nearAnyPlace(v, 0), false);
+});
+
+test('62. V3: all ten new places are loudest at the place, get softer all the way and are 0 from their radius on', () => game((w) => {
+  sky(w, NOON);
+  for (const { key, sites, radius } of CORNERS) for (const q of sites) for (const [ux, uz] of [[1, 0], [0, -1], [-0.6, 0.8]] as const) {
+    let before = Infinity;
+    for (let d = 0; d < radius; d += 0.5) {
+      w.to(q.x + ux * d, q.z + uz * d);
+      w.step(0);
+      const v = w.stats[key];
+      assert.ok(v > 0 && v < before && v <= 1, key + ' ' + q.id + ' ' + d + ' ' + v);
+      before = v;
+    }
+    assert.ok(before < 0.02, key + ' fades out');
+    for (const d of [radius + 0.001, radius + 7]) { w.to(q.x + ux * d, q.z + uz * d); w.step(0); assert.equal(w.stats[key], 0, q.id + ' ' + d); }
+  }
+}));
+
+test('63. V3: each new place is heard at the speakers, and out of reach the output is exactly 0, no voice is left and the context rests', () => game((w) => {
+  for (const { key, sites } of CORNERS) for (const q of sites) {
+    sky(w, NOON);
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    assert.ok(w.stats[key] > 0.9 && w.audio.output > 0.02 && w.stats.beds >= 1, key + ' ' + q.id);
+    w.to(AWAY.x, AWAY.z);
+    w.run(1);
+    assert.equal(w.audio.output, 0, q.id);
+    assert.equal(w.stats.beds, 0);
+    assert.equal(w.audio.alive.length, FIXED, q.id);
+    w.run(2);
+    assert.equal(w.audio.state, 'suspended');
+    const writes = w.audio.writes, nodes = w.audio.nodes.length;
+    w.run(30);
+    assert.deepEqual([w.audio.writes, w.audio.nodes.length, w.audio.output], [writes, nodes, 0]);
+  }
+  assert.equal(w.made, 1, 'one context for all of them');
+}));
+
+test('64. V3: rain leaves 0.35 of the cats and 0.4 of the trucks, and people order in any weather', () => game((w) => {
+  assert.deepEqual([CAT_RAIN, TRUCK_RAIN], [0.35, 0.4]);
+  assert.equal(catStrength(0), 1);
+  assert.equal(truckStrength(NOON, 0), 1);
+  for (let r = 0; r < 1; r += 0.05) assert.ok(catStrength(r + 0.05) <= catStrength(r) && truckStrength(NOON, r + 0.05) <= truckStrength(NOON, r));
+  for (const v of BROKEN) assert.equal(catStrength(v) + truckStrength(NOON, v) + truckStrength(v, 0) + hubStrength(v), 0);
+  for (const [key, q, left] of [['cat_shelter', CAT, 0.35], ['food_truck', TRUCK, 0.4], ['delivery_hub', HUB, 1]] as const) {
+    w.to(q.x + 2, q.z);
+    const level = (rain: number): number => { sky(w, NOON, rain); w.run(1); return w.stats[key]; };
+    const dry = level(0);
+    for (const rain of [0.5, 0.8, 1]) assert.ok(Math.abs(level(rain) / dry - left) < 1e-9, key + ' ' + rain);
+    assert.ok(Math.abs(level(0) - dry) < 1e-12, 'and it comes back');
+  }
+}));
+
+test('65. V3: trucks are heard from 09:00 to 21:00 only', () => game((w) => {
+  assert.deepEqual([TRUCK_OPENS_MIN, TRUCK_CLOSES_MIN], [9 * 60, 21 * 60]);
+  for (let m = 0; m < 1440; m++) {
+    const v = truckStrength(m, 0);
+    assert.ok(m > 540 && m < 1260 ? v > 0 && v <= 1 : v === 0, m + ' ' + v);
+    assert.ok(Math.abs(truckStrength(m + 1, 0) - v) <= 0.1 + 1e-9, 'no jump at ' + m);
+    if (m >= 550 && m <= 1250) assert.equal(v, 1, String(m));
+  }
+  beside(w, TRUCK, NEAR_TRUCK_M);
+  for (const [clock, open] of [[180, false], [539, false], [560, true], [NOON, true], [1240, true], [1261, false], [1439, false]] as const) {
+    sky(w, clock);
+    w.run(2);
+    assert.equal(w.stats.food_truck > 0.6, open, String(clock));
+    if (!open) assert.equal(w.stats.food_truck + w.audio.output, 0);
+    assert.equal(w.audio.alive.some((n) => n.kind === 'source'), open, 'voices at ' + clock);
+  }
+}));
+
+test('66. V3: pickup places are busy from 07:00 to 02:00, the hours that all three share in the order catalogue', () => game((w) => {
+  for (let h = 0; h < 24; h++) {
+    const all = delivery.PICKUP_HUBS.every((q) => delivery.DELIVERY_ORDERS.some((o) => o.hubId === q.id && delivery.wantedAt(o, h * 60 + 30)));
+    assert.equal(hubStrength(h * 60 + 30) > 0, all, h + ':30');
+  }
+  assert.deepEqual([HUB_OPENS_MIN, HUB_CLOSES_MIN], [7 * 60, 2 * 60]);
+  for (let m = 0; m < 1440; m++) {
+    const v = hubStrength(m);
+    assert.ok(m > 420 || m < 120 ? v > 0 && v <= 1 : v === 0, m + ' ' + v);
+    assert.ok(Math.abs(hubStrength(m + 1) - v) <= 0.1 + 1e-9, 'no jump at ' + m);
+    if (m >= 430 || m <= 110) assert.equal(v, 1, 'also over midnight: ' + m);
+  }
+  beside(w, HUB, 1);
+  for (const [clock, open] of [[1439, true], [0, true], [100, true], [121, false], [300, false], [419, false], [435, true]] as const) {
+    sky(w, clock);
+    w.run(2);
+    assert.equal(w.stats.delivery_hub > 0.9, open, String(clock));
+    if (!open) assert.equal(w.stats.delivery_hub + w.audio.output, 0);
+  }
+  // Through midnight with a running clock.
+  Object.assign(w.env, { clockMinutes: 1438, timeScale: 1 });
+  for (let i = 0; i < 300; i++) { w.step(); assert.ok(w.stats.delivery_hub > 0.9); }
+  assert.ok(w.env.clockMinutes < 10);
+}));
+
+test('67. V3: a cat calls or purrs every 12 to 18 seconds, unevenly, the same way in every game, also in the rain and at night', () => game((w) => {
+  assert.deepEqual(CAT_GAP_S, [12, 18]);
+  const stay = (q: Spot, clock: number, rain: number): number[] => { w.module.reset!(1); sky(w, clock, rain); w.to(q.x + 1, q.z); return callsAt(w, ['meow', 'purr'], 900); };
+  const a = stay(CAT, NOON, 0);
+  const gaps = gapsOf(a);
+  assert.ok(a.length >= 50 && a.length <= 76, String(a.length));
+  assert.ok(a[0]! <= 18.1);
+  assert.ok(gaps.every((g) => g >= 11.9 && g <= 18.1), gaps.join());
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) > 4, 'uneven');
+  assert.ok(w.stats.shots.meow > a.length / 3 && w.stats.shots.purr > a.length / 6, w.stats.shots.meow + ' ' + w.stats.shots.purr);
+  assert.equal(w.stats.shots.order, 0);
+  assert.deepEqual(stay(CAT, NOON, 0), a);
+  assert.deepEqual(stay(CAT, DEEP_NIGHT, 0), a);
+  assert.deepEqual(stay(CAT_SPOTS[0]!, NOON, 0), a, 'another shelter');
+  assert.deepEqual(stay(CAT, NOON, 1), a, 'softer in the rain, but not less often');
+}));
+
+test('68. V3: the order bell rings every 9 to 22 seconds while the kitchens are open, and never after hours or at another place', () => game((w) => {
+  assert.deepEqual(ORDER_GAP_S, [9, 22]);
+  sky(w, NOON);
+  for (const q of HUB_SPOTS) {
+    w.module.reset!(1);
+    w.to(q.x + 1, q.z);
+    const gaps = gapsOf(callsAt(w, ['order'], 400));
+    assert.ok(gaps.length >= 16 && gaps.every((g) => g >= 8.9 && g <= 22.1), q.id + ' ' + gaps.join());
+    assert.equal(w.stats.shots.meow + w.stats.shots.purr, 0);
+  }
+  sky(w, 300);
+  assert.equal(callsAt(w, ['order'], 200).length, 0);
+  sky(w, NOON);
+  w.to(TRUCK.x, TRUCK.z);
+  assert.equal(callsAt(w, SHOT_NAMES_V3, 200).length, 0, 'a truck has neither cats nor a bell');
+}));
+
+test('69. V3: a call that is due waits for a context that the browser holds back, and missed calls do not pile up', async () => {
+  await game(async (w) => {
+    sky(w, NOON);
+    w.audio.held = true;
+    w.to(CAT.x + 1, CAT.z);
+    w.run(100);
+    await Promise.resolve();
+    assert.equal(w.audio.nodes.length + w.audio.buffers + w.audio.writes, 0);
+    assert.equal(callsOf(w), 0);
+    w.audio.held = false;
+    const at = callsAt(w, ['meow', 'purr'], 30);
+    assert.ok(at.length >= 2 && at.length <= 3 && at[0]! < 2.5, at.join());
+    assert.ok(gapsOf(at).every((g) => g >= 11.9 && g <= 18.1), at.join());
+  });
+  await game((w) => {
+    sky(w, NOON);
+    for (const { key, sites } of CORNERS) { w.to(sites[0]!.x + 1, sites[0]!.z); w.run(60, 0.1); assert.ok(w.stats[key] > 0.9); }
+    assert.equal(w.stats.state, 'headless');
+    assert.equal(callsOf(w) + w.stats.beds, 0);
+  }, { createContext: () => null });
+});
+
+test('70. V3: the new samples are the same every time, finite, without a constant part, and worked out in small pieces', () => {
+  for (const n of LOOPS_V3) {
+    const a = makeLoop(n, 5);
+    assert.deepEqual(a, makeLoop(n, 5));
+    assert.notDeepEqual(a, makeLoop(n, 6));
+    let top = 0, sum = 0, step = 0, pieces = 0;
+    for (let i = 0; i < a.length; i++) { assert.ok(Number.isFinite(a[i])); top = Math.max(top, Math.abs(a[i]!)); sum += a[i]!; if (i) step = Math.max(step, Math.abs(a[i]! - a[i - 1]!)); }
+    assert.ok(top > 0.5 && top <= 0.95, n + ' ' + top);
+    assert.ok(Math.abs(sum / a.length) < 0.001, n);
+    if (n === 'idle') assert.ok(Math.abs(a[0]! - a.at(-1)!) <= step, 'the engine clicks at the seam');
+    else assert.ok(Math.abs(a[0]!) < 0.005 && Math.abs(a.at(-1)!) < 0.005, n + ' begins and ends in silence');
+    for (const g = bakeLoop(n, 1); !g.next().done;) pieces++;
+    assert.ok(pieces >= 4, n + ' ' + pieces);
+  }
+});
+
+test('71. V3: the call of a cat is a voice whose pitch rises and falls while its mouth opens and closes', () => {
+  const x = makeLoop('meow', 5);
+  const slice = (from: number, to: number): Float32Array => x.slice(Math.floor(from * x.length), Math.floor(to * x.length));
+  /** Loudest pitch between 380 and 740 Hz: the voice itself. */
+  const voice = (from: number, to: number): number => {
+    const part = slice(from, to);
+    let best = 0, hz = 0;
+    for (let f = 380; f <= 740; f += 5) { const v = strengthAt(part, f); if (v > best) { best = v; hz = f; } }
+    return hz;
+  };
+  const [start, middle, end] = [voice(0.06, 0.14), voice(0.4, 0.5), voice(0.88, 0.96)];
+  assert.ok(middle > start + 60 && middle > end + 80, [start, middle, end].join());
+  // The second harmonic stands for the open mouth: 야. It is weak again at the end: 옹.
+  const open = (from: number, to: number): number => { const f = voice(from, to); return strengthAt(slice(from, to), 2 * f) / strengthAt(slice(from, to), f); };
+  assert.ok(open(0.4, 0.5) > open(0.88, 0.96) * 2, open(0.4, 0.5) + ' ' + open(0.88, 0.96));
+  // No sharp edge: hardly anything of it lies above 5 kHz.
+  let high = 0, all = 0;
+  for (let f = 100; f < 12000; f += 100) { const e = strengthAt(x, f) ** 2; all += e; if (f > 5000) high += e; }
+  assert.ok(high < all * 0.01, String(high / all));
+});
+
+/** How strongly the loudness of some samples swells at a rate, next to its mean. */
+const pulseAt = (x: Float32Array, hz: number): number => {
+  const envelope = new Float32Array(x.length);
+  let y = 0, mean = 0;
+  for (let i = 0; i < x.length; i++) { y += (Math.abs(x[i]!) - y) * 0.02; envelope[i] = y; mean += y / x.length; }
+  for (let i = 0; i < x.length; i++) envelope[i]! -= mean;
+  return strengthAt(envelope, hz) / mean;
+};
+
+test('72. V3: a purr pulses about 25 times per second, and the engine of a scooter 13 times, both low', () => {
+  const purr = makeLoop('purr', 5), idle = makeLoop('idle', 5);
+  const best = (x: Float32Array, from: number, to: number): number => { let top = 0, hz = 0; for (let f = from; f <= to; f += 0.25) { const v = pulseAt(x, f); if (v > top) { top = v; hz = f; } } return hz; };
+  const third = purr.slice(0, Math.floor(purr.length / 3));
+  assert.ok(Math.abs(best(third, 15, 40) - 25.5) < 1.5, String(best(third, 15, 40)));
+  assert.ok(Math.abs(best(idle, 8, 20) - IDLE_HZ) < 0.5, String(best(idle, 8, 20)));
+  assert.ok(pitchOf([...purr]) < 400 && pitchOf([...idle]) < 200);
+});
+
+test('73. V3: each recipe is made as asked: grass and breeze, a soft griddle with low voices, kitchens with a scooter', () => {
+  for (const name of BEDS_V3) {
+    const r = RECIPES_V3[name];
+    const worst = r.level * r.layers.reduce((n, l) => n + 0.95 * l.gain * (1 + (l.sway?.[1] ?? 0)), 0);
+    assert.ok(worst <= 0.95, name + ' ' + worst);
+    assert.ok(r.layers.every((l) => l.filter.q <= 1 && (l.sway?.[1] ?? 0) < 1), 'no filter rings: ' + name);
+    for (const l of r.layers) assert.ok((l.sweep ?? []).reduce((n, [, depth]) => n + depth, 0) < l.filter.hz * 0.6, 'no sweep reaches 0 Hz');
+  }
+  const { cat_shelter: grass, food_truck: truck, delivery_hub: hub } = RECIPES_V3;
+  assert.ok(grass.layers.every((l) => l.loop === 'pink') && grass.level < RECIPES.wind.level);
+  const griddle = truck.layers.find((l) => l.loop === 'hiss')!, queue = truck.layers.find((l) => l.loop === 'murmur')!;
+  assert.ok(griddle.filter.type === 'bandpass' && griddle.filter.hz > 2500 && griddle.filter.hz < 5000);
+  assert.ok(queue.filter.type === 'bandpass' && queue.filter.hz < 600 && queue.sweep!.length >= 1, 'low voices whose resonance moves');
+  assert.ok(hub.layers.some((l) => l.loop === 'idle' && l.filter.hz <= 300) && hub.layers.every((l) => l.filter.hz < 700));
+  for (const shot of SHOTS_V3.order) for (const p of shot.parts) assert.ok((p.wave === 'sine' || p.wave === 'triangle') && p.hz! >= 1300);
+  for (const { name, variant } of CAT_CALLS) assert.ok(SHOTS_V3[name][variant], name + ' ' + variant);
+});
+
+test('74. V3: a call is played once from its beginning, and is never repeated', () => game((w) => {
+  sky(w, NOON);
+  w.to(CAT.x + 1, CAT.z);
+  const once = new Set<Node>();
+  for (let i = 0; i < 3600; i++) {
+    w.step();
+    for (const n of w.audio.alive) {
+      if (n.kind !== 'source' || n.loop || once.has(n)) continue;
+      once.add(n);
+      assert.ok(n.stopped - n.started > 0.7 && n.stopped - n.started < 3.5, String(n.stopped - n.started));
+      assert.ok(n.started - w.audio.currentTime < 0.1);
+    }
+  }
+  assert.ok(once.size >= 6);
+  assert.equal(once.size, w.stats.shots.meow + w.stats.shots.purr);
+}));
+
+test('75. V3: every single sound in every variant is heard, stays soft, has its own pitch and ends in silence', () => {
+  const pitch: Record<ShotNameV3, readonly [number, number]> = { meow: [500, 1300], purr: [80, 500], order: [1300, 2600] };
+  for (const name of SHOT_NAMES_V3) for (const [i, recipe] of SHOTS_V3[name].entries()) {
+    const a = new Speakers();
+    a.state = 'running';
+    const e = new LifeSfxEngine(a.port, 7);
+    e.setVolumes(1, 1);
+    e.setOpen(true);
+    for (let k = 0; k < 40; k++) { e.beginFrame(); e.follow(name, 1, 0); a.pass(0.02); }
+    assert.equal(a.peak, 0);
+    assert.ok(e.shot(name, i, 1, 0), name);
+    assert.equal(e.shot(name, i, 1, 0), false, 'one at a time');
+    a.keep = true;
+    for (let k = 0; k < 400 && e.shots > 0; k++) { a.pass(0.02); e.beginFrame(); e.follow(name, 1, 0); }
+    assert.equal(e.shots, 0, name + ' ends');
+    const label = name + ' ' + i + ' ' + a.peak.toFixed(4) + ' ' + pitchOf(a.left).toFixed(0);
+    assert.ok(a.peak > 0.015 && a.peak < 0.12, label);
+    assert.ok(a.peak <= recipe.level * recipe.parts.reduce((n, p) => n + p.level * 1.5, 0), label);
+    assert.ok(pitchOf(a.left) > pitch[name][0] && pitchOf(a.left) < pitch[name][1], label);
+    assert.ok(Math.abs(a.left[0]!) < 1e-4 && Math.abs(a.left.at(-1)!) < 1e-4, label);
+    // A click is a step that is large next to the sound around it.
+    let step = 0;
+    for (let k = 1; k < a.left.length; k++) step = Math.max(step, Math.abs(a.left[k]! - a.left[k - 1]!));
+    assert.ok(step < a.peak * (name === 'order' ? 0.95 : 0.6), label + ' step ' + step);
+    a.forget();
+    a.pass(0.5);
+    assert.ok(a.peak < 1e-6, name + ' leaves silence');
+    e.dispose();
+  }
+});
+
+test('76. V3, offline: half a minute at each kind of place is heard, soft, finite and the same every time', async () => {
+  for (const [q, key] of [[CAT, 'cat_shelter'], [TRUCK, 'food_truck'], [HUB, 'delivery_hub']] as const) {
+    const energies: number[] = [];
+    for (let i = 0; i < 2; i++) await listenTo((w, a, run) => {
+      sky(w, NOON);
+      beside(w, q, q === TRUCK ? NEAR_TRUCK_M : 1.5);
+      run(i ? 8 : 30);
+      if (i === 0) {
+        assert.ok(a.peak > 0.02 && a.peak < 0.4, key + ' ' + a.peak);
+        assert.ok(a.loudness > 0.002 && a.loudness < 0.04, key + ' ' + a.loudness);
+        if (key !== 'food_truck') assert.ok(callsOf(w) >= 1, key);
+      }
+      energies.push(a.energy);
+    });
+    await listenTo((w, a, run) => { sky(w, NOON); beside(w, q, q === TRUCK ? NEAR_TRUCK_M : 1.5); run(8); assert.equal(a.energy, energies[1], key); });
+  }
+});
+
+test('77. V3, offline: the samples get softer with the distance, are exactly 0 beyond the radius, and lose their treble on the way', async () => {
+  for (const [q, radius] of [[CAT, 16], [TRUCK, 22], [HUB, 24]] as const) {
+    const loud: number[] = [], pitch: number[] = [];
+    for (const part of [q === TRUCK ? 0.28 : 0.05, 0.5, 0.75, 1.01]) await listenTo((w, a, run) => {
+      sky(w, NOON);
+      beside(w, q, radius * part);
+      run(2);
+      a.forget();
+      a.keep = true;
+      run(5);
+      loud.push(rms(a.left));
+      pitch.push(pitchOf(a.left));
+      if (part > 1) assert.equal(a.peak, 0, q.id);
+    });
+    assert.ok(loud[0]! > loud[1]! * 1.3 && loud[1]! > loud[2]! * 1.8 && loud[2]! > 0 && loud[3] === 0, q.id + ' ' + loud.join());
+    assert.ok(pitch[0]! > pitch[2]! * 1.1, q.id + ' ' + pitch.join());
+  }
+});
+
+test('78. V3, offline: closed trucks and pickup places are silent to the last sample, and rain is heard as asked', async () => {
+  const loudness = async (q: Spot, clock: number, rain: number): Promise<number> => {
+    let v = 0;
+    await listenTo((w, a, run) => { sky(w, clock, rain); beside(w, q, q === TRUCK ? NEAR_TRUCK_M : 1.5); run(1.5); a.forget(); run(6); v = a.loudness; });
+    return v;
+  };
+  assert.equal(await loudness(TRUCK, 480, 0) + await loudness(TRUCK, 1300, 0) + await loudness(HUB, 300, 0), 0);
+  assert.ok(await loudness(HUB, 60, 0) > 0.002, 'an hour after midnight');
+  const truck = await loudness(TRUCK, NOON, 1) / await loudness(TRUCK, NOON, 0);
+  const cat = await loudness(CAT, NOON, 1) / await loudness(CAT, NOON, 0);
+  assert.ok(Math.abs(truck - 0.4) < 0.04, String(truck));
+  assert.ok(Math.abs(cat - 0.35) < 0.04, String(cat));
+});
+
+test('79. V3, offline: all ten beds, the bus and all ten single sounds at once at full level stay below 0.95', () => {
+  const a = new Speakers();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 7);
+  e.setVolumes(1, 1);
+  e.setOpen(true);
+  let shots = 0;
+  for (let k = 0; k < 600; k++) {
+    e.beginFrame();
+    for (const b of ALL_BEDS) e.setBed(b, 1, 0, 1, 1);
+    for (const n of ALL_SHOT_NAMES) { e.follow(n, 1, 0); if (e.shot(n, k % ALL_SHOTS[n].length, 1, 0)) shots++; }
+    e.chime(k % 2, 1, 0);
+    a.pass(1 / 30);
+  }
+  assert.ok(e.beds === 10 && shots > 40);
+  assert.ok(a.peak > 0.2 && a.peak <= 0.95, String(a.peak));
+  e.dispose();
+});
+
+test('80. V3: cats and kitchens are heard from their side, and the truck and its queue surround the guest', () => game((w) => {
+  sky(w, NOON);
+  for (const [q, names] of [[CAT, ['meow', 'purr']], [HUB, ['order']]] as const) {
+    w.camera.matrixWorld.elements[0] = 1;
+    w.to(q.x - 6, q.z);
+    w.run(3);
+    const n = callsOf(w);
+    for (let i = 0; i < 900 && callsOf(w) === n; i++) w.step();
+    assert.ok(callsOf(w) > n, names.join());
+    assert.ok(w.audio.pans.length === 2 && w.audio.pans.every((p) => p > 0.5), 'on the right: ' + w.audio.pans.join());
+    w.to(q.x + 6, q.z);
+    w.run(0.3);
+    assert.ok(w.audio.pans.every((p) => p < -0.5), 'on the left: ' + w.audio.pans.join());
+    w.camera.matrixWorld.elements[0] = -1;
+    w.run(0.3);
+    assert.ok(w.audio.pans[0]! > 0.5, 'turns with the camera');
+  }
+  w.camera.matrixWorld.elements[0] = 1;
+  w.to(AWAY.x, AWAY.z);
+  w.run(1);
+  beside(w, TRUCK, NEAR_TRUCK_M);
+  w.run(3);
+  assert.ok(w.stats.food_truck > 0.5 && w.audio.output > 0.02);
+  assert.equal(w.stats.beds, 1);
+  assert.equal(w.audio.pans.length, 0);
+}));
+
+test('81. V3: pause, room, sliders, car and radio work on the new places as on the old ones', () => game((w) => {
+  settings.set('master', 1);
+  settings.set('ambience', 1);
+  sky(w, NOON);
+  for (const { sites } of CORNERS) {
+    const q = sites.at(-1)!;
+    w.to(q.x + 2, q.z);
+    w.run(3);
+    const loops = (): number => { w.run(1.5); return Math.max(...w.audio.alive.filter((n) => n.kind === 'source' && n.loop).map((n) => w.audio.path(n))); };
+    const free = loops();
+    assert.ok(free > 0.02);
+    settings.set('ambience', 0.5);
+    assert.ok(Math.abs(loops() / free - 0.25) < 0.08, 'squared slider');
+    settings.set('ambience', 1);
+    w.me.vehicle = 9;
+    assert.ok(loops() < free * 0.75);
+    w.me.vehicle = null;
+    radioState.set({ station: 1, onPhone: true });
+    assert.ok(loops() < free * 0.4);
+    radioState.set({ station: 0, onPhone: false });
+    w.hud.screen = 'paused';
+    silentWithin(w, 'paused');
+    w.hud.screen = 'playing';
+    w.run(3);
+    w.ground.surface = 'indoor';
+    silentWithin(w, 'indoor');
+    assert.equal(w.audio.state, 'suspended');
+    assert.equal(w.audio.alive.length, FIXED);
+    w.ground.surface = 'stone';
+    w.run(3);
+    settings.set('master', 0);
+    silentWithin(w, 'master');
+    settings.set('master', 1);
+  }
+}));
+
+test('82. V3: 20 000 random frames at the new places with NaN, Infinity and negative numbers keep every AudioParam finite and in range', () => game((w) => {
+  const rng = numbers(4321);
+  const pick = <T>(q: readonly T[]): T => q[Math.floor(rng() * q.length)]!;
+  const odd = (v: number): number => (rng() < 0.03 ? pick([NaN, Infinity, -Infinity, -1e300, 1e300, -5, 1e9]) : v);
+  const env = w.env as unknown as Record<string, number>;
+  const seen: Record<BedNameV3, number> = { cat_shelter: 0, food_truck: 0, delivery_hub: 0 };
+  let q: Spot = CAT, most = 0;
+  for (let i = 0; i < 20000; i++) {
+    if (i % 500 === 0) { q = pick(CORNERS[(i / 500) % 3]!.sites); sky(w, rng() < 0.7 ? NOON : rng() * 1440, rng() < 0.6 ? 0 : rng(), rng()); }
+    if (i % 50 === 0) { w.to(q.x + rng() * 24 - 12, q.z + rng() * 24 - 12); w.hud.screen = rng() < 0.95 ? 'playing' : 'paused'; }
+    const keep = { me: { ...w.me.position }, env: { ...w.env } };
+    w.me.position.x = odd(w.me.position.x);
+    w.me.position.z = odd(w.me.position.z);
+    for (const k of ['night', 'rain', 'wetness', 'clockMinutes', 'timeScale']) env[k] = odd(env[k]!);
+    w.camera.matrixWorld.elements[0] = odd(1);
+    w.audio.pass(1 / 30);
+    w.module.frame!.ui!({ frameDt: odd(1 / 30), alpha: 0, tick: i });
+    for (const k of BEDS_V3) { assert.ok(w.stats[k] >= 0 && w.stats[k] <= 1, k); if (w.stats[k] > 0) seen[k]++; }
+    most = Math.max(most, w.audio.alive.length);
+    Object.assign(w.me.position, keep.me);
+    Object.assign(w.env, keep.env);
+  }
+  assert.ok(Object.values(seen).every((n) => n > 1500), JSON.stringify(seen));
+  for (const k of SHOT_NAMES_V3) assert.ok(w.stats.shots[k] > 0, k + ' was played');
+  // Param.check() refuses broken, negative and too large values as they are written.
+  assert.ok(w.audio.writes > 5000);
+  for (const p of w.audio.params) assert.ok(Number.isFinite(p.value), p.name);
+  assert.ok(most < 130, 'nodes do not pile up: ' + most);
+  const e = new LifeSfxEngine(w.audio.port, 1);
+  for (const v of BROKEN) for (const k of SHOT_NAMES_V3) { e.beginFrame(); e.follow(k, v, v); assert.equal(e.shot(k, 0, v, v), false); assert.equal(e.shot(k, v, 1, v), false); assert.equal(e.shot(k, 9, 1, 0), false); }
+  for (const v of BROKEN) for (const k of BEDS_V3) e.setBed(k, v, v, v, v);
+  assert.equal(e.shots + e.beds, 0);
+  e.dispose();
+}));
+
+test('83. V3: between two calls a frame makes no node and writes no value, and a new place costs no more memory than an old one', () => game((w) => {
+  sky(w, NOON);
+  for (const q of [CAT, TRUCK, HUB]) {
+    w.to(q.x + 1, q.z);
+    w.run(5);
+    let quiet = 0;
+    for (let i = 0; i < 1200; i++) {
+      const nodes = w.audio.nodes.length, writes = w.audio.writes, calls = callsOf(w);
+      w.step();
+      if (callsOf(w) !== calls) continue;
+      quiet++;
+      assert.deepEqual([w.audio.nodes.length, w.audio.writes], [nodes, writes], q.id);
+    }
+    assert.ok(quiet > 1100);
+  }
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const e = { frameDt: 1e-6, alpha: 0, tick: 0 };
+  const ui = w.module.frame!.ui!;
+  /** Bytes per frame. V8 boxes some numbers by itself. One array or object for each place would be far more. */
+  const bytes = (q: { x: number; z: number }): number => {
+    w.to(q.x + 1, q.z);
+    w.run(3);
+    for (let i = 0; i < 20000; i++) ui(e);
+    let least = Infinity;
+    for (let k = 0; k < 5; k++) {
+      gc();
+      const before = process.memoryUsage().heapUsed;
+      for (let i = 0; i < 1000; i++) ui(e);
+      least = Math.min(least, (process.memoryUsage().heapUsed - before) / 1000);
+    }
+    return least;
+  };
+  const old = bytes(PHOTO);
+  for (const q of [CAT, TRUCK, HUB, AWAY]) { const n = bytes(q); assert.ok(n < 2000 && n < old + 200, n + ' bytes per frame, before ' + old); }
+}));
+
+test('84. V3: loops are worked out one at a time, and only where they are needed', () => game((w) => {
+  sky(w, NOON);
+  const visit = (q: Spot): number => {
+    const before = w.audio.buffers;
+    beside(w, q, q === TRUCK ? NEAR_TRUCK_M : 1);
+    for (let i = 0; i < 150; i++) { const n = w.audio.buffers; w.step(); assert.ok(w.audio.buffers - n <= 1); }
+    return w.audio.buffers - before;
+  };
+  assert.equal(visit(CAT), 3, 'pink, meow and purr');
+  assert.equal(visit(TRUCK), 3, 'hiss, crackle and murmur');
+  assert.equal(visit(HUB), 2, 'brown and idle');
+  assert.equal(visit(CAT) + visit(TRUCK) + visit(HUB), 0, 'each is made once');
+  assert.ok(w.audio.bytes < 4_000_000, 'memory: ' + w.audio.bytes);
+}));
+
+test('85. V3: dispose() in the middle of every new sound leaves no node, buffer, listener or entry behind, and can be repeated', () => withPage(async (_, on) => {
+  for (const [q, name] of [[CAT, 'meow'], [CAT, 'purr'], [HUB, 'order'], [TRUCK, null]] as const) {
+    const w = world();
+    await w.module.init();
+    sky(w, NOON);
+    w.to(q.x + 1, q.z);
+    w.run(3);
+    if (name) {
+      // Until exactly this sound has just begun.
+      for (let n = w.stats.shots[name], i = 0; i < 9000 && w.stats.shots[name] === n; i++) w.step();
+      assert.ok(w.stats.shots[name] >= 1, name);
+      w.run(0.2);
+    }
+    const stats = w.stats;
+    assert.ok(w.audio.alive.length > FIXED);
+    w.module.dispose();
+    w.module.dispose();
+    assert.equal(w.audio.alive.length, 0, String(name));
+    assert.equal(w.audio.closes, 1);
+    assert.equal(stats.cat_shelter + stats.food_truck + stats.delivery_hub + stats.beds, 0);
+    assert.equal(stats.state, 'disposed');
+    assert.ok(!('campusLifeSfxStats' in w.scene.userData));
+    assert.equal([...on.values()].reduce((n, h) => n + h.size, 0), 0);
+    for (const n of w.audio.nodes) {
+      assert.ok(n.outs.size === 0 && n.onended === null);
+      if (n.kind === 'source') assert.equal(n.buffer, null);
+      if (n.kind === 'source' || n.kind === 'oscillator') assert.ok(n.stopped >= 0);
+    }
+    const made = w.audio.nodes.length;
+    w.run(2);
+    assert.equal(w.audio.nodes.length, made);
+    w.audio.state = 'suspended';
+    await w.module.init();
+    w.run(3);
+    assert.ok(w.audio.output > 0, 'and it can start again');
+    w.module.dispose();
+    assert.equal(w.audio.alive.length, 0);
+  }
+}));
+
+test('86. V3: the module still makes its only AudioContext in one place, and needs no sound file', () => {
+  const code = readdirSync(DIR).map((f) => readFileSync(DIR + f, 'utf8')).join('\n');
+  assert.equal(code.match(/\bnew Ctor\(/g)?.length, 1);
+  assert.doesNotMatch(code, /new (window\.|globalThis\.)?(webkit)?AudioContext|new Audio\(|Math\.random|\.(mp3|ogg|wav|m4a)\b/);
+  // Values reach an AudioParam through safe_audio.ts and Glide only.
+  assert.doesNotMatch(code, /\.(gain|frequency|Q|pan|playbackRate)\.(value|setValueAtTime|linearRampToValueAtTime|exponentialRampToValueAtTime|setTargetAtTime)\b/);
+});
