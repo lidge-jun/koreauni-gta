@@ -2,11 +2,13 @@
  * Places for the campus map that come from the modules that build them: the photo landmarks (안암 12경), the exits of the two
  * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, the places for jobs and sports, the stops of
  * the campus shuttle that can be ridden, the viewpoints, the places of the quiz, the tents of the club fair, the public bike stations,
- * the café terraces, the starts of the running club and the crimson food trucks.
+ * the café terraces, the starts of the running club, the crimson food trucks, the panels of the history walk, the stages of the buskers,
+ * the cat shelters and the pickup places of the delivery job.
  * No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
  */
 import type { SavePort } from '../contracts/save.ts';
 import type { WorldQuery } from '../contracts/world.ts';
+import { BEST_STREAK_KEY, countOf, DONE_KEY, PICKUP_HUBS } from '../gameplay/anam_delivery_express/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor } from '../gameplay/anam_speed_traps/catalog.ts';
 import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, START_TEXT, STUDY_KEY, type JobKind } from '../gameplay/campus_jobs/catalog.ts';
 import { countSolved, PROMPT_TEXT as QUIZ_PROMPT, QUESTION_COUNT, QUIZ_SPOTS, readMask as solvedMask, SOLVED_KEY } from '../gameplay/campus_quiz/catalog.ts';
@@ -18,16 +20,22 @@ import { DISTRICT_LABELS, PATIO_SITES, type PatioSite } from '../places/anam_caf
 import { STALL_SITES, TASTED_KEY, tastedMask, won } from '../places/anam_food_stalls/sites.ts';
 import { BIKE_STATIONS } from '../places/campus_bike_stations/sites.ts';
 import { BOARD_SITES, READ_KEY, readMask } from '../places/campus_boards/sites.ts';
+import { BUSK_FROM_MIN, BUSK_TO_MIN, BUSKING_SITES, TIPPED_KEY, tippedMask } from '../places/campus_busking/sites.ts';
+import { CATS } from '../places/campus_cat_shelters/cats.ts';
+import { FED_KEY, fedMask, SHELTER_SITES } from '../places/campus_cat_shelters/sites.ts';
 import { BOOTH_TEXTS } from '../places/campus_club_fair/booths.ts';
 import { BOOTH_SITES, VISITED_KEY, visitedMask } from '../places/campus_club_fair/sites.ts';
+import { HISTORY_SITES, READ_KEY as HISTORY_KEY, readMask as historyMask } from '../places/campus_history_walk/sites.ts';
+import { HISTORY_STORIES } from '../places/campus_history_walk/stories.ts';
 import { MODULE_NAME as MONUMENTS, MONUMENT_418_SITE } from '../places/campus_monuments/sites.ts';
 import { LINES } from '../places/campus_transit/routes.ts';
 import { LOOK_PROMPT, SEEN_KEY, seenMask, VIEW_SITES } from '../places/campus_viewpoints/sites.ts';
 import { TRUCK_SITES, type PropZone } from '../places/ku_signature_props/sites.ts';
 import type { StationId } from '../places/landmark_craft/subway_exits.ts';
+import { clock } from './format.ts';
 
 export type PoiGroup = 'photo12' | 'transit' | 'night' | 'campus';
-export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio' | 'runclub' | 'truck';
+export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio' | 'runclub' | 'truck' | 'history' | 'busking' | 'cat' | 'delivery';
 export interface MapPoi {
   readonly id: string; readonly group: PoiGroup; readonly kind: PoiKind;
   readonly name: string; /** second line in the list */ readonly note: string;
@@ -87,6 +95,7 @@ const JOBS: Readonly<Record<JobKind, { kind: PoiKind; note: string; words: reado
 };
 const stallId = (id: string): string => `stall_${id}`, trapId = (id: string): string => `speedtrap_${id}`, boardId = (id: string): string => `board_${id}`, jobId = (id: string): string => `job_${id}`, pressId = (id: string): string => `press_${id}`, sportId = (id: string): string => `sport_${id}`;
 const rideId = (id: string): string => `shuttle_${id}`, viewId = (id: string): string => `view_${id}`, quizId = (id: string): string => `quiz_${id}`, clubId = (id: string): string => `club_${id}`, bikeId = (id: string): string => `bike_${id}`, runId = (id: string): string => `runclub_${id}`;
+const historyId = (id: string): string => `history_${id}`, buskingId = (id: string): string => `busking_${id}`, catId = (id: string): string => `cat_${id}`, deliveryId = (id: string): string => `delivery_${id}`;
 /** The five food stalls. */
 export const stallPois = (): MapPoi[] => STALL_SITES.map((s) => ({ id: stallId(s.id), group: 'night', kind: 'stall', name: s.label, note: `${s.menu} ${won(s.priceWon)}`, x: s.x, z: s.z, number: null, words: [s.menu, s.place, '안암 야식 포차'] }));
 /** The six speed cameras, each at the middle of its gate on the road, where a car has to pass. */
@@ -121,7 +130,15 @@ export const runClubPois = (): MapPoi[] => COURSES.map((c) => ({ id: runId(c.id)
 const TRUCK_PLACES: Readonly<Partial<Record<PropZone, string>>> = { minju_plaza: '민주광장', hana_square: '하나스퀘어' };
 /** The two crimson food trucks, named after the square they stand on. */
 export const truckPois = (): MapPoi[] => TRUCK_SITES.map((s) => ({ id: s.id, group: 'campus', kind: 'truck', name: `${TRUCK_PLACES[s.zone] ?? s.label} 크림슨 푸드트럭`, note: `${s.label} · 크림슨 푸드트럭`, x: s.x, z: s.z, number: null, words: ['푸드트럭', '크림슨 푸드트럭', '트럭', s.label] }));
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...runClubPois(), ...truckPois()];
+/** The six panels of the history walk. The name begins with 역사, because ㅇㅅ fits so many places that a mere search word would fall off the end of the results. */
+export const historyPois = (): MapPoi[] => HISTORY_SITES.map((s) => { const story = HISTORY_STORIES.find((t) => t.id === s.id)!; return { id: historyId(s.id), group: 'campus', kind: 'history', name: `역사 산책 ${s.year}`, note: `${story.title} · ${s.place}`, x: s.x, z: s.z, number: null, words: ['고대 120년 역사 산책', '역사 패널', s.year, story.title, s.place] }; });
+/** The three stages of the buskers, with the song and the hours in which they play. */
+export const buskingPois = (): MapPoi[] => BUSKING_SITES.map((s) => ({ id: buskingId(s.id), group: 'campus', kind: 'busking', name: s.label, note: `${s.song} · 공연 ${clock(BUSK_FROM_MIN)}~${clock(BUSK_TO_MIN)}`, x: s.x, z: s.z, number: null, words: ['버스킹', '어쿠스틱 버스킹', '공연', s.song, s.style] }));
+/** The five cat shelters, each with the cat that lives there. */
+export const catPois = (): MapPoi[] => SHELTER_SITES.map((s) => { const cat = CATS.find((c) => c.id === s.id)!; return { id: catId(s.id), group: 'campus', kind: 'cat', name: s.name, note: `고양이 급식소 · ${cat.name} · ${s.place}`, x: s.x, z: s.z, number: null, words: ['고양이', '고양이 급식소', '급식소', cat.name, s.place] }; });
+/** The three places where the delivery job hands out its orders. */
+export const deliveryPois = (): MapPoi[] => PICKUP_HUBS.map((s) => ({ id: deliveryId(s.id), group: 'campus', kind: 'delivery', name: s.label, note: '안암 배달 알바', x: s.at[0], z: s.at[1], number: null, words: ['배달', '안암 배달 알바', '픽업존'] }));
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...runClubPois(), ...truckPois()];
 
 /** What the saved game says about a place. */
 export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }
@@ -135,6 +152,8 @@ function runState(c: Course, v: unknown): PoiState {
   const best = recordOf(v as number | undefined); if (best === null || best > tenthsOf(c.bronzeS * LIMIT_SHARE)) return { done: false, text: '미도전' };
   const stars = starsOf(c, best); return { done: stars === STAR_WON.length - 1, text: `${stars > 0 ? `${'★'.repeat(stars)} ` : ''}최고 ${clockText(best)}` };
 }
+/** A counter of the deliveries. A number too large to have been counted one by one is damaged and counts as nothing. */
+const tally = (v: unknown): number => { const n = countOf(v); return Number.isSafeInteger(n) ? n : 0; };
 /** State of every place that has one, by its id on the map. Exits, stops, bike stations, terraces and food trucks have none. */
 export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   const p = progressIn(save), out = new Map<string, PoiState>(), stamped = stamps(p), tasted = tastedMask(p[TASTED_KEY]), read = readMask(p[READ_KEY]);
@@ -158,6 +177,13 @@ export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   // Every place asks from the same twenty questions, so all four are done together.
   for (const s of QUIZ_SPOTS) out.set(quizId(s.id), { done: solved === QUESTION_COUNT, text: `맞힌 문항 ${solved}/${QUESTION_COUNT}` });
   for (const c of COURSES) out.set(runId(c.id), runState(c, p[runKey(c.id)]));
+  const panels = historyMask(p[HISTORY_KEY]), tipped = tippedMask(p[TIPPED_KEY]), fed = fedMask(p[FED_KEY]);
+  for (const s of HISTORY_SITES) { const done = (panels & (1 << s.index)) !== 0; out.set(historyId(s.id), { done, text: done ? '읽음' : '안 읽음' }); }
+  for (const s of BUSKING_SITES) { const done = (tipped & (1 << s.index)) !== 0; out.set(buskingId(s.id), { done, text: done ? '응원 완료' : '미응원' }); }
+  for (const s of SHELTER_SITES) { const done = (fed & (1 << s.index)) !== 0; out.set(catId(s.id), { done, text: done ? '돌봄 완료' : '돌봄 전' }); }
+  // Like the rides of the shuttle, deliveries are counted together and never finished, so a pickup place has no golden edge.
+  const delivered = `완료 ${tally(p[DONE_KEY])}건 · 최고 ${tally(p[BEST_STREAK_KEY])}연속`;
+  for (const s of PICKUP_HUBS) out.set(deliveryId(s.id), { done: false, text: delivered });
   return out;
 }
 

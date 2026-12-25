@@ -18,7 +18,9 @@ const MAX = 5;
 /** Size of a mark and height of a name on the sheet, pixels. */
 const SEAL = 22, LINE = 18;
 /** Pixels per metre from which places carry their names. */
-const NAMED: Readonly<Record<PoiKind, number>> = { photo: 1.1, stop: 1.9, exit: 1.9, stall: 1.1, speed: 1.1, board: 1.5, cafe: 1.5, study: 1.5, press: 1.9, sport: 1.1, shuttle: 1.5, view: 1.1, quiz: 1.5, club: 1.1, bike: 1.5, patio: 1.9, runclub: 1.1, truck: 1.1 };
+const NAMED: Readonly<Record<PoiKind, number>> = { photo: 1.1, stop: 1.9, exit: 1.9, stall: 1.1, speed: 1.1, board: 1.5, cafe: 1.5, study: 1.5, press: 1.9, sport: 1.1, shuttle: 1.5, view: 1.1, quiz: 1.5, club: 1.1, bike: 1.5, patio: 1.9, runclub: 1.1, truck: 1.1, history: 1.5, busking: 1.1, cat: 1.5, delivery: 1.1 };
+/** Kinds that look for room on the sheet after all others, so that no seal or name from before gives way to one of them. */
+const LAST: ReadonlySet<PoiKind> = new Set(['history', 'busking', 'cat', 'delivery']);
 /** Pixels per metre from which a seal with no room beside its place may move aside by two widths. Further out that would be too many metres. */
 const ROOMY = 1.1, ASIDE = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1]] as const;
 /** Milliseconds between two looks at the progress in the saved game, and most results of a search. */
@@ -41,9 +43,13 @@ const BIKE = 'M1,15.6c0,-2.5 2,-4.5 4.5,-4.5c0.6,0 1.1,0.1 1.6,0.3l1.4,-2.2l-0.6
 const PAPER_CUP = 'M7.6 2.8h8.8l.8 2.4h1.6v2.6H5.2V5.2h1.6ZM6 9.2h12l-1.2 12H7.2Zm2.3 3.2.4 4.6h6.6l.4-4.6Z';
 const STOPWATCH = 'M9.4 1.6h5.2v2.2h-1.5v1.7a8.2 8.2 0 1 1-2.2 0V3.8H9.4ZM12 7.8a5.8 5.8 0 1 0 0 11.6 5.8 5.8 0 0 0 0-11.6ZM11 9.2h2v3.7l2.7 2-1.2 1.6L11 13.9ZM19.1 4.9l2 2-1.6 1.6-2-2Z';
 const TRUCK = 'M2.8 2.6h10.8l1.6 4a1.75 1.75 0 0 1-3.5 0 1.75 1.75 0 0 1-3.5 0 1.75 1.75 0 0 1-3.5 0 1.75 1.75 0 0 1-3.5 0ZM1.8 9.6h1.8v3.6h9.2V9.6h2.4V8.2h3.2l4.2 5v5.4h-1.8a2.6 2.6 0 0 1-5.2 0H9.4a2.6 2.6 0 0 1-5.2 0H1.8ZM16.8 9.9v3.3h3.6l-2.6-3.3Z';
+const PLAQUE = 'M2 3.4h20v17.2H2Zm1.9 1.9v13.4h16.2V5.3ZM5.8 8.2c2.1-.6 4-.4 5.4.5v7.8c-1.4-.9-3.3-1.1-5.4-.5ZM18.2 8.2c-2.1-.6-4-.4-5.4.5v7.8c1.4-.9 3.3-1.1 5.4-.5Z';
+const GUITAR = 'M10 1.8h4v3.4h-.9v4.2c2.2.1 3.7 1.5 3.7 3.2 0 1-.5 1.5-.5 2.1 0 .8 1.5 1.5 1.5 3.6 0 2.6-2.6 4.1-5.8 4.1s-5.8-1.5-5.8-4.1c0-2.1 1.5-2.8 1.5-3.6 0-.6-.5-1.1-.5-2.1 0-1.7 1.5-3.1 3.7-3.2V5.2H10ZM12 12.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8ZM9.6 18.2h4.8v1.4H9.6ZM18.3 2.2l3.7 1v2.2l-2.3-.6v4.4a1.9 1.6 0 1 1-1.4-1.5Z';
+const CAT = 'M3.8 2.8 8.7 6.3a10.4 10.4 0 0 1 6.6 0L20.2 2.8v9.7c0 4.9-3.6 8.5-8.2 8.5s-8.2-3.6-8.2-8.5ZM8.7 10.2a1.5 2 0 1 0 0 4 1.5 2 0 0 0 0-4Zm6.6 0a1.5 2 0 1 0 0 4 1.5 2 0 0 0 0-4ZM10.5 15.6h3L12 17.5Z';
+const SCOOTER = 'M2.4 2.8h8.4v7.4H2.4Zm2.2 2v1.4h4V4.8ZM2.4 11.6h9.4v2.9h2.7l1.9-4.9-.9-3.2h-2V4.4h3.6l3 9.6a4.5 4.5 0 0 0-4.9 3.6H10.6a4.5 4.5 0 0 0-8.2-2.4ZM6.2 15.2a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8Zm0 1.8a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2ZM19.4 15.2a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8Zm0 1.8a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Z';
 const LENS = 'M10.5 3.5a7 7 0 1 0 4.2 12.6l4.6 4.6 1.8-1.8-4.6-4.6A7 7 0 0 0 10.5 3.5Zm0 2.4a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2Z';
 /** Drawing of each kind, null for an exit, which shows its number. Landmarks and what belongs to the campus have square seals, the rest round ones. What is still to do at night is crimson like a landmark. */
-const DRAWN: Readonly<Record<PoiKind, string | null>> = { photo: CAMERA, exit: null, stop: BUS, stall: STALL, speed: GAUGE, board: NOTICES, cafe: CUP, study: BOOK, press: PAPER, sport: BALL, shuttle: BUS, view: BINOCULARS, quiz: QUESTION, club: TENT, bike: BIKE, patio: PAPER_CUP, runclub: STOPWATCH, truck: TRUCK };
+const DRAWN: Readonly<Record<PoiKind, string | null>> = { photo: CAMERA, exit: null, stop: BUS, stall: STALL, speed: GAUGE, board: NOTICES, cafe: CUP, study: BOOK, press: PAPER, sport: BALL, shuttle: BUS, view: BINOCULARS, quiz: QUESTION, club: TENT, bike: BIKE, patio: PAPER_CUP, runclub: STOPWATCH, truck: TRUCK, history: PLAQUE, busking: GUITAR, cat: CAT, delivery: SCOOTER };
 const ROUND: ReadonlySet<PoiKind> = new Set(['exit', 'stop', 'stall', 'speed']), RED: ReadonlySet<PoiKind> = new Set(['photo', 'stall', 'speed']);
 
 const STYLE_ID = 'ku-map-explorer';
@@ -125,7 +131,7 @@ export class MapScreen {
   readonly #find: HTMLInputElement; readonly #listName = h('h3', { 'aria-live': 'polite' }, '가까운 곳'); #first: Row | null = null; #attached = false;
 
   constructor(s: Services, carto: Carto, guide: Guide, halls: readonly HallMark[], close: () => void) {
-    this.#halls = halls; this.#s = s; this.#carto = carto; this.#guide = guide; this.#pois = mapPois(s.world); dress();
+    this.#halls = halls; this.#s = s; this.#carto = carto; this.#guide = guide; const places = mapPois(s.world); this.#pois = [...places.filter((p) => !LAST.has(p.kind)), ...places.filter((p) => LAST.has(p.kind))]; dress();
     const group = (k: PoiGroup, kind: PoiKind): HTMLElement => { const input = h<HTMLInputElement>('input', { type: 'checkbox', checked: this.#groups.has(k), onchange: () => { if (input.checked) this.#groups.add(k); else this.#groups.delete(k); cue('toggle'); this.#dirty = true; this.#places(true); } }); return h('label.tick.mx-wide', { 'data-group': k }, input, h('i', null), poiGlyph({ kind, group: k, number: null }, false), h('span', null, POI_GROUPS[k]), this.#poiCounts[k]); };
     this.#find = h<HTMLInputElement>('input.mx-text', { type: 'search', placeholder: '장소·건물·명소 검색...', 'aria-label': '장소, 건물, 명소 검색', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', maxlength: 40, oninput: () => { this.#places(true); this.#list.scrollTop = 0; } });
     const box = (k: Kind): HTMLElement => { const n = h('small', null, '0'); this.#counts.set(k, n); const input = h<HTMLInputElement>('input', { type: 'checkbox', checked: true, onchange: () => { if (input.checked) this.#shown.add(k); else this.#shown.delete(k); cue('toggle'); this.#dirty = true; this.#places(true); } }); return h('label.tick', null, input, h('i', null), h('b.glyph', { 'data-kind': k }, MARKER_KINDS[k].glyph), h('span', null, MARKER_KINDS[k].label), n); };
@@ -217,7 +223,7 @@ export class MapScreen {
     const rows = asked ? search([...markers.map((m) => m.row), ...halls(), ...pois(), ...this.#named(away, show)], query).slice(0, RESULTS)
       : [...markers.filter((m) => this.#shown.has(m.kind)).slice(0, 30).map((m) => m.row), ...(this.#open ? halls() : []), ...pois(this.#groups)].sort((a, b) => a.d - b.d);
     this.#first = asked ? rows[0] ?? null : null; this.#listName.textContent = asked ? `검색 결과 ${rows.length}곳` : '가까운 곳';
-    this.#list.replaceChildren(...(rows.length ? rows.map((q) => h('li', null, h('button.place', { type: 'button', onclick: q.go }, q.glyph(), h('span.mx-label', null, q.label, q.mark ? h('i', { 'aria-hidden': 'true' }, ` ${q.mark}`) : null, q.note ? h('small', null, q.note) : null), h('small', null, distance(q.d))))) : [h('li.empty', null, asked ? `'${query.trim()}'에 맞는 곳이 없습니다. 건물, 역, 셔틀, 전망대, 동아리, 러닝 크루, 푸드트럭, 따릉이나 카페 이름으로 찾아 보세요.` : '표시할 곳이 없습니다. 위에서 종류를 켜거나 지도를 직접 눌러 주세요.')]));
+    this.#list.replaceChildren(...(rows.length ? rows.map((q) => h('li', null, h('button.place', { type: 'button', onclick: q.go }, q.glyph(), h('span.mx-label', null, q.label, q.mark ? h('i', { 'aria-hidden': 'true' }, ` ${q.mark}`) : null, q.note ? h('small', null, q.note) : null), h('small', null, distance(q.d))))) : [h('li.empty', null, asked ? `'${query.trim()}'에 맞는 곳이 없습니다. 건물, 역, 셔틀, 전망대, 동아리, 러닝 크루, 푸드트럭, 따릉이, 역사 산책, 버스킹, 고양이, 배달이나 카페 이름으로 찾아 보세요.` : '표시할 곳이 없습니다. 위에서 종류를 켜거나 지도를 직접 눌러 주세요.')]));
   }
   /** Buildings, streets and parks that have a name on the sheet and no mark of their own. */
   #named(away: (x: number, z: number) => number, show: (x: number, z: number) => void): Row[] {

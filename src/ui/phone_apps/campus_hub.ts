@@ -1,6 +1,7 @@
 import { cue } from '../../audio/cues.ts';
 import type { Weather } from '../../contracts/environment.ts';
 import type { Services } from '../../contracts/loop.ts';
+import { BEST_STREAK_KEY, countOf, DONE_KEY } from '../../gameplay/anam_delivery_express/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } from '../../gameplay/anam_speed_traps/catalog.ts';
 import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
@@ -12,8 +13,11 @@ import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
 import { BADGE_TOTAL } from '../../gameplay/tiger_badges/catalog.ts';
 import { countTasted, STALL_COUNT, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
 import { BOARD_COUNT, countRead, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
+import { countTipped, SITE_COUNT as STAGE_COUNT, TIPPED_KEY, tippedMask } from '../../places/campus_busking/sites.ts';
+import { countFed, FED_KEY, fedMask, SHELTER_COUNT } from '../../places/campus_cat_shelters/sites.ts';
 import { BOOTH_COUNT, countVisited, VISITED_KEY, visitedMask } from '../../places/campus_club_fair/sites.ts';
 import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
+import { countRead as countPanels, READ_KEY as HISTORY_KEY, readMask as historyMask, SITE_COUNT as PANEL_COUNT } from '../../places/campus_history_walk/sites.ts';
 import { countSeen, SEEN_KEY, seenMask, VIEW_COUNT } from '../../places/campus_viewpoints/sites.ts';
 import { Cell, h } from '../dom.ts';
 import { clock } from '../format.ts';
@@ -78,6 +82,14 @@ export interface CampusRunClub {
   readonly runs: { readonly stars: number; readonly total: number };
 }
 
+export interface CampusCulture {
+  readonly history: { readonly count: number; readonly total: number };
+  readonly busking: { readonly count: number; readonly total: number };
+  readonly cats: { readonly count: number; readonly total: number };
+  /** Finished deliveries, and most of them in a row without a failed one. */
+  readonly delivery: { readonly done: number; readonly bestStreak: number };
+}
+
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /** Boards, food stalls and speed cameras. All of it is in the saved game, so it does not matter whether their modules are there. */
@@ -115,6 +127,22 @@ export function campusRunClub(saved: Saved): CampusRunClub {
   let stars = 0;
   for (const c of COURSES) stars += starsOf(c, recordOf(saved[runKey(c.id)]));
   return { runs: { stars, total: RUNCLUB_STAR_TOTAL } };
+}
+
+/** A counter of the deliveries. A number too large to have been counted one by one is damaged and counts as nothing. */
+const tally = (v: unknown): number => {
+  const n = countOf(v);
+  return Number.isSafeInteger(n) ? n : 0;
+};
+
+/** History panels read, buskers cheered, cat shelters cared for and food delivered, read from the saved game in the same way. */
+export function campusCulture(saved: Saved): CampusCulture {
+  return {
+    history: { count: countPanels(historyMask(saved[HISTORY_KEY])), total: PANEL_COUNT },
+    busking: { count: countTipped(tippedMask(saved[TIPPED_KEY])), total: STAGE_COUNT },
+    cats: { count: countFed(fedMask(saved[FED_KEY])), total: SHELTER_COUNT },
+    delivery: { done: tally(saved[DONE_KEY]), bestStreak: tally(saved[BEST_STREAK_KEY]) },
+  };
 }
 
 /** The dashboard only looks at other modules. One that is missing or cannot answer counts as nothing, and the tab stays usable. */
@@ -248,6 +276,10 @@ export class CampusPanel {
   readonly #codex: Meter;
   readonly #photos = new Meter('안암 12경');
   readonly #badges: Meter;
+  readonly #history = new Cell(h('span.pa-campus-count', null));
+  readonly #busking = new Cell(h('span.pa-campus-count', null));
+  readonly #cats = new Cell(h('span.pa-campus-count', null));
+  readonly #delivery = new Cell(h('span.pa-campus-count', null));
   readonly #runs = new Cell(h('span.pa-campus-count', null));
   readonly #booths = new Cell(h('span.pa-campus-count', null));
   readonly #boards = new Cell(h('span.pa-campus-count', null));
@@ -288,6 +320,7 @@ export class CampusPanel {
       h('section', { 'aria-label': '고대 생활 현황' },
         h('h3', null, '고대 생활 현황'),
         this.#codex.root, this.#photos.root, this.#badges.root,
+        h('div.pa-campus-row', null, line('고대 120년 역사 산책', this.#history), line('어쿠스틱 버스킹 응원', this.#busking), line('고양이 급식소 돌봄', this.#cats), line('안암 배달 알바', this.#delivery)),
         h('div.pa-campus-row', null, line('러닝 크루 타임어택', this.#runs), line('동아리 박람회', this.#booths), line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed),
           line('고대 순환 셔틀', this.#shuttle), line('캠퍼스 전망대', this.#views), line('고대 상식 퀴즈', this.#quiz)),
         h('div.pa-campus-row', null, h('h4', null, '캠퍼스 활동 기록'), this.#records.el)));
@@ -334,12 +367,17 @@ export class CampusPanel {
     const { shuttle, views, quiz } = campusOutings(saved);
     const { booths } = campusFair(saved);
     const { runs } = campusRunClub(saved);
+    const { history, busking, cats, delivery } = campusCulture(saved);
     this.#codex.set(codex.count, codex.total);
     this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
     this.#openCodex.disabled = !codex.connected;
     this.#photos.set(photos.count, photos.total);
     this.#badges.set(badges.count, badges.total);
     this.#hint.text(badges.nearestZone ? '가까운 배지: ' + badges.nearestZone + ' 방면' : badges.count >= badges.total ? '배지를 모두 찾았습니다' : '');
+    this.#history.text(history.count + ' / ' + history.total);
+    this.#busking.text(busking.count + ' / ' + busking.total);
+    this.#cats.text(cats.count + ' / ' + cats.total);
+    this.#delivery.text(delivery.done + '건 · 최고 ' + delivery.bestStreak + '연속');
     this.#runs.text(runs.stars + ' / ' + runs.total + '★');
     this.#booths.text(booths.count + ' / ' + booths.total);
     this.#boards.text(boards.count + ' / ' + boards.total);

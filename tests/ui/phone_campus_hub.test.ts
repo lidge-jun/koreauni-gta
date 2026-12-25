@@ -12,6 +12,7 @@ import { emptyHud } from '../../src/contracts/hud.ts';
 import type { HudState } from '../../src/contracts/hud.ts';
 import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
+import { BEST_STREAK_KEY, DONE_KEY } from '../../src/gameplay/anam_delivery_express/catalog.ts';
 import { COMPLETE_KEY, recordKey, SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { COURSES, recordKey as runKey } from '../../src/gameplay/campus_running_club/catalog.ts';
@@ -19,9 +20,12 @@ import { RIDES_KEY } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { createPhotoChallenge } from '../../src/gameplay/photo_challenge/module.ts';
 import { ALL_READ, BOARD_COUNT, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { TIPPED_KEY } from '../../src/places/campus_busking/sites.ts';
+import { FED_KEY } from '../../src/places/campus_cat_shelters/sites.ts';
 import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
+import { READ_KEY as HISTORY_KEY } from '../../src/places/campus_history_walk/sites.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT } from '../../src/places/campus_viewpoints/sites.ts';
-import { campusActivities, campusFair, campusOutings, campusRunClub, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
+import { campusActivities, campusCulture, campusFair, campusOutings, campusRunClub, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
 import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
 import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
 import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
@@ -606,4 +610,73 @@ test('style: five equal tabs, the three colours of the campus, and no forced rul
   for (const color of ['#8b0029', '#f6f1e7', '#1a1715']) assert.ok(block.includes(color), color);
   assert.doesNotMatch(block, /!important|backdrop-filter/);
   for (const [, selector] of block.matchAll(/^([^\s/}][^{]*) \{$/gm)) assert.match(selector!, /^\.pa-/);
+});
+
+// ---- V6: history walk, buskers, cat shelters and deliveries
+
+const CULTURE_ROWS = ['고대 120년 역사 산책', '어쿠스틱 버스킹 응원', '고양이 급식소 돌봄', '안암 배달 알바'];
+const NO_CULTURE = { history: { count: 0, total: 6 }, busking: { count: 0, total: 3 }, cats: { count: 0, total: 5 }, delivery: { done: 0, bestStreak: 0 } };
+
+test('culture: counts the bits of the three saved sets and takes the two counters of the deliveries as they are', () => {
+  assert.deepEqual([HISTORY_KEY, TIPPED_KEY, FED_KEY, DONE_KEY, BEST_STREAK_KEY], ['history.read', 'busking.tipped', 'catshelters.fed', 'delivery.done', 'delivery.bestStreak']);
+  assert.deepEqual(campusCulture({}), NO_CULTURE);
+  for (let n = 0; n <= 6; n++) assert.deepEqual(campusCulture({ [HISTORY_KEY]: (1 << n) - 1 }), { ...NO_CULTURE, history: { count: n, total: 6 } });
+  for (let n = 0; n <= 3; n++) assert.deepEqual(campusCulture({ [TIPPED_KEY]: (1 << n) - 1 }), { ...NO_CULTURE, busking: { count: n, total: 3 } });
+  for (let n = 0; n <= 5; n++) assert.deepEqual(campusCulture({ [FED_KEY]: (1 << n) - 1 }), { ...NO_CULTURE, cats: { count: n, total: 5 } });
+  assert.deepEqual(campusCulture({ [HISTORY_KEY]: 0b10_1001, [TIPPED_KEY]: 0b101, [FED_KEY]: 0b1_0010, [DONE_KEY]: 12, [BEST_STREAK_KEY]: 4 }),
+    { history: { count: 3, total: 6 }, busking: { count: 2, total: 3 }, cats: { count: 2, total: 5 }, delivery: { done: 12, bestStreak: 4 } });
+});
+
+test('culture: values that no game could have written, and a save that cannot be read, count as nothing and spoil nothing else', () => {
+  const good = { [HISTORY_KEY]: 0b111, [TIPPED_KEY]: 0b11, [FED_KEY]: 0b1111, [DONE_KEY]: 9, [BEST_STREAK_KEY]: 3 }, want = campusCulture(good);
+  const parts = [[HISTORY_KEY, 64, { history: NO_CULTURE.history }], [TIPPED_KEY, 8, { busking: NO_CULTURE.busking }], [FED_KEY, 32, { cats: NO_CULTURE.cats }],
+    [DONE_KEY, 1e300, { delivery: { done: 0, bestStreak: 3 } }], [BEST_STREAK_KEY, 2 ** 53, { delivery: { done: 9, bestStreak: 0 } }]] as const;
+  for (const [key, beyond, lost] of parts) {
+    for (const bad of [...NOT_NUMBERS.filter((v) => v !== 1.5), beyond, true as unknown as number]) assert.deepEqual(campusCulture({ ...good, [key]: bad }), { ...want, ...lost }, key + ' ' + String(bad));
+  }
+  const { s, store } = world(), hub = new CampusHub(s);
+  assert.deepEqual(campusCulture(hub.saved()), NO_CULTURE);
+  store(good);
+  assert.deepEqual(campusCulture(hub.saved()), want);
+  for (const read of [() => ({ status: 'corrupt' }), () => { throw new Error('storage is blocked'); }]) {
+    Object.assign(s.save, { read });
+    assert.deepEqual(campusCulture(hub.saved()), NO_CULTURE);
+  }
+});
+
+test('culture: the other summaries keep their form and do not look at it', () => {
+  const saved = { [HISTORY_KEY]: 63, [TIPPED_KEY]: 7, [FED_KEY]: 31, [DONE_KEY]: 50, [BEST_STREAK_KEY]: 20 };
+  const others = (v: Record<string, number>): object[] => [campusActivities(v), campusOutings(v), campusFair(v), campusRunClub(v)];
+  assert.deepEqual(others(saved), others({}));
+  assert.deepEqual(others({}).map((v) => Object.keys(v)), [['boards', 'stalls', 'speed'], ['shuttle', 'views', 'quiz'], ['booths'], ['runs']]);
+});
+
+test('tab: shows the four new lines above the running club and keeps up with the saved game', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const lines = (): string[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')).map((e) => e.children.map((c) => c.textContent).join(' ')), mine = (): string[] => lines().slice(-12, -8);
+  const show = (history: number, busking: number, cats: number, done: number, best: number): string[] => [history + ' / 6', busking + ' / 3', cats + ' / 5', done + '건 · 최고 ' + best + '연속'].map((v, i) => CULTURE_ROWS[i] + ' ' + v);
+  assert.deepEqual(mine(), show(0, 0, 0, 0, 0));
+  assert.match(lines().at(-8)!, /^러닝 크루 타임어택/);
+  const nodes = page.ui.all().filter((e) => e.classList.contains('pa-campus-line'));
+  t.store({ [HISTORY_KEY]: 0b1011, [TIPPED_KEY]: 0b100, [FED_KEY]: 0b1_1000, [DONE_KEY]: 7, [BEST_STREAK_KEY]: 3, 'boards.read': 1 });
+  t.frame(1);
+  assert.deepEqual(mine(), show(3, 1, 2, 7, 3));
+  assert.ok(lines().includes('고대 게시판 열람 1 / 8'));
+  t.store({ [HISTORY_KEY]: 63, [TIPPED_KEY]: 7, [FED_KEY]: 31, [DONE_KEY]: 128, [BEST_STREAK_KEY]: 41 });
+  t.frame(1);
+  assert.deepEqual(mine(), show(6, 3, 5, 128, 41));
+  t.store({ [HISTORY_KEY]: NaN, [TIPPED_KEY]: -1, [FED_KEY]: 32, [DONE_KEY]: '7' as unknown as number, [BEST_STREAK_KEY]: Infinity });
+  t.frame(1);
+  assert.deepEqual(mine(), show(0, 0, 0, 0, 0));
+  assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|Infinity|-\d/);
+  assert.deepEqual(page.ui.all().filter((e) => e.classList.contains('pa-campus-line')), nodes, 'the lines are written again and never rebuilt');
+  t.mod.dispose();
+});
+
+test('tab: one look at the progress still reads the saved game once', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const before = t.reads();
+  t.frame(1);
+  assert.equal(t.reads() - before, 1);
+  t.mod.dispose();
 });

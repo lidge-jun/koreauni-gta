@@ -7,6 +7,7 @@ import type { HudState } from '../../src/contracts/hud.ts';
 import { emptyHud } from '../../src/contracts/hud.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { SavePort } from '../../src/contracts/save.ts';
+import { BEST_STREAK_KEY, DONE_KEY, PICKUP_HUBS } from '../../src/gameplay/anam_delivery_express/catalog.ts';
 import { recordKey, SPEED_TRAPS, starsFor } from '../../src/gameplay/anam_speed_traps/catalog.ts';
 import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
 import { ALL_SOLVED, QUIZ_SPOTS, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
@@ -18,8 +19,13 @@ import { ALL_TASTED, STALL_SITES, TASTED_KEY, won } from '../../src/places/anam_
 import { DISTRICT_LABELS, PATIO_SITES } from '../../src/places/anam_cafe_patios/sites.ts';
 import { BIKE_STATIONS } from '../../src/places/campus_bike_stations/sites.ts';
 import { BOARD_SITES, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { ALL_TIPPED, BUSKING_SITES, TIPPED_KEY } from '../../src/places/campus_busking/sites.ts';
+import { CATS } from '../../src/places/campus_cat_shelters/cats.ts';
+import { ALL_FED, FED_KEY, SHELTER_SITES } from '../../src/places/campus_cat_shelters/sites.ts';
 import { BOOTH_TEXTS } from '../../src/places/campus_club_fair/booths.ts';
 import { ALL_VISITED, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
+import { ALL_READ as ALL_PANELS, HISTORY_SITES, READ_KEY as HISTORY_KEY } from '../../src/places/campus_history_walk/sites.ts';
+import { HISTORY_STORIES } from '../../src/places/campus_history_walk/stories.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { LINES } from '../../src/places/campus_transit/routes.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_SITES } from '../../src/places/campus_viewpoints/sites.ts';
@@ -28,7 +34,7 @@ import { createLandmarkCraft } from '../../src/places/landmark_craft/module.ts';
 import { Carto } from '../../src/ui/carto.ts';
 import type { HallMark } from '../../src/ui/halls.ts';
 import { HALLS } from '../../src/ui/halls.ts';
-import { activityPois, bikePois, boardPois, clubPois, exitPois, indexIn, mapPois, patioPois, photoPois, quizPois, runClubPois, search, shuttlePois, speedPois, stallPois, stampedIn, statesIn, stopPois, truckPois, viewPois } from '../../src/ui/map_pois.ts';
+import { activityPois, bikePois, boardPois, buskingPois, catPois, clubPois, deliveryPois, exitPois, historyPois, indexIn, mapPois, patioPois, photoPois, quizPois, runClubPois, search, shuttlePois, speedPois, stallPois, stampedIn, statesIn, stopPois, truckPois, viewPois } from '../../src/ui/map_pois.ts';
 import { MapScreen } from '../../src/ui/mapscreen.ts';
 import { Guide } from '../../src/ui/waypoint.ts';
 import { world } from '../world/load.ts';
@@ -370,7 +376,7 @@ test('tents, bike stations and terraces stand where their catalogues have them, 
   assert.deepEqual(CLUBS.map((p) => [p.kind, p.name, p.note, p.x, p.z]), BOOTH_SITES.map((s) => ['club', textOf(s.id).name, `${textOf(s.id).kind} · ${s.place}`, s.x, s.z]));
   assert.deepEqual(BIKES.map((p) => [p.kind, p.name, p.note, p.x, p.z]), BIKE_STATIONS.map((s) => ['bike', `${s.number} ${s.name}`, `서울자전거 따릉이 · ${s.place}`, s.x, s.z]));
   assert.deepEqual(PATIOS.map((p) => [p.id, p.kind, p.note, p.x, p.z]), PATIO_SITES.map((s) => [s.id, 'patio', `${s.street} · 야외석`, s.x, s.z]));
-  const all = mapPois(world); for (const p of PLACES) assert.deepEqual(all.filter((q) => q.id === p.id), [p], p.name); assert.equal(all.filter((p) => p.group === 'campus').length, 64);
+  const all = mapPois(world); for (const p of PLACES) assert.deepEqual(all.filter((q) => q.id === p.id), [p], p.name); assert.equal(all.filter((p) => p.group === 'campus').length, 81);
 });
 test('terraces are named after their district, and no two places of the map share a name with one', () => {
   PATIOS.forEach((p, i) => { const name = `${DISTRICT_LABELS[PATIO_SITES[i].district]} 카페 테라스`; assert.ok(p.name === name || p.name.startsWith(`${name} `), p.name); });
@@ -492,4 +498,70 @@ test('a run that ends while the map is open shows, the save is read once a secon
   let now = 1000, reads = 0, progress: Record<string, number> = {}; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('campus'), true); Object.defineProperty(m.progress, 'now', { get: () => { reads++; return progress; } }); const line = (): string => m.places().find((e) => label(e) === RUNS[0].name)!.textContent; assert.match(line(), /미도전/);
   progress = runs(790); for (let i = 0; i < 180; i++) { now += 1000 / 60; m.map.frame(); } assert.ok(reads >= 1 && reads <= 3, String(reads)); assert.match(line(), /★★ 최고 1:19\.0/); assert.doesNotMatch(line(), /✓/); progress = runs(680); now += 1500; m.map.frame(); assert.match(line(), /✓.*★★★ 최고 1:08\.0/);
   const before = reads; for (const q of ['ㄹ', 'ㄹㄴ', 'ㅌㅇㅇㅌ', 'ㅍㄷ', 'ㅍㄷㅌㄹ', '']) m.ask(q); assert.equal(reads, before, 'typing does not read the save');
+});
+// ---- V6: history walk, buskers, cat shelters and pickup places of the delivery job
+const PANELS = historyPois(), STAGES = buskingPois(), CAT_HOUSES = catPois(), PICKUPS = deliveryPois(), V6 = [...PANELS, ...STAGES, ...CAT_HOUSES, ...PICKUPS];
+const V6_ALL: Record<string, number> = { [HISTORY_KEY]: ALL_PANELS, [TIPPED_KEY]: ALL_TIPPED, [FED_KEY]: ALL_FED, [DONE_KEY]: 12, [BEST_STREAK_KEY]: 5 };
+test('the seventeen new places stand where their catalogues have them, in the campus layer', () => {
+  assert.deepEqual([PANELS.length, STAGES.length, CAT_HOUSES.length, PICKUPS.length], [6, 3, 5, 3]); for (const p of V6) assert.equal(p.group, 'campus', p.name);
+  assert.deepEqual(PANELS.map((p) => [p.id, p.kind, p.name, p.note, p.x, p.z]), HISTORY_SITES.map((s) => [`history_${s.id}`, 'history', `역사 산책 ${s.year}`, `${HISTORY_STORIES.find((q) => q.id === s.id)!.title} · ${s.place}`, s.x, s.z]));
+  assert.deepEqual(STAGES.map((p) => [p.id, p.kind, p.name, p.note, p.x, p.z]), BUSKING_SITES.map((s) => [`busking_${s.id}`, 'busking', s.label, `${s.song} · 공연 15:00~23:30`, s.x, s.z]));
+  assert.deepEqual(CAT_HOUSES.map((p) => [p.id, p.kind, p.name, p.note, p.x, p.z]), SHELTER_SITES.map((s) => [`cat_${s.id}`, 'cat', s.name, `고양이 급식소 · ${CATS.find((c) => c.id === s.id)!.name} · ${s.place}`, s.x, s.z]));
+  assert.deepEqual(PICKUPS.map((p) => [p.id, p.kind, p.name, p.note, p.x, p.z]), PICKUP_HUBS.map((s) => [`delivery_${s.id}`, 'delivery', s.label, '안암 배달 알바', s.at[0], s.at[1]]));
+  const all = mapPois(world); for (const p of V6) { assert.deepEqual(all.filter((q) => q.id === p.id), [p], p.name); assert.equal(all.filter((q) => q.name === p.name).length, 1, p.name); }
+});
+test('the sheet opens without the seventeen, and the campus tick brings them and takes them away again', () => {
+  for (const at of [PANELS[0], STAGES[2], CAT_HOUSES[3], PICKUPS[1]]) {
+    const m = open({ halls: false, at, progress: V6_ALL }), before = m.repaint().drawn.map((d) => [d.x, d.y]), texts = [...m.canvas.ctx.texts], list = m.places().length; assert.equal(ticked(m, 'campus'), false); assert.equal(rows(m, V6), 0); assert.equal(rows(m, mapPois(world).filter((p) => p.group === 'transit')), 20);
+    m.toggle(m.group('campus'), true); assert.deepEqual([rows(m, V6), rows(m, NEW), rows(m, PLACES), rows(m, CAMPUS), rows(m, OUTINGS)], [17, 5, 22, 22, 15]); assert.ok(m.group('campus').textContent.endsWith('게시판·활동부스 0/6 · 전망 0/5 · 열람 0/8'), 'the summary of the layer stays as it was');
+    m.toggle(m.group('campus'), false); assert.equal(rows(m, V6), 0); assert.equal(m.places().length, list); assert.deepEqual(m.canvas.ctx.drawn.map((d) => [d.x, d.y]), before); assert.deepEqual(m.canvas.ctx.texts, texts);
+  }
+});
+test('they look for room after every other place, so that no seal from before gives way to one of them', () => {
+  const mine = new Set(V6.map((p) => p.name)), others = new Set(mapPois(world).filter((p) => !mine.has(p.name)).map((p) => p.name)); let met = 0;
+  for (const at of V6) { const m = open({ at, halls: false }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); const order = [...m.repaint().drawn].map((d) => { m.guide.set(null); m.click(d.x, d.y); return m.guide.target?.label ?? ''; }), first = order.findIndex((n) => mine.has(n)), last = order.findLastIndex((n) => others.has(n)); assert.ok(first >= 0, at.name); if (last >= 0) { met++; assert.ok(first > last, `${at.name}: ${order.join()}`); } }
+  assert.ok(met >= 10, String(met));
+});
+test('they are found by word, initials, cat, year and place while their layer is off', () => {
+  const m = open(), names = (list: readonly { name: string }[]): string[] => list.map((p) => p.name), has = (q: string, want: readonly string[]): void => { const got = m.ask(q).map(label); for (const n of want) assert.ok(got.includes(n), `${q}: ${n} is not among ${got.join()}`); }, only = (q: string, list: readonly { name: string }[]): void => { assert.deepEqual(m.ask(q).map(label).sort(), names(list).sort(), q); }; assert.equal(ticked(m, 'campus'), false);
+  for (const q of ['역사', 'ㅇㅅ', '역사 산책', 'ㅇㅅㅅㅊ']) has(q, names(PANELS)); for (const q of ['버스킹', '버스키', 'ㅂㅅㅋ', '공연']) has(q, names(STAGES)); for (const q of ['고양이', '급식소', 'ㄱㅇㅇ', 'ㄱㅅㅅ', '고양이 급식소', '쉼터']) has(q, names(CAT_HOUSES)); for (const q of ['배달', 'ㅂㄷ', '안암 배달', '픽업존', 'ㅍㅇㅈ']) has(q, names(PICKUPS));
+  only('역사', PANELS); only('버스킹', STAGES); only('고양이', CAT_HOUSES); only('급식소', CAT_HOUSES); only('배달', PICKUPS);
+  ['치즈', '턱시도', '삼색이', '까망이', '고등어'].forEach((q, i) => { only(q, [CAT_HOUSES[i]]); }); ['1905', '1934', '1946', '1960', '1965', '2006'].forEach((q, i) => { only(q, [PANELS[i]]); });
+  HISTORY_SITES.forEach((s, i) => { has(HISTORY_STORIES[i].title, [PANELS[i].name]); has(s.place, [PANELS[i].name]); }); BUSKING_SITES.forEach((s, i) => { has(s.song, [STAGES[i].name]); }); for (const p of V6) has(p.name, [p.name]); ['참살이길 먹자골목', '안암역 식당가', '법후 골목 식당가'].forEach((q, i) => { only(q, [PICKUPS[i]]); });
+  // The six panels stay within the results wherever the player stands, although ㅇㅅ fits more places than the list shows.
+  for (const at of V6) { const n = open({ at }), got = n.ask('ㅇㅅ').map(label); for (const p of PANELS) assert.ok(got.includes(p.name), `${at.name}: ${p.name}`); }
+  for (const [q, name] of [['치즈', CAT_HOUSES[0].name], ['1960', PANELS[3].name]]) { m.guide.set(null); m.ask(q); m.key({ code: 'Enter' }); assert.equal(m.guide.target?.label, name); assert.ok(m.guide.route!.length > 1, q); }
+});
+test('each bit marks its own panel, stage and shelter, and the deliveries show their two counters at every pickup place', () => {
+  const none = statesIn(saved({})); for (const p of PANELS) assert.deepEqual(none.get(p.id), { done: false, text: '안 읽음' }); for (const p of STAGES) assert.deepEqual(none.get(p.id), { done: false, text: '미응원' }); for (const p of CAT_HOUSES) assert.deepEqual(none.get(p.id), { done: false, text: '돌봄 전' }); for (const p of PICKUPS) assert.deepEqual(none.get(p.id), { done: false, text: '완료 0건 · 최고 0연속' });
+  for (const [key, list, text] of [[HISTORY_KEY, PANELS, '읽음'], [TIPPED_KEY, STAGES, '응원 완료'], [FED_KEY, CAT_HOUSES, '돌봄 완료']] as const) list.forEach((p, i) => { const now = statesIn(saved({ [key]: 1 << i })); assert.deepEqual(now.get(p.id), { done: true, text }); assert.deepEqual([...now].filter(([id, v]) => v.text !== none.get(id)!.text).map(([id]) => id), [p.id]); });
+  const now = statesIn(saved({ [DONE_KEY]: 12, [BEST_STREAK_KEY]: 5 })); for (const p of PICKUPS) assert.deepEqual(now.get(p.id), { done: false, text: '완료 12건 · 최고 5연속' }); assert.deepEqual([...now].filter(([id, v]) => v.text !== none.get(id)!.text).map(([id]) => id), PICKUPS.map((p) => p.id));
+});
+test('damaged values of the four count as nothing, spoil no other, and the map still opens', () => {
+  const none = statesIn(saved({})); for (const bad of [NaN, -1, Infinity, -Infinity, 1e300, '7', null, {}, true]) { const progress = Object.fromEntries(Object.keys(V6_ALL).map((k) => [k, bad])) as unknown as Record<string, number>; assert.deepEqual(statesIn(saved(progress)), none, String(bad)); const m = open({ progress }); for (const row of m.ask('배달')) assert.match(note(row), / · 완료 0건 · 최고 0연속$/, String(bad)); }
+  for (const [key, over] of [[HISTORY_KEY, ALL_PANELS + 1], [TIPPED_KEY, ALL_TIPPED + 1], [FED_KEY, ALL_FED + 1]] as const) for (const bad of [over, 1.5]) assert.deepEqual(statesIn(saved({ [key]: bad })), none, `${key} ${bad}`);
+  const mixed = statesIn(saved({ ...V6_ALL, [TIPPED_KEY]: NaN, [DONE_KEY]: -3 })); assert.ok([...PANELS, ...CAT_HOUSES].every((p) => mixed.get(p.id)!.done)); assert.ok(STAGES.every((p) => !mixed.get(p.id)!.done)); assert.equal(mixed.get(PICKUPS[0].id)!.text, '완료 0건 · 최고 5연속');
+});
+test('their results and the pointer over their seals say what is there and how far the player has come', () => {
+  const m = open({ progress: { [HISTORY_KEY]: 1, [TIPPED_KEY]: 4, [FED_KEY]: 0b10, [DONE_KEY]: 3, [BEST_STREAK_KEY]: 2 } }), row = (p: { name: string }): El => m.ask(p.name).find((e) => label(e) === p.name)!, line = (p: { name: string }): [string, boolean] => [note(row(p)), row(p).textContent.includes('✓')];
+  assert.deepEqual([PANELS[0], PANELS[3], STAGES[2], STAGES[0], CAT_HOUSES[1], CAT_HOUSES[0], PICKUPS[0]].map(line), [['보성전문학교 개교 · 정문 안쪽 산책로 · 읽음', true], ['4·18 고려대 의거 · 민주광장 서쪽 · 안 읽음', false], ['하나스퀘어 저녁 재즈 · 공연 15:00~23:30 · 응원 완료', true], ['민주광장 노을 어쿠스틱 · 공연 15:00~23:30 · 미응원', false], ['고양이 급식소 · 턱시도 · SK미래관에서 육생비오톱 가는 길 · 돌봄 완료', true], ['고양이 급식소 · 치즈 · 애기능 동산 숲길 가장자리 · 돌봄 전', false], ['안암 배달 알바 · 완료 3건 · 최고 2연속', false]]);
+  const told = (p: { name: string; x: number; z: number }): string[] => { const n = open({ at: p, halls: false, progress: V6_ALL }); for (const g of ['photo12', 'transit']) n.toggle(n.group(g), false); n.toggle(n.group('campus'), true); const { x, y } = sealOf(n, p); n.canvas.fire('pointermove', { clientX: x, clientY: y, pointerId: 1 }); assert.equal(tip(n).hidden, false); return tip(n).kids.map((q) => (q as El).textContent); };
+  assert.deepEqual([PANELS[1], STAGES[1], CAT_HOUSES[4], PICKUPS[2]].map(told), [['역사 산책 1934', '석조 본관 준공 · 본관 앞 잔디밭', '읽음 ✓'], ['참살이길 인디 버스킹 코너', '안암 밤거리 인디 발라드 · 공연 15:00~23:30', '응원 완료 ✓'], ['중광 고등어 쉼터', '고양이 급식소 · 고등어 · 중앙광장 동쪽 산책로 옆 잔디', '돌봄 완료 ✓'], ['법후 골목 식당가 픽업존', '안암 배달 알바', '완료 12건 · 최고 5연속']]);
+});
+test('a click on the result of each of the seventeen marks it, and with every layer ticked each keeps a seal that leads there', () => {
+  for (const p of V6) {
+    const m = open({ halls: false }); m.ask(p.name).find((e) => label(e) === p.name)!.fire('click'); near(m.guide.target, p); assert.equal(m.guide.target!.label, p.name); assert.ok(m.guide.route!.length > 1, p.name); assert.equal(ticked(m, 'campus'), false);
+    const n = open({ at: p }); n.toggle(n.group('night'), true); n.toggle(n.group('campus'), true); const [cx, cy] = onSheet(p), seal = sealOf(n, p); /* Two widths aside at most, as around 민주광장. */ assert.ok(Math.max(Math.abs(seal.x - cx), Math.abs(seal.y - cy)) < 49, p.name);
+  }
+});
+test('plaque, guitar, cat and scooter have drawings of their own, in the ink of their layer, and gold marks what is done', () => {
+  const drawing = (p: { kind: string; name: string }): string => { const m = open(), glyph = m.ask(p.name).find((e) => label(e) === p.name)!.all((e) => e.has('glyph'))[0]; assert.equal(glyph.attrs.get('data-kind'), p.kind); assert.equal(glyph.attrs.get('data-tone'), 'campus'); return glyph.all((e) => e.tag === 'path')[0].attrs.get('d')!; };
+  const firsts = [PANELS[0], STAGES[0], CAT_HOUSES[0], PICKUPS[0]], kinds = firsts.map((p) => p.kind as string), mine = firsts.map(drawing), others = [...new Map(mapPois(world).filter((p) => p.group === 'campus' && !kinds.includes(p.kind)).map((p) => [p.kind, p])).values()].map(drawing); assert.equal(new Set(mine).size, 4); for (const d of mine) assert.ok(!others.includes(d), d);
+  const fills = (p: { name: string; x: number; z: number }, progress: Record<string, number>): string[] => { const m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group('campus'), true); return sealOf(m, p).image.ctx.fills; };
+  for (const p of firsts) assert.deepEqual([...new Set(fills(p, {}))], ['#f6f1e7', '#1a1715'], p.name); assert.deepEqual(firsts.map((p) => fills(p, V6_ALL).includes('#b98a2b')), [true, true, true, false]);
+});
+test('progress of the four that arrives while the map is open shows, and the save is still read once a second at most', (t) => {
+  let now = 1000, reads = 0, progress: Record<string, number> = {}; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('campus'), true); Object.defineProperty(m.progress, 'now', { get: () => { reads++; return progress; } }); const line = (p: { name: string }): string => m.places().find((e) => label(e) === p.name)!.textContent; assert.match(line(PANELS[2]), /안 읽음/);
+  progress = { [HISTORY_KEY]: 0b100, [TIPPED_KEY]: 0b10, [FED_KEY]: 0b1000, [DONE_KEY]: 1, [BEST_STREAK_KEY]: 1 }; for (let i = 0; i < 180; i++) { now += 1000 / 60; m.map.frame(); } assert.ok(reads >= 1 && reads <= 3, String(reads)); assert.match(line(PANELS[2]), /✓.* · 읽음/); assert.match(line(STAGES[1]), /✓.*응원 완료/); assert.match(line(CAT_HOUSES[3]), /✓.*돌봄 완료/); assert.match(line(PICKUPS[0]), /완료 1건 · 최고 1연속/);
+  const before = reads; for (const q of ['ㅇㅅ', 'ㅂㅅㅋ', 'ㄱㅇㅇ', 'ㅂㄷ', '']) m.ask(q); assert.equal(reads, before, 'typing does not read the save');
 });
