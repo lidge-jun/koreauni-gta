@@ -64,7 +64,8 @@ export class Arrival<P extends Piece> {
   step(renderer: Buffers): boolean {
     if (this.state !== 'sending') return false; const { core, fine, corners, sheet, work } = this.parts;
     if (!corners.led) { corners.step(renderer); return corners.led; }
-    if (!sheet.done) { sheet.step(); return true; }
+    // Handing a strip over takes no time, so the clock alone let 49 MB of signs go in one frame after a jump.
+    if (!sheet.done) { sheet.step(); return left > 0; }
     if (!corners.done) return corners.step(renderer);
     if (work.length) { work.shift()!(); return true; }
     for (const p of [...core, ...fine]) p.warm(); this.core = this.rehearse(core, true); this.fine = this.rehearse(fine, false); this.state = 'rehearsing'; return false;

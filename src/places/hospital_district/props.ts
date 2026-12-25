@@ -10,8 +10,12 @@ import type { GroundPiece, PropKind, PropSpot } from './types.ts';
 
 /** Metres from the middle of a zone's nearest thing at which the fine and the plain models are shown. */
 const NEAR = 48, GONE = 210, SLACK = 8, CLEAR: readonly string[] = ['clear', 'decal', 'letters'];
-/** Distance bands for Tripo Wave 2 props: near LOD0, far LOD1, culled beyond 160 m. */
-export const TRIPO_NEAR = 45, TRIPO_GONE = 160, TRIPO_AHEAD = 25, TRIPO_WARM = 30, TRIPO_RETRY = 5000;
+/**
+ * Tripo Wave 2 props: metres from the camera at which the fine version is shown, which has 14,000 to 30,000 triangles and is for people on foot, and
+ * the last sight of the plain one. The fine one comes and goes within a shorter way.
+ */
+export const TRIPO_NEAR = 18, TRIPO_GONE = 130, TRIPO_SLACK = 5, TRIPO_AHEAD = 25, NEAR_SLACK = 3, NEAR_AHEAD = 16, TRIPO_WARM = 30, TRIPO_RETRY = 5000;
+const NEAR_IN = TRIPO_NEAR ** 2, NEAR_OUT = (TRIPO_NEAR + NEAR_SLACK) ** 2, GONE_IN = TRIPO_GONE ** 2, GONE_OUT = (TRIPO_GONE + TRIPO_SLACK) ** 2;
 const UP = new Vector3(0, 1, 0);
 /** Models of the Tripo Wave 2 lane, by the thing they replace or add. Files are hospital_district.tripo.<name>.lod0 / .lod1. */
 export const TRIPO: Readonly<Record<string, string>> = {
@@ -27,9 +31,9 @@ const tripoId = (kind: string, lod: Lod): string | null => (TRIPO[kind] ? 'hospi
 interface Placed extends PropSpot { y: number; matrix: Matrix4 }
 type Lod = 0 | 1;
 interface TripoPiece { mesh: InstancedMesh; unpack: Matrix4; own: MeshStandardNodeMaterial }
-interface TripoPart { warm: number; wanted: boolean; turn: number; retryAt: number; pieces: TripoPiece[]; shown: string }
+interface TripoPart { warm: number; wanted: boolean; turn: number; retryAt: number; pieces: TripoPiece[]; /** 1 for every thing that is drawn in this version */ shown: Uint8Array }
 
-/** Everything loose on the ground, and the ground pieces themselves. Procedural props are merged per zone; Tripo Wave 2 props stream per kind with LOD0/LOD1 and 160 m culling. */
+/** Everything loose on the ground, and the ground pieces themselves. Procedural props are merged per zone; Tripo Wave 2 props stream per kind in a fine and a plain version. */
 export function createProps(s: Services, mats: Materials, kinds: Readonly<Record<string, PropKind>>, spots: readonly PropSpot[], pieces: readonly GroundPiece[], over: Overlay | null) {
   const placed: Placed[] = spots.map((q) => { const k = kinds[q.kind]; if (!k) throw new Error('hospital_district has no thing called ' + q.kind); const y = seat(s.world, q, k, over); return { ...q, y, matrix: new Matrix4().compose(new Vector3(q.x, y, q.z), new Quaternion().setFromAxisAngle(UP, q.yaw), new Vector3(1, 1, 1)) }; });
   const zones = [...new Set(placed.map((q) => q.zone))].map((id) => ({ id, things: placed.filter((q) => q.zone === id), groups: [null, null] as [Group | null, Group | null], lod: null as Lod | null }));
@@ -38,11 +42,11 @@ export function createProps(s: Services, mats: Materials, kinds: Readonly<Record
 
   const hasTripo = (kind: string): boolean => { const id = tripoId(kind, 0); return id !== null && s.assets.has(id); };
   const tripoCrowds = Object.keys(TRIPO).map((kind) => {
-    const list = placed.filter((q) => q.kind === kind), parts = [0, 1].map((): TripoPart => ({ warm: 0, wanted: false, turn: 0, retryAt: 0, pieces: [], shown: '' })) as [TripoPart, TripoPart], near = new Set<number>(), there = new Set<number>(), at = new Matrix4();
+    const list = placed.filter((q) => q.kind === kind), n = list.length, modelled = hasTripo(kind), part = (): TripoPart => ({ warm: 0, wanted: false, turn: 0, retryAt: 0, pieces: [], shown: new Uint8Array(n) }), parts: readonly [TripoPart, TripoPart] = [part(), part()], near = new Uint8Array(n), there = new Uint8Array(n), at = new Matrix4();
     const drop = (p: TripoPart, lod: Lod): void => {
       if (!p.pieces.length) return;
       for (const { mesh, own } of p.pieces) { s.scene.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); for (const t of new Set([own.map, own.normalMap, own.roughnessMap, own.metalnessMap, own.aoMap])) t?.dispose(); mats.dropScan(own); }
-      p.pieces = []; p.shown = ''; const id = tripoId(kind, lod); if (id) s.assets.release(id);
+      p.pieces = []; p.shown.fill(0); const id = tripoId(kind, lod); if (id) s.assets.release(id);
     };
     const want = async (lod: Lod, on: boolean): Promise<void> => {
       const id = tripoId(kind, lod); if (!id || !s.assets.has(id)) return;
@@ -52,35 +56,40 @@ export function createProps(s: Services, mats: Materials, kinds: Readonly<Record
       const found: Mesh[] = []; scene.updateMatrixWorld(true); scene.traverse((o) => { if (o instanceof Mesh) found.push(o); }); if (!found.length) throw new Error(id + ' has no mesh');
       p.pieces = found.map((one): TripoPiece => {
         const own = mats.scan(one.material as MeshStandardMaterial), m = new InstancedMesh(one.geometry, own, list.length), unpack = one.matrixWorld.clone();
-        m.name = id; m.castShadow = false; m.receiveShadow = true; m.count = 0; m.visible = false; m.frustumCulled = lod === 1;
+        m.name = id; m.castShadow = false; m.receiveShadow = true; m.count = 0; m.visible = false; m.matrixAutoUpdate = false; m.frustumCulled = lod === 1;
         list.forEach((l, i) => { m.setMatrixAt(i, at.multiplyMatrices(l.matrix, unpack)); }); s.scene.add(m); return { mesh: m, unpack, own };
       });
       p.warm = TRIPO_WARM;
     };
-    const show = (p: TripoPart, which: readonly number[]): void => {
-      const key = which.join(); if (!p.pieces.length || key === p.shown) return; p.shown = key;
+    // Called in every frame, so nothing is made unless something changes.
+    const ask = (lod: Lod, on: boolean): void => { const p = parts[lod]; if (p.wanted === on || (on && performance.now() < p.retryAt)) return; want(lod, on).catch((e: unknown) => { failed = e; }); };
+    /** Writes the places of what is shown. */
+    const lay = (p: TripoPart): void => {
       for (const { mesh: m, unpack } of p.pieces) {
-        m.count = which.length; m.visible = which.length > 0; if (!which.length) continue;
-        which.forEach((i, k) => { m.setMatrixAt(k, at.multiplyMatrices(list[i]!.matrix, unpack)); });
+        let k = 0; for (let i = 0; i < n; i++) if (p.shown[i]) m.setMatrixAt(k++, at.multiplyMatrices(list[i]!.matrix, unpack));
+        m.count = k; m.visible = k > 0; if (k === 0) continue;
         m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.computeBoundingBox();
       }
     };
     return {
       kind, list,
       update(x: number, z: number): void {
-        if (!list.length || !hasTripo(kind)) return;
-        let least = Infinity, first = 0;
-        list.forEach((q, i) => {
-          const d = Math.hypot(x - q.x, z - q.z); if (d < least) { least = d; first = i; }
-          if (d < (near.has(i) ? TRIPO_NEAR + SLACK : TRIPO_NEAR)) near.add(i); else near.delete(i);
-          if (d < (there.has(i) ? TRIPO_GONE + SLACK : TRIPO_GONE)) there.add(i); else there.delete(i);
-        });
-        want(1, least < TRIPO_GONE + (parts[1].wanted ? TRIPO_AHEAD + SLACK : TRIPO_AHEAD)).catch((e: unknown) => { failed = e; });
-        want(0, least < TRIPO_NEAR + (parts[0].wanted ? TRIPO_AHEAD + SLACK : TRIPO_AHEAD)).catch((e: unknown) => { failed = e; });
-        const f = parts[0], all = [...there].sort((a, b) => a - b), close = all.filter((i) => near.has(i)), alone = f.pieces.length > 0 && f.warm === 0;
+        if (!modelled) return;
+        let least = Infinity, first = -1;
+        for (let i = 0; i < n; i++) {
+          const q = list[i]!, d = (x - q.x) ** 2 + (z - q.z) ** 2; if (d < least) { least = d; first = i; }
+          near[i] = d < (near[i] ? NEAR_OUT : NEAR_IN) ? 1 : 0; there[i] = d < (there[i] ? GONE_OUT : GONE_IN) ? 1 : 0;
+        }
+        least = Math.sqrt(least); ask(1, least < TRIPO_GONE + (parts[1].wanted ? TRIPO_AHEAD + TRIPO_SLACK : TRIPO_AHEAD)); ask(0, least < TRIPO_NEAR + (parts[0].wanted ? NEAR_AHEAD + TRIPO_SLACK : NEAR_AHEAD));
+        const [f, plain] = parts, alone = f.pieces.length > 0 && f.warm === 0;
         if (f.pieces.length && f.warm > 0 && --f.warm === 0) for (const p of f.pieces) p.mesh.frustumCulled = true;
-        show(f, !alone && !close.includes(first) && there.has(first) ? [...close, first] : close);
-        show(parts[1], alone ? all.filter((i) => !near.has(i)) : all);
+        // While the fine version is new, the nearest thing is drawn in both.
+        let fresh = false, moved = false;
+        for (let i = 0; i < n; i++) {
+          const a = there[i] && (near[i] || (!alone && i === first)) ? 1 : 0, b = there[i] && !(alone && near[i]) ? 1 : 0;
+          if (f.pieces.length && f.shown[i] !== a) { f.shown[i] = a; fresh = true; } if (plain.pieces.length && plain.shown[i] !== b) { plain.shown[i] = b; moved = true; }
+        }
+        if (fresh) lay(f); if (moved) lay(plain);
       },
       dispose(): void { void want(0, false); void want(1, false); },
     };

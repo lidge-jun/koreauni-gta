@@ -1,4 +1,6 @@
-export const won = (n: number): string => `${Math.round(n).toLocaleString('ko-KR')}원`;
+/** Made once while the game loads: the browser reads its tables for numbers when the first one is written, which took 25 ms of the first frame. */
+const NUMBERS = new Intl.NumberFormat('ko-KR');
+export const won = (n: number): string => `${NUMBERS.format(Math.round(n))}원`;
 export const clock = (minutes: number): string => { const m = ((Math.floor(minutes) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 /** Seconds left, rounded up so that 0:00 only appears when the time is over. */
 export const countdown = (s: number): string => { const v = Math.max(0, Math.ceil(s - 1e-6)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };

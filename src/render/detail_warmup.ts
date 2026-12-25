@@ -1,6 +1,7 @@
 /**
  * Progressive post-title activation and shader warming for origin-rooted detail layers: the architectural details of
- * Wave 4 and the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8.
+ * Wave 4, the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8, and the road paint, roofs,
+ * festival garlands, steam and leaves, and signs of Waves 9 and 10.
  *
  * Behind the initial loading curtain (`hidden === true`) these non-core meshes stay hidden, so cold startup only compiles
  * the starting view and LG-POSCO. Once the title is open they are warmed strictly one mesh at a time, and a new one begins
@@ -46,10 +47,18 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['campus_transit', always],
   ['interior_life', always],
   ['campus_monuments', (mesh: Object3D, root: Object3D) => !within(mesh, root, MONUMENT_418_RE)],
+  ['road_craft', always],
+  ['skyline_craft', always],
+  ['campus_festival', always],
+  ['campus_living_fx', always],
+  ['science_beophu_craft', always],
 ]);
 
-/** Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there. */
-const REVEALED_TOGETHER: ReadonlySet<string> = new Set(['campus_transit']);
+/**
+ * Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there, and neither signal lamps nor
+ * festival pennants may hang in the air without their posts.
+ */
+const REVEALED_TOGETHER: ReadonlySet<string> = new Set(['campus_transit', 'road_craft', 'campus_festival']);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
 export function isDeferredDetailRoot(o: Object3D): boolean {

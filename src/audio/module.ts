@@ -24,12 +24,14 @@ const numbers = (): (() => number) => { let a = 20261223; return () => { a = (Ma
 export const createModule: ModuleFactory = (s): GameModule => {
   const stats: AudioStats = { state: 'waiting', peak: 0, music: 'none', shots: 0, traffic: 0, megabytes: 0, room: 'none', ms: [] }, off: (() => void)[] = []; let failure: unknown = null; const fail = (e: unknown): void => { failure = e; };
   interface Rig { ctx: AudioContext; stage: Stage; shots: Shots; engine: DriverEngine; traffic: Traffic; score: Score; around: Surroundings; piano: Piano; loops: Record<'skid' | 'smooth' | 'rough' | 'wet' | 'wind' | 'horn' | 'hornScooter' | 'hornBus' | 'cheer', Loop>; meter: Float32Array<ArrayBuffer> }
+  /** Made behind the loading screen. The first context of a page starts the sound system of the browser and asks for the device while the page waits, which fell into the first click. */
+  let early: AudioContext | null = null;
   let rig: Rig | null = null, starting = false, crash = 0, cheerS = 0, hospital: { x: number; z: number } | null = null; const pressed = { megaphone: -99, roar: -99 }; let tickNow = 0, surge = 0, stroke = 0, swungAt = -99, rewardAt = -1;
 
   const volumes = (m: Mixer): void => { const v = settings.now; m.volume('master', v.master); m.volume('music', v.music); m.volume('radio', v.music); m.volume('effects', v.effects); m.volume('ui', v.effects); m.volume('ambience', v.ambience); };
   const start = (): void => {
     if (rig) { if (rig.ctx.state === 'suspended' && !document.hidden) void rig.ctx.resume(); return; } if (starting) return; starting = true;
-    const ctx = new AudioContext({ latencyHint: 'interactive' }), mix = new Mixer(ctx), lib = new Library(s.assets, ctx), rng = numbers(), stage: Stage = { s, mix, lib, fail, rng, shelter: new Shelter(s), rooms: new Rooms(s) }; void ctx.resume(); volumes(mix);
+    const ctx = early ?? new AudioContext({ latencyHint: 'interactive' }), mix = new Mixer(ctx), lib = new Library(s.assets, ctx), rng = numbers(), stage: Stage = { s, mix, lib, fail, rng, shelter: new Shelter(s), rooms: new Rooms(s) }; early = null; void ctx.resume(); volumes(mix);
     lib.start(['shots', 'music_campus']).then(() => {
       const shots = new Shots(stage), loop = (id: string): Loop => new Loop(stage, id, 'effects', null);
       rig = { ctx, stage, shots, engine: new DriverEngine(stage), traffic: new Traffic(stage), score: new Score(stage), around: new Surroundings(stage, shots), piano: new Piano(stage), meter: new Float32Array(new ArrayBuffer(4096 * 4)), loops: { skid: loop('skid'), smooth: loop('roll_smooth'), rough: loop('roll_rough'), wet: loop('roll_wet'), wind: loop('wind'), horn: loop('horn_car'), hornScooter: loop('horn_scooter'), hornBus: loop('horn_bus'), cheer: new Loop(stage, 'cheer', 'ambience', null) } };
@@ -87,11 +89,11 @@ export const createModule: ModuleFactory = (s): GameModule => {
   };
   return {
     name: 'audio',
-    async init() { const h = s.world.findByName('고려대학교 안암병원')[0]; if (h) { let x = 0, z = 0; for (const p of h.ring) { x += p[0] / h.ring.length; z += p[1] / h.ring.length; } hospital = { x, z }; } s.scene.userData.audioStats = stats; if (new URLSearchParams(location.search).get('test') === '1') window.__audio = { stats, record, all }; listen(); stations(); },
+    async init() { if (typeof AudioContext !== 'undefined') { early = new AudioContext({ latencyHint: 'interactive' }); void early.suspend(); } const h = s.world.findByName('고려대학교 안암병원')[0]; if (h) { let x = 0, z = 0; for (const p of h.ring) { x += p[0] / h.ring.length; z += p[1] / h.ring.length; } hospital = { x, z }; } s.scene.userData.audioStats = stats; if (new URLSearchParams(location.search).get('test') === '1') window.__audio = { stats, record, all }; listen(); stations(); },
     tick: { input({ tick }) { tickNow = tick; if (s.input.pressed('megaphone')) pressed.megaphone = tick; if (s.input.pressed('roar')) pressed.roar = tick; if (tick === rewardAt) stations();
       const me = s.entities.get(s.entities.playerId); if (s.input.pressed('shove') && me && me.vehicle === null && me.downedS <= 0 && tick - swungAt > 32) { swungAt = tick; rig?.shots.play('swing', { gain: 0.55 }); } } },
     frame: { ui({ frameDt }) { if (failure) { const e = failure; failure = null; throw e instanceof Error ? e : new Error(String(e)); } if (!rig) return; const t = performance.now(); frame(rig, Math.min(0.1, frameDt)); stats.ms.push(performance.now() - t); if (stats.ms.length > 1200) stats.ms.splice(0, 600); } },
     reset() { rig?.piano.stop(0.1); rig?.stage.rooms.reset(); rewardAt = -1; surge = stroke = 0; swungAt = -99; stations(); },
-    dispose() { for (const f of off) f(); if (rig) { rig.engine.dispose(); rig.traffic.dispose(); rig.score.dispose(); rig.around.dispose(); rig.piano.dispose(); for (const l of Object.values(rig.loops)) l.dispose(); void rig.ctx.close(); rig = null; } },
+    dispose() { for (const f of off) f(); if (early) { void early.close(); early = null; } if (rig) { rig.engine.dispose(); rig.traffic.dispose(); rig.score.dispose(); rig.around.dispose(); rig.piano.dispose(); for (const l of Object.values(rig.loops)) l.dispose(); void rig.ctx.close(); rig = null; } },
   };
 };

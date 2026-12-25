@@ -11,16 +11,18 @@ import { KINDS, sizeOf, STANDS } from './sites.ts';
 import type { ModelName } from './sites.ts';
 
 const OWNER = 'chamsari_life';
+/** Seconds of daylight after which all lamps have gone out and need no more looking after. */
+const DARK_S = 2;
 /** Scooters, tables, signs, machines and stalls of the streets around the campus: 참살이길, 안암오거리, 고대앞 and 정후. Register this module after 'physics' and 'city' in src/app/modules.ts. */
 export const createModule: ModuleFactory = (s): GameModule => {
-  let mats: LifeMaterials | null = null, crowds: Crowd[] = [], lamps: ReturnType<typeof createLamps> | null = null, bases: Mesh | null = null;
+  let mats: LifeMaterials | null = null, crowds: Crowd[] = [], lamps: ReturnType<typeof createLamps> | null = null, bases: Mesh | null = null, day = 0;
   return {
     name: OWNER,
     async init() {
       const m = mats = createMaterials(), height = (x: number, z: number): number => s.world.ground(x, z)?.y ?? s.world.terrainHeight(x, z), placed: Placed[] = STANDS.map((q) => { const g = seat(height, q); return { q, seat: g, matrix: frameOf(q, g) }; });
       crowds = (Object.keys(KINDS) as ModelName[]).map((k) => createCrowd(s, m, k, placed.filter((p) => p.q.model === k))).filter((c) => c.list.length); lamps = createLamps(s, placed);
       const blocks = placed.filter((p) => p.seat.base > 0).map(({ q, seat: g, matrix }) => { const [hx, hz] = sizeOf(q.model); return new BoxGeometry((hx + BASE.rim) * 2, g.base, (hz + BASE.rim) * 2).translate(0, -g.base / 2 + 0.002, 0).applyMatrix4(matrix); });
-      if (blocks.length) { bases = new Mesh(mergeGeometries(blocks), m.concrete()); bases.name = OWNER + '.bases'; bases.castShadow = bases.receiveShadow = true; bases.matrixAutoUpdate = false; s.scene.add(bases); for (const b of blocks) b.dispose(); }
+      if (blocks.length) { bases = new Mesh(mergeGeometries(blocks), m.concrete()); bases.name = OWNER + '.bases'; bases.receiveShadow = true; bases.matrixAutoUpdate = false; s.scene.add(bases); for (const b of blocks) b.dispose(); }
       // Solid from the start, so that nobody walks through a table that is still on its way.
       // Skip static colliders protruding into narrow driveable road clearance (e.g. Chamsari-gil) so vehicles never snag.
       const clearOfRoad = (cx: number, cz: number, yaw: number, hx: number, hz: number): boolean => {
@@ -57,7 +59,10 @@ export const createModule: ModuleFactory = (s): GameModule => {
         for (const c of crowds) try { c.update(x, z); } catch (e) { first ??= e; }
         if (first !== null) throw first;
       },
-      animate({ frameDt }) { mats?.update(s.environment); lamps?.update(s.camera.position.x, s.camera.position.z, s.environment.night, frameDt); },
+      animate({ frameDt }) {
+        mats?.update(s.environment); const { night } = s.environment; day = night > 0.02 ? 0 : day + frameDt;
+        if (day < DARK_S) lamps?.update(s.camera.position.x, s.camera.position.z, night, frameDt);
+      },
     },
     dispose() { for (const c of crowds) c.dispose(); lamps?.dispose(); if (bases) { s.scene.remove(bases); bases.geometry.dispose(); } s.physics.removeOwner(OWNER); mats?.dispose(); crowds = []; lamps = null; bases = null; mats = null; },
   };

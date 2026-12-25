@@ -84,8 +84,8 @@ function materialOf(from?: MeshStandardMaterial): BodyMaterial {
   m.colorNode = LOOKS.color; m.roughnessNode = LOOKS.rough; m.gloss = LOOKS.gloss as never; m.maskNode = LOOKS.mask; m.maskShadowNode = LOOKS.solid; return m;
 }
 
-/** Optional bones (fingers, toe balls, or simplified UniRig spine/clavicle intermediates) synthesised cleanly if absent. */
-const OPTIONAL_BONE = /^(?:(?:index|middle|ring|pinky|thumb)_0[123]_[lr]|ball_[lr]|spine_0[23]|clavicle_[lr])$/;
+/** Optional bones (fingers, toe balls, simplified UniRig spine/clavicle intermediates, or leaf head when weighted to neck) synthesised cleanly if absent. */
+const OPTIONAL_BONE = /^(?:(?:index|middle|ring|pinky|thumb)_0[123]_[lr]|ball_[lr]|spine_0[23]|clavicle_[lr]|head)$/;
 const MIXAMO_PREFIX = /^mixamorig\d*[:_]?/;
 
 function isSourceDescendant(source: Rig, idx: number, ancestor: number): boolean {

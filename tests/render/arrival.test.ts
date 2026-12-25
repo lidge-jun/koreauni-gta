@@ -6,7 +6,7 @@ import { Packed, sightOf } from '../../src/city/core/packed.ts';
 import { AT_ONCE, HIDDEN_AT_ONCE, HIDDEN_DRAWS_MS, FIRST_DRAWS_MS, LOADING_DRAWS_MS, Shaders, shadersOf, WARM_FRAMES } from '../../src/render/compile.ts';
 import type { Drawn, Inside } from '../../src/render/compile.ts';
 import { AROUND, Curtain, PATIENCE, REHEARSAL } from '../../src/render/curtain.ts';
-import { Arrival, isCore, pace, PATIENT, renewSending, SEND_BYTES, SEND_HIDDEN, Sending } from '../../src/render/send.ts';
+import { Arrival, countSending, isCore, pace, PATIENT, renewSending, SEND_BYTES, SEND_HIDDEN, Sending } from '../../src/render/send.ts';
 import type { Buffers } from '../../src/render/send.ts';
 
 /** A graphics driver that has a shader ready only when the test says so. */
@@ -104,4 +104,14 @@ test('after a jump the picture does not wait for shaders of things far away', ()
   let near = true, pending = 0; return Promise.resolve().then(async () => {
     const open = new Curtain({ pending: () => pending, settled: () => Promise.resolve(), restart: () => {}, show: () => {}, around: () => near }); open.close(); open.drawn(0); open.drawn(0); await null; await null; for (let i = 0; i < REHEARSAL; i++) open.drawn(10); assert.ok(open.open);
     near = false; pending = 135; open.cover(); for (let i = 0; i < REHEARSAL; i++) open.drawn(20); assert.equal(open.open, false); near = true; open.drawn(30); assert.ok(open.open); });
+});
+
+test('the signs of a street go to the graphics card a few megabytes per frame, however fast handing them over is', () => {
+  const STRIP = 1 << 20;
+  for (const [hidden, most] of [[false, SEND_BYTES], [true, SEND_HIDDEN]] as const) {
+    let left = 47, frames = 0, longest = 0; const gpu = card(), sheet = { get done() { return left === 0; }, step() { left--; countSending(STRIP); } }, arrival = new Arrival({ core: [], fine: [], corners: new Sending([]), sheet, work: [] }, () => ({ ready: () => true, end() {} }));
+    while (arrival.state === 'sending') { assert.ok(++frames < 100); renewSending(hidden); const before = left; while (arrival.step(gpu)); longest = Math.max(longest, before - left); }
+    assert.equal(left, 0); assert.equal(longest * STRIP, most); assert.ok(frames >= Math.ceil(47 * STRIP / most), String(frames));
+  }
+  renewSending();
 });
