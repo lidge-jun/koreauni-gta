@@ -26,7 +26,7 @@ const FLASH_DURATION_S = 0.22;
 
 /** Maps, cards, drawers and cameras that take the screen while hud.screen still says 'playing'. The hint waits until they are gone. */
 export const HINT_YIELDS_TO = [
-  '.pa-photo-active', '.ui.shooting', '.pa-drawer.on', '.ccx-panel', '.cst-map', '.cq-root', '.cv-root', '.cb-root .cb-card',
+  '.pa-photo-active', '.ui.shooting', '.pa-drawer.on', '.ccx-panel', '.cst-map', '.cq-root', '.cv-root', '.cb-root .cb-card', '.cf-root .cf-card',
   '.ku-act:not([hidden])', '.cj-root:not([hidden]) .cj-card', '.cs-root:not([hidden])', '.ni-root:not([hidden]) .ni-card:not([hidden])',
   '.pa-radio-toast.on',
 ].join(', ');
