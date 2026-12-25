@@ -1,7 +1,8 @@
 /**
  * Progressive post-title activation and shader warming for origin-rooted detail layers: the architectural details of
- * Wave 4, the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8, and the road paint, roofs,
- * festival garlands, steam and leaves, and signs of Waves 9 and 10.
+ * Wave 4, the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8, the road paint, roofs,
+ * festival garlands, steam and leaves, and signs of Waves 9 and 10, and the shop signs, birds and fireflies, bulletin boards,
+ * waterfalls and tyre smoke of Waves 11 and 12.
  *
  * Behind the initial loading curtain (`hidden === true`) these non-core meshes stay hidden, so cold startup only compiles
  * the starting view and LG-POSCO. Once the title is open they are warmed strictly one mesh at a time, and a new one begins
@@ -52,13 +53,19 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['campus_festival', always],
   ['campus_living_fx', always],
   ['science_beophu_craft', always],
+  ['anam_signage_craft', always],
+  ['campus_skies', always],
+  ['campus_boards', always],
+  ['water_craft', always],
+  // Hidden and empty until the first skid, so it is got ready in quiet frames.
+  ['drift_fx', always],
 ]);
 
 /**
- * Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there, and neither signal lamps nor
- * festival pennants may hang in the air without their posts.
+ * Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there, neither signal lamps nor
+ * festival pennants may hang in the air without their posts, nor posters without their board, and no water falls without its stone wall.
  */
-const REVEALED_TOGETHER: ReadonlySet<string> = new Set(['campus_transit', 'road_craft', 'campus_festival']);
+const REVEALED_TOGETHER: ReadonlySet<string> = new Set(['campus_transit', 'road_craft', 'campus_festival', 'campus_boards', 'water_craft']);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
 export function isDeferredDetailRoot(o: Object3D): boolean {
@@ -172,15 +179,18 @@ export class DetailWarmup {
     }
   }
 
-  /** Shows warmed meshes once nothing of the same thing is still to be warmed. */
+  /**
+   * Shows warmed meshes once nothing of the same thing is still to be warmed. Those that can be seen do not wait for parts their owner hides.
+   * Those out of sight wait for every part, because their owner may show all of them at any time.
+   */
   private reveal(): void {
     if (this.ready.length === 0) return;
-    const waiting = new Set<Object3D>();
+    const waiting = new Set<Object3D>(), unfinished = new Set<Object3D>();
     if (this.now) waiting.add(this.rootOf.get(this.now.mesh)!);
-    for (const m of this.queue) if (isShown(m)) waiting.add(this.rootOf.get(m)!);
+    for (const m of this.queue) (isShown(m) ? waiting : unfinished).add(this.rootOf.get(m)!);
     for (let i = this.ready.length - 1; i >= 0; i--) {
-      const mesh = this.ready[i]!;
-      if (waiting.has(this.rootOf.get(mesh)!)) continue;
+      const mesh = this.ready[i]!, root = this.rootOf.get(mesh)!;
+      if (waiting.has(root) || (unfinished.has(root) && !isShown(mesh))) continue;
       this.activated.add(mesh);
       this.ready.splice(i, 1);
     }
