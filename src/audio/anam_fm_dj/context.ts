@@ -36,12 +36,13 @@ export const ZONES: readonly Zone[] = [
 
 /** Metres from a point to the middle line of a zone. */
 export function distanceTo(zone: Zone, x: number, z: number): number {
-  const [ax, az] = zone.from;
+  const ax = zone.from[0], az = zone.from[1];
   const dx = zone.to[0] - ax;
   const dz = zone.to[1] - az;
   const len2 = dx * dx + dz * dz;
   const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
-  return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+  // Runs in every frame, and Math.hypot() would make an array.
+  return Math.sqrt((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
 }
 
 /** The zone the point lies deepest in, or null between the zones. */

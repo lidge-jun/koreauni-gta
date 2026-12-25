@@ -18,22 +18,23 @@ export interface CardText {
 const LABELS: Readonly<Record<CardKind, string>> = { dj: '온에어', flash: '안암 속보', hour: '정각 시보', tune: '라디오' };
 
 /** Every selector starts at .afm-root with no weight of its own, so nothing leaks out and nothing outside is overruled. */
+const R = ':where(.afm-root)';
 export const ANAM_FM_CSS = `
-:where(.afm-root) { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; font: 400 14px/1.45 "Plex KR", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; }
-:where(.afm-root) .afm-card { position: absolute; top: 64px; left: 50%; box-sizing: border-box; width: clamp(224px, calc(100vw - 690px), 380px); padding: 8px 12px 10px; transform: translate(-50%, -6px); background: #f6f1e7; color: #1a1715; border: 1px solid #1a1715; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 280ms ease, transform 280ms ease, visibility 0s linear 280ms; }
-:where(.afm-root) .afm-card.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity 160ms ease, transform 200ms ease, visibility 0s; }
-:where(.afm-root) .afm-card.cut { transition: none; }
-:where(.afm-root) .afm-card.narrow { width: 236px; }
-:where(.afm-root) .afm-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; white-space: nowrap; }
-:where(.afm-root) .afm-freq { font: 700 14px/1.3 "Nanum Coding", monospace; color: #8b0029; }
-:where(.afm-root) .afm-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; color: #5c544c; }
-:where(.afm-root) .afm-kind { font-weight: 600; color: #8b0029; }
-:where(.afm-root) .afm-card[data-kind="flash"] .afm-kind { padding: 0 6px; background: #8b0029; color: #f6f1e7; }
-:where(.afm-root) .afm-text { margin: 4px 0 0; font-weight: 600; text-wrap: pretty; }
-:where(.afm-root) .afm-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: #5c544c; }
-:where(.afm-root) .afm-keys:empty { display: none; }
-:where(.afm-root) .afm-keys kbd { display: inline-block; min-width: 18px; margin-right: 5px; padding: 1px 0 2px; background: #1a1715; color: #f6f1e7; font: 700 12px/1.3 "Nanum Coding", monospace; text-align: center; }
-@media (prefers-reduced-motion: reduce) { :where(.afm-root) .afm-card, :where(.afm-root) .afm-card.on { transition: none; transform: translate(-50%, 0); } }
+${R} { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; font: 400 14px/1.45 "Plex KR", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; }
+${R} .afm-card { position: absolute; top: 64px; left: 50%; box-sizing: border-box; width: clamp(224px, calc(100vw - 690px), 380px); padding: 8px 12px 10px; transform: translate(-50%, -6px); background: #f6f1e7; color: #1a1715; border: 1px solid #1a1715; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 280ms ease, transform 280ms ease, visibility 0s linear 280ms; }
+${R} .afm-card.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity 160ms ease, transform 200ms ease, visibility 0s; }
+${R} .afm-card.cut { transition: none; }
+${R} .afm-card.narrow { width: 236px; }
+${R} .afm-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; white-space: nowrap; }
+${R} .afm-freq { font: 700 14px/1.3 "Nanum Coding", monospace; color: #8b0029; }
+${R} .afm-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; color: #5c544c; }
+${R} .afm-kind { font-weight: 600; color: #8b0029; }
+${R} .afm-card[data-kind="flash"] .afm-kind { padding: 0 6px; background: #8b0029; color: #f6f1e7; }
+${R} .afm-text { margin: 4px 0 0; font-weight: 600; text-wrap: pretty; }
+${R} .afm-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: #5c544c; }
+${R} .afm-keys:empty { display: none; }
+${R} .afm-keys kbd { display: inline-block; min-width: 18px; margin-right: 5px; padding: 1px 0 2px; background: #1a1715; color: #f6f1e7; font: 700 12px/1.3 "Nanum Coding", monospace; text-align: center; }
+@media (prefers-reduced-motion: reduce) { ${R} .afm-card, ${R} .afm-card.on { transition: none; transform: translate(-50%, 0); } }
 `;
 
 /** Parts of the interface the card must never touch. */

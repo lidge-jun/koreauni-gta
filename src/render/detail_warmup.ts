@@ -76,8 +76,10 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   // The name that the marks of the shuttle stops and running courses have in the scene.
   ['campus_shuttle_travel.rings', always],
   ['campus_running_club.rings', always],
+  ['anam_delivery_express', always],
   ['anam_subway_craft', always],
   ['campus_club_fair', always],
+  ['campus_cat_shelters', always],
   ['anam_bus_shelters', always],
   ['anam_cafe_patios', always],
   ['campus_bike_stations', always],
@@ -94,7 +96,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
  */
 const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
   'campus_transit', 'road_craft', 'campus_festival', 'campus_boards', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
-  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking',
+  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking',
 ]);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */

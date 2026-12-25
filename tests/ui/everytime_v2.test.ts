@@ -15,21 +15,32 @@ import { recordKey, SPEED_TRAPS, STAR_REASON, TOTAL_STARS, TRAP_COUNT } from '..
 import { CODEX_COUNT, CODEX_MILESTONES, CODEX_RANK_KEY, CODEX_RANKS, codexKey } from '../../src/gameplay/campus_codex/catalog.ts';
 import { BARISTA_KEY, BARISTA_REASON, JOB_SPOTS, PRESS_KEY, PRESS_REASON, PRESS_SITES, STUDY_KEY, STUDY_REASON } from '../../src/gameplay/campus_jobs/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
+import { ACE_TITLE, clockText, COMPLETE_KEY as ACE_KEY, COURSES, recordKey as runKey, starsOf } from '../../src/gameplay/campus_running_club/catalog.ts';
+import type { Course } from '../../src/gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY, STOPS } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
 import { ALL3_KEY, SPORT_SPOTS, SPORTS_REASON, spotOf } from '../../src/gameplay/campus_sports/catalog.ts';
 import { EVENT_COUNT } from '../../src/gameplay/dynamic_events/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { LINE_SIGNS, linesAt, SHELTER_COUNT, SHELTER_SITES } from '../../src/places/anam_bus_shelters/sites.ts';
+import { PATIO_SITES } from '../../src/places/anam_cafe_patios/sites.ts';
 import { ALL_TASTED, STALL_COUNT, STALL_SITES, TASTED_KEY } from '../../src/places/anam_food_stalls/sites.ts';
+import { EXIT_SITES } from '../../src/places/anam_subway_craft/sites.ts';
 import { BIKE_STATIONS } from '../../src/places/campus_bike_stations/sites.ts';
 import { NOTICES } from '../../src/places/campus_boards/notices.ts';
 import { ALL_READ, BOARD_COUNT, BOARD_SITES, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { ALL_TIPPED, BUSKING_SITES, COUNT_KEY, countTipped, SITE_COUNT as STAGE_COUNT, TIPPED_KEY } from '../../src/places/campus_busking/sites.ts';
 import { CLOCK_SITES } from '../../src/places/campus_clocks/sites.ts';
+import { BOOTH_TEXTS } from '../../src/places/campus_club_fair/booths.ts';
+import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, COMPLETE_TITLE as FAIR_TITLE, countVisited, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
+import { ALL_READ as ALL_HISTORY, COMPLETE_TITLE as HISTORY_TITLE, countRead, HISTORY_SITES, READ_KEY as HISTORY_KEY, SITE_COUNT as PANEL_COUNT } from '../../src/places/campus_history_walk/sites.ts';
+import { HISTORY_STORIES } from '../../src/places/campus_history_walk/stories.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT, VIEW_SITES } from '../../src/places/campus_viewpoints/sites.ts';
+import { TRUCK_SITES } from '../../src/places/ku_signature_props/sites.ts';
 import { EverytimeFeed, FEED_TEMPLATES } from '../../src/ui/phone_apps/index.ts';
 import type { FeedPost } from '../../src/ui/phone_apps/index.ts';
 import { CAMPUS_SCRIPTS, CAMPUS_TOPICS, DAILY_MAX_S, DAILY_MIN_S, IDLE_LOOK_S, LOOK_EVERY_S } from '../../src/ui/phone_apps/everytime_campus.ts';
 import type { CampusTopic } from '../../src/ui/phone_apps/everytime_campus.ts';
+import { CAMPUS_V3_TOPICS } from '../../src/ui/phone_apps/everytime_campus.ts';
 
 // ---- A small game
 
@@ -525,4 +536,326 @@ test('dispose: no reading, no posts and no listeners afterwards, and once more i
   for (const d of Object.values(DEEDS)) act(w, d);
   w.run(200, 0.1);
   assert.deepEqual([w.reads, w.feed.posts.length, w.feed.pendingCount, w.out.length], [reads, length, 0, 0]);
+});
+
+// ==== V3: club fair, running club, history walk, busking, and talk about trucks, exits and terraces
+
+const V3: readonly CampusTopic[] = CAMPUS_V3_TOPICS;
+const V3_FULL: Progress = {
+  [VISITED_KEY]: ALL_VISITED, [HISTORY_KEY]: ALL_HISTORY, [TIPPED_KEY]: ALL_TIPPED, [COUNT_KEY]: 9, [ACE_KEY]: 1,
+  ...Object.fromEntries(COURSES.map((c) => [runKey(c.id), c.goldS * 10])),
+};
+const finishOf = (c: Course): readonly [number, number] => c.checkpoints.at(-1)!.at;
+const [PLAZA_RUN, TRAIL_RUN, STREET_RUN] = COURSES as readonly [Course, Course, Course];
+const V3_DEEDS: Readonly<Record<string, Deed>> = {
+  booth: { topic: 'club_fair', where: at(BOOTH_SITES[3]!), after: { [VISITED_KEY]: 0b1000 }, sign: press, says: ['중앙광장 동쪽 산책로', '‘KU-BOT’'] },
+  fair: { topic: 'club_fair', before: { [VISITED_KEY]: ALL_VISITED - 1 }, where: at(BOOTH_SITES[0]!), after: { [VISITED_KEY]: ALL_VISITED }, sign: press, says: ['부스 6곳 다 돈', '민주광장', '민족고대 응원단'] },
+  run: { topic: 'running_club', where: finishOf(PLAZA_RUN), after: { [runKey('plaza_loop')]: 754 }, sign: () => {}, says: ['중앙광장·본관 크림슨 루프', '1:15.4', '별 2개', '본관 남쪽 길'] },
+  gold: { topic: 'running_club', before: { [runKey('squirrel_trail')]: 900 }, where: finishOf(TRAIL_RUN), after: { [runKey('squirrel_trail')]: 748 }, sign: () => {}, says: ['인촌기념관·다람쥐길 트레일', '1:14.8', '별 3개'] },
+  ace: { topic: 'running_club', before: { ...V3_FULL, [ACE_KEY]: 0, [runKey('anam_street_run')]: 1100 }, where: finishOf(STREET_RUN), after: { [runKey('anam_street_run')]: 975, [ACE_KEY]: 1 }, sign: () => {}, says: ['코스 3개 별 9개', '정문·참살이길 스트리트 런', '1:37.5'] },
+  panel: { topic: 'history_walk', where: at(HISTORY_SITES[1]!), after: { [HISTORY_KEY]: 0b10 }, sign: press, says: ['1934', '석조 본관 준공', '본관 앞 잔디밭'] },
+  walk: { topic: 'history_walk', before: { [HISTORY_KEY]: ALL_HISTORY - 0b1000 }, where: at(HISTORY_SITES[3]!), after: { [HISTORY_KEY]: ALL_HISTORY }, sign: press, says: ['패널 6곳 다 읽은', '4·18 고려대 의거'] },
+  tip: { topic: 'campus_busking', where: at(BUSKING_SITES[1]!), after: { [TIPPED_KEY]: 0b10, [COUNT_KEY]: 1 }, sign: press, says: ['참살이길 인디 버스킹 코너', '안암 밤거리 인디 발라드'] },
+  encore: { topic: 'campus_busking', before: { [TIPPED_KEY]: 0b101, [COUNT_KEY]: 2 }, where: at(BUSKING_SITES[2]!), after: { [COUNT_KEY]: 3 }, sign: press, says: ['하나스퀘어 석양 버스킹', '하나스퀘어 저녁 재즈'] },
+  stages: { topic: 'campus_busking', before: { [TIPPED_KEY]: 0b110, [COUNT_KEY]: 4 }, where: at(BUSKING_SITES[0]!), after: { [TIPPED_KEY]: ALL_TIPPED, [COUNT_KEY]: 5 }, sign: press, says: ['무대 3곳 전부', '민주광장 노을 어쿠스틱', '5번'] },
+};
+/** The same topic and words, however long the save was looked at before. */
+const once = (before: Progress, after: Progress, where: readonly [number, number] = [0, 0], sign: (w: World) => void = press): FeedPost[] => {
+  const w = new World({ ...before });
+  w.run(1); w.go(where); Object.assign(w.progress, after); sign(w); w.run(8);
+  return w.deeds;
+};
+
+let v3Toured: World | null = null;
+/** Everything new, one after the other, so that every written post comes up. */
+function touringV3(): World {
+  if (v3Toured) return v3Toured;
+  const w = v3Toured = new World(), { progress: p } = w;
+  const step = (where: readonly [number, number], after: Progress): void => { w.go(where); Object.assign(p, after); w.press(); w.run(36, 0.1); };
+  for (const q of BOOTH_SITES) step(at(q), { [VISITED_KEY]: (p[VISITED_KEY] ?? 0) | (1 << q.index) });
+  for (const q of HISTORY_SITES) step(at(q), { [HISTORY_KEY]: (p[HISTORY_KEY] ?? 0) | (1 << q.index) });
+  for (const s of ['bronzeS', 'silverS', 'goldS'] as const) for (const c of COURSES) {
+    step(finishOf(c), { [runKey(c.id)]: c[s] * 10, ...(s === 'goldS' && c === STREET_RUN ? { [ACE_KEY]: 1 } : {}) });
+  }
+  for (const q of BUSKING_SITES) for (let i = 0; i < 2; i++) step(at(q), { [TIPPED_KEY]: (p[TIPPED_KEY] ?? 0) | (1 << q.index), [COUNT_KEY]: (p[COUNT_KEY] ?? 0) + 1 });
+  return w;
+}
+
+// ---- V3 words
+
+test('v3 words: the twelve topics of V2 are letter for letter the same, new talk comes after them', () => {
+  const before: Partial<Record<CampusTopic, number>> = { campus_life: 13, campus_weather_night: 10 };
+  const old = Object.fromEntries(CAMPUS_TOPICS.map((t) => [t, { ...CAMPUS_SCRIPTS[t], posts: CAMPUS_SCRIPTS[t].posts.slice(0, before[t]) }]));
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), 'b9b6a0bfdd6075eb75a3539c5e71b4196504238948e8eedcb0677a1417ae44af');
+});
+
+test('v3 words: four new topics, all of them known to the feed', () => {
+  assert.deepEqual(V3, ['club_fair', 'running_club', 'history_walk', 'campus_busking']);
+  assert.deepEqual(Object.keys(CAMPUS_SCRIPTS).sort(), [...CAMPUS_TOPICS, ...V3].sort());
+  const count = (t: CampusTopic, kind: string): number => CAMPUS_SCRIPTS[t].posts.filter((p) => p.kind === kind).length;
+  assert.ok(count('club_fair', 'one') >= 3 && count('club_fair', 'all') >= 1);
+  assert.ok(count('running_club', 'record') >= 2 && count('running_club', 'star3') >= 1 && count('running_club', 'all') >= 1);
+  assert.ok(count('history_walk', 'one') >= 3 && count('history_walk', 'all') >= 1);
+  assert.ok(count('campus_busking', 'tip') >= 3 && count('campus_busking', 'all') >= 1);
+  for (const t of V3) {
+    assert.ok(['자유게시판', '실시간 제보', '캠퍼스 목격', '교통·생활'].includes(FEED_TEMPLATES[t].board), t);
+    assert.ok(FEED_TEMPLATES[t].cooldownS >= 20, t);
+    assert.deepEqual(FEED_TEMPLATES[t].posts, CAMPUS_SCRIPTS[t].posts.map((p) => [p.title, p.body]));
+    assert.ok(FEED_TEMPLATES[t].comments.length >= 6, t);
+  }
+});
+
+test('v3 words: Korean, short enough for the phone, 2 or 3 comments, and nothing said twice', () => {
+  const seen = new Set<string>(), fresh = (text: string): void => { assert.ok(!seen.has(text), 'twice: ' + text); seen.add(text); };
+  for (const t of OLD_TOPICS) for (const p of FEED_TEMPLATES[t].posts) p.forEach(fresh);
+  for (const t of [...CAMPUS_TOPICS, ...V3]) for (const p of CAMPUS_SCRIPTS[t].posts) [p.title, p.body, ...p.comments].forEach(fresh);
+  for (const p of V3.flatMap((t) => CAMPUS_SCRIPTS[t].posts)) {
+    assert.ok(p.title.length >= 8 && p.title.length <= 44, p.title);
+    assert.ok(p.body.length >= 12 && p.body.length <= 90, p.body);
+    assert.ok(p.comments.length === 2 || p.comments.length === 3, p.title);
+    for (const c of p.comments) assert.ok(c.length >= 4 && c.length <= 40, c);
+    for (const text of [p.title, p.body, ...p.comments]) { assert.match(text, /[가-힣]/); assert.equal(text, text.trim().replace(/ {2,}/g, ' ')); }
+  }
+});
+
+test('v3 words: every written post comes up, and none has a gap', () => {
+  const w = touringV3();
+  assert.ok(w.deeds.every((p) => V3.includes(p.topic as CampusTopic)));
+  for (const p of w.deeds) {
+    assert.doesNotMatch(wordsOf(p) + p.place, /[{}]|undefined|NaN|Infinity|‘’|\(\)|null| {2,}/, wordsOf(p));
+    assert.ok(p.title.length <= 60 && p.body.length <= 110, p.title + '\n' + p.body);
+  }
+  const pattern = (title: string): RegExp => new RegExp('^' + title.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+') + '$');
+  for (const t of V3) for (const p of CAMPUS_SCRIPTS[t].posts) assert.ok(w.posts(t).some((q) => pattern(p.title).test(q.title)), t + ': ' + p.title);
+});
+
+test('v3 words: every variable of a post is one that its deed fills in', () => {
+  const known: Partial<Record<CampusTopic, readonly string[]>> = {
+    club_fair: ['place', 'count', 'total', 'booth', 'cloth', 'tryOut'], running_club: ['place', 'course', 'time', 'stars', 'total', 'courses'],
+    history_walk: ['place', 'count', 'total', 'year', 'title'], campus_busking: ['place', 'song', 'count', 'total', 'tips'],
+  };
+  for (const t of V3) for (const p of CAMPUS_SCRIPTS[t].posts) for (const [, name] of [p.title, p.body, ...p.comments].join().matchAll(/\{(\w+)\}/g)) assert.ok(known[t]!.includes(name!), t + ': ' + name);
+});
+
+// ---- V3 facts
+
+test('v3 facts: each booth, panel, course and stage is quoted as its own module writes it', () => {
+  const w = touringV3();
+  assert.equal(w.posts('club_fair').length, BOOTH_COUNT);
+  w.posts('club_fair').forEach((p, i) => { assert.equal(p.place, BOOTH_SITES[i]!.place); assert.ok(wordsOf(p).includes('‘' + BOOTH_TEXTS.find((q) => q.id === BOOTH_SITES[i]!.id)!.name + '’'), p.title); });
+  assert.equal(w.posts('history_walk').length, PANEL_COUNT);
+  w.posts('history_walk').forEach((p, i) => { assert.equal(p.place, HISTORY_SITES[i]!.place); assert.ok(wordsOf(p).includes('‘' + HISTORY_STORIES.find((q) => q.id === HISTORY_SITES[i]!.id)!.title + '’'), p.title); });
+  const runs = w.posts('running_club');
+  assert.equal(runs.length, 9);
+  runs.forEach((p, i) => {
+    const c = COURSES[i % 3]!, tenths = [c.bronzeS, c.silverS, c.goldS][Math.floor(i / 3)]! * 10;
+    assert.equal(p.place, c.checkpoints.at(-1)!.name);
+    assert.ok(wordsOf(p).includes('‘' + c.name + '’') && wordsOf(p).includes(clockText(tenths)), wordsOf(p));
+    if (i < 8) assert.ok(wordsOf(p).includes('별 ' + starsOf(c, tenths) + '개'), wordsOf(p));
+  });
+  assert.match(runs.at(-1)!.title, /별 9개 다 모은/);
+  const tips = w.posts('campus_busking');
+  assert.equal(tips.length, STAGE_COUNT * 2);
+  tips.forEach((p, i) => { const q = BUSKING_SITES[Math.floor(i / 2)]!; assert.equal(p.place, q.label); assert.ok(wordsOf(p).includes('‘' + q.song + '’'), p.title); });
+  assert.equal(tips.filter((p) => /무대 3곳 전부/.test(p.title)).length, 1, 'a tip after the last stage is an ordinary one');
+});
+
+test('v3 facts: progress and the numbers of the sets are those of the modules', () => {
+  assert.deepEqual([BOOTH_COUNT, PANEL_COUNT, STAGE_COUNT, COURSES.length], [6, 6, 3, 3]);
+  // The second words of the club fair and the third ones of the walk and the stages tell how far somebody is.
+  const w = touringV3();
+  assert.ok(wordsOf(w.posts('club_fair')[1]!).includes(countVisited(0b11) + '/' + BOOTH_COUNT + '곳째'));
+  assert.ok(wordsOf(w.posts('history_walk')[2]!).includes(countRead(0b111) + '곳째'));
+  assert.ok(wordsOf(w.posts('campus_busking')[2]!).includes(STAGE_COUNT + '곳 중 ' + countTipped(0b11) + '곳이래'));
+  const all = V3.flatMap((t) => CAMPUS_SCRIPTS[t].posts).flatMap((p) => p.comments).join('\n');
+  for (const title of [FAIR_TITLE, HISTORY_TITLE, ACE_TITLE]) assert.ok(all.includes(title), title);
+});
+
+// ---- V3 deeds
+
+for (const [name, d] of Object.entries(V3_DEEDS)) {
+  test('v3 deed: ' + name + ' is on the feed after 2 to 5 seconds, with comments and likes', () => {
+    for (const phase of [0, 0.4, 1.1, 1.6, 7.3]) {
+      const w = new World({ ...d.before });
+      w.run(0.2 + phase);
+      const start = w.now;
+      act(w, d);
+      w.run(5 + DT);
+      assert.deepEqual(w.deeds.map((p) => p.topic), [d.topic], 'phase ' + phase);
+      const { post, at: when } = w.out.find((q) => q.post.topic === d.topic)!, { likes } = post;
+      assert.ok(when - start >= 2 && when - start <= 5 + DT, String(when - start));
+      w.run(25);
+      assert.ok(post.comments.length >= 2 && post.comments.length <= 3, String(post.comments.length));
+      assert.ok(post.likes > likes);
+      for (const part of d.says) assert.ok((wordsOf(post) + '\n' + post.place).includes(part as string), part + ' in ' + wordsOf(post));
+    }
+  });
+}
+
+test('v3 deed: a run without a star, or slower than the record, is no news', () => {
+  const key = runKey('plaza_loop');
+  assert.deepEqual(once({}, { [key]: PLAZA_RUN.bronzeS * 10 + 1 }, finishOf(PLAZA_RUN)), []);
+  assert.deepEqual(once({ [key]: 700 }, { [key]: 790 }, finishOf(PLAZA_RUN)), []);
+  assert.match(wordsOf(once({ [key]: 660 }, { [key]: 655 }, finishOf(PLAZA_RUN))[0]!), /1:05\.5/);
+});
+
+test('v3 deed: a better time without any pay is noticed when the runner steps into the finish', () => {
+  const [x, z] = finishOf(PLAZA_RUN), key = runKey('plaza_loop');
+  for (const phase of [0, 0.7, 1.4, 5, 8]) {
+    const w = new World({ [key]: 660 });
+    // Close enough that the last step is no jump, and long enough that nothing else keeps the feed awake.
+    w.go([x + 5, z]); w.run(12 + phase);
+    w.go([x + 1, z]); w.progress[key] = 655; w.run(5 + DT);
+    assert.deepEqual(w.deeds.map((p) => p.topic), ['running_club'], 'phase ' + phase);
+  }
+});
+
+test('v3 deed: the nine stars are told once, also when only the title was missing', () => {
+  assert.match(once({ ...V3_FULL, [ACE_KEY]: 0 }, { [ACE_KEY]: 1 }, finishOf(TRAIL_RUN))[0]!.title, /별 9개 다 모은/);
+  assert.deepEqual(once({}, { [ACE_KEY]: 1 }), [], 'a title without the stars');
+  const w = new World({ ...V3_FULL, [ACE_KEY]: 0, [runKey('plaza_loop')]: 700 });
+  w.run(1); w.progress[runKey('plaza_loop')] = 670; w.press(); w.run(2); w.progress[ACE_KEY] = 1; w.press(); w.run(20);
+  assert.equal(w.posts('running_club').length, 1);
+});
+
+test('v3 deed: the four at once come one after the other, and leave the topics of V2 alone', () => {
+  const w = new World({ ...FULL });
+  w.run(1); Object.assign(w.progress, V3_FULL); w.press(); w.run(10);
+  assert.deepEqual(w.deeds.map((p) => p.topic).sort(), [...V3].sort());
+  assert.equal(new Set(w.out.map((q) => q.at)).size, w.out.length);
+});
+
+// ---- V3 baseline, cooldown, reading
+
+test('v3 baseline: an old save says nothing, and only what is added is told', () => {
+  const w = new World({ ...V3_FULL });
+  for (let i = 0; i < 40; i++) { w.press(); w.run(1); }
+  assert.deepEqual(w.deeds, []);
+  const [post, ...more] = once({ [VISITED_KEY]: 0b0111, [HISTORY_KEY]: 0b1, [TIPPED_KEY]: 0b1, [COUNT_KEY]: 3 }, { [VISITED_KEY]: 0b1111 });
+  assert.deepEqual([post!.topic, post!.place, more.length], ['club_fair', BOOTH_SITES[3]!.place, 0]);
+});
+
+test('v3 baseline: a new game starts from nothing', () => {
+  const w = new World({ ...V3_FULL });
+  w.run(1); w.clearedSave = true; w.press(); w.run(4);
+  w.clearedSave = false; w.progress = { [HISTORY_KEY]: 1 }; w.press(); w.run(6);
+  assert.equal(topics(w), 'history_walk');
+});
+
+test('v3 cooldown: one stage within 25 seconds is one post, two booths are two', () => {
+  const w = new World(), tip = (): void => { w.progress[TIPPED_KEY] = 1; w.progress[COUNT_KEY] = (w.progress[COUNT_KEY] ?? 0) + 1; w.press(); w.run(5); };
+  w.go(at(BUSKING_SITES[0]!)); w.run(1);
+  for (let i = 0; i < 4; i++) tip();
+  assert.equal(w.posts('campus_busking').length, 1);
+  w.run(10); tip(); w.run(2);
+  assert.equal(w.posts('campus_busking').length, 2);
+  for (const mask of [0b1, 0b11]) { w.progress[VISITED_KEY] = mask; w.press(); w.run(8); }
+  assert.equal(w.posts('club_fair').length, 2);
+  assert.notEqual(w.posts('club_fair')[0]!.title, w.posts('club_fair')[1]!.title);
+});
+
+test('v3 cooldown: a record beaten again at once is one post', () => {
+  const w = new World(), key = runKey('plaza_loop');
+  w.run(1); for (const tenths of [960, 950, 940]) { w.progress[key] = tenths; w.press(); w.run(6); }
+  assert.equal(w.posts('running_club').length, 1);
+});
+
+test('v3 reading: standing at a finish or a stage does not keep the feed looking', () => {
+  for (const where of [finishOf(PLAZA_RUN), at(BUSKING_SITES[0]!), at(BOOTH_SITES[0]!), at(HISTORY_SITES[0]!)]) {
+    const w = new World({ ...V3_FULL }); w.go(where); w.run(8);
+    const { reads } = w; w.run(60);
+    assert.ok(w.reads - reads <= 60 / IDLE_LOOK_S, String(w.reads - reads));
+  }
+  const w = new World({ ...V3_FULL }), { reads } = w;
+  for (let i = 0; i < 60 * 60; i++) { w.go(i % 2 ? finishOf(PLAZA_RUN) : [0, 0]); w.press(); w.tick(); }
+  assert.ok(w.reads - reads <= Math.ceil(60 / LOOK_EVERY_S), String(w.reads - reads));
+});
+
+// ---- V3 broken saves
+
+test('v3 save: a damaged value says nothing, and does not hide the next real deed', () => {
+  const bad: readonly unknown[] = [-1, -64, 0.5, Number.NaN, Infinity, -Infinity, 1e300, 'x', '3', null, undefined, true, {}, [1]];
+  const real: readonly (readonly [string, number, CampusTopic])[] = [
+    [VISITED_KEY, 0b1, 'club_fair'], [HISTORY_KEY, 0b1, 'history_walk'], [TIPPED_KEY, 0b1, 'campus_busking'], [COUNT_KEY, 1, 'campus_busking'], [runKey('plaza_loop'), 700, 'running_club'],
+  ];
+  for (const [key, good, topic] of real) for (const value of bad) {
+    const w = new World(), label = key + ' = ' + String(value);
+    w.run(1); (w.progress as Record<string, unknown>)[key] = value; w.press(); w.run(6);
+    assert.equal(topics(w), '', label);
+    w.progress[key] = good; w.press(); w.run(6);
+    assert.deepEqual(w.deeds.map((p) => p.topic), [topic], label);
+    assert.doesNotMatch(wordsOf(w.deeds[0]!), /undefined|NaN|Infinity|[{}]|별 0개|팁을 0번/, label);
+  }
+});
+
+test('v3 save: masks with bits that no site has count as nothing', () => {
+  for (const [key, all] of [[VISITED_KEY, ALL_VISITED], [HISTORY_KEY, ALL_HISTORY], [TIPPED_KEY, ALL_TIPPED]] as const) for (const mask of [all + 1, all + 2, 2 ** 31, 2 ** 40]) assert.deepEqual(once({}, { [key]: mask }), [], key + ' = ' + mask);
+  for (const value of [2, -1, 0.5, Number.NaN, Infinity]) assert.deepEqual(once({ ...V3_FULL, [ACE_KEY]: 0 }, { [ACE_KEY]: value }), [], 'title ' + value);
+});
+
+test('v3 save: a value that breaks and comes back is no news', () => {
+  const w = new World({ ...V3_FULL });
+  w.run(1);
+  for (const broken of [Number.NaN, -3, Infinity]) {
+    for (const key of Object.keys(V3_FULL)) w.progress[key] = broken;
+    w.press(); w.run(4); Object.assign(w.progress, V3_FULL); w.press(); w.run(10);
+  }
+  assert.deepEqual(w.deeds, []);
+});
+
+test('v3 save: a full round of tips with a broken count still has a number', () => {
+  const [post] = once({ [TIPPED_KEY]: 0b11, [COUNT_KEY]: Number.NaN }, { [TIPPED_KEY]: ALL_TIPPED });
+  assert.match(post!.body, /팁을 3번/);
+});
+
+test('v3 save: works with the real port on a storage', () => {
+  const cells = new Map<string, string>(), port = createSave({ getItem: (k) => cells.get(k) ?? null, setItem: (k, v) => { cells.set(k, v); }, removeItem: (k) => { cells.delete(k); } });
+  const w = new World(); w.answer = () => port.read(); w.feed.reset(); w.run(1);
+  port.write(saveOf({ ...V3_FULL, [ACE_KEY]: 0, [runKey('plaza_loop')]: 800 })); w.press(); w.run(12);
+  assert.deepEqual(w.deeds.map((p) => p.topic).sort(), [...V3].sort());
+});
+
+// ---- V3 everyday talk
+
+const NEW_TALK = [...CAMPUS_SCRIPTS.campus_life.posts.slice(13), ...CAMPUS_SCRIPTS.campus_weather_night.posts.slice(10)];
+
+test('v3 talk: at least ten new posts, each standing at a place of its module', () => {
+  assert.ok(NEW_TALK.length >= 10, String(NEW_TALK.length));
+  const spots = [...TRUCK_SITES, ...PATIO_SITES, ...BUSKING_SITES, ...EXIT_SITES.map((q) => q.pole)].map((q) => at(q).join());
+  for (const p of NEW_TALK) assert.ok(spots.includes(p.at!.join()), p.title);
+  const about = (list: readonly { x: number; z: number }[]): number => list.filter((q) => NEW_TALK.some((p) => p.at!.join() === at(q).join())).length;
+  assert.equal(about(TRUCK_SITES), TRUCK_SITES.length, 'both trucks');
+  for (const station of ['anam', 'korea_univ'] as const) assert.ok(about(EXIT_SITES.filter((q) => q.station === station).map((q) => q.pole)) >= 1, station);
+  for (const district of ['chamsari', 'beophu'] as const) assert.ok(about(PATIO_SITES.filter((q) => q.district === district)) >= 1, district);
+  for (const kind of ['rain', 'night']) assert.ok(NEW_TALK.some((p) => p.kind === kind && /버스킹/.test(p.title)), kind);
+});
+
+test('v3 talk: numbers and hours are those of the modules', () => {
+  const text = NEW_TALK.map((p) => [p.title, p.body, ...p.comments].join('\n')).join('\n');
+  const exits = (station: string): number => EXIT_SITES.filter((q) => q.station === station).length;
+  assert.deepEqual([exits('anam'), exits('korea_univ'), PATIO_SITES.length, TRUCK_SITES.length], [4, 6, 10, 2]);
+  for (const part of ['출구가 4개라', '고려대역 출구가 6개', '테라스 10곳', '트럭이 2대', '15:00부터 23:30까지', '무대는 교내랑 참살이길 합쳐서 3곳', ...TRUCK_SITES.map((q) => q.label)]) assert.ok(text.includes(part), part);
+  assert.doesNotMatch(text, /[{}]|undefined|NaN|Infinity/);
+});
+
+test('v3 talk: every new post comes up in its own weather and at its own hour', () => {
+  const shown = new Set<string>();
+  const live = (set: (w: World) => void): void => {
+    const w = new World({}, { start: false }); set(w); w.feed.start(); w.tick();
+    for (const p of w.feed.posts) shown.add(p.title);
+    w.run(75 * 60, 0.25);
+    for (const p of w.posts(...DAILY)) { shown.add(p.title); assert.ok(p.comments.length >= 2 || p === w.feed.posts[0], p.title); }
+  };
+  live((w) => { w.environment.setClock(13 * 60); });
+  live((w) => { w.environment.setClock(23 * 60); });
+  live((w) => { w.environment.setWeather('rain', 0); });
+  for (const p of NEW_TALK) assert.ok(shown.has(p.title), p.kind + ': ' + p.title);
+});
+
+test('v3 talk: somebody at a truck, an exit, a terrace or a stage reads about it first', () => {
+  for (const [q, place] of [[TRUCK_SITES[0]!, '민주광장'], [TRUCK_SITES[1]!, '하나스퀘어'], [EXIT_SITES[4]!.pole, '고려대역'], [PATIO_SITES[0]!, '참살이길'], [PATIO_SITES[7]!, '법후']] as const) {
+    const w = new World({}, { start: false }); w.go(at(q)); w.feed.start(); w.tick();
+    assert.equal(w.feed.posts[0]!.place, place);
+    assert.ok(NEW_TALK.some((p) => p.title === w.feed.posts[0]!.title), w.feed.posts[0]!.title);
+  }
 });

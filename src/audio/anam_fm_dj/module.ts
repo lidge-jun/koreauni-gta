@@ -313,21 +313,17 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
   // ---- the host
 
   const placeNow = (): { readonly x: number; readonly z: number } | undefined => s.entities?.get(s.entities.playerId)?.position ?? s.camera?.position;
-  const momentAt = (): Moment => {
-    const at = placeNow();
-    return { channel, part: dayPartOf(s.environment.clockMinutes), sky, zone: at ? zoneAt(at.x, at.z)?.id ?? null : null };
-  };
-  /** Everything else a line may ask for. Only looked up when the host is about to speak. */
-  const detailed = (moment: Moment): Moment => {
+  /** Everything a line may ask for. Only put together when the host is about to speak, so that the frames before leave no garbage. */
+  const moment = (): Moment => {
     const at = placeNow();
     feats.look(bound ?? stored);
     return {
-      ...moment, clock: clockOf(s.environment.clockMinutes), spots: at ? spotsAt(at.x, at.z, mode === 'car') : [],
+      channel, part: stats.part, sky, zone: stats.zone, clock: clockOf(s.environment.clockMinutes), spots: at ? spotsAt(at.x, at.z, mode === 'car') : [],
       feats: feats.done, fresh: feats.fresh,
     };
   };
 
-  const talk = (dt: number, moment: Moment): void => {
+  const talk = (dt: number): void => {
     timer.update(dt);
     retryS = Math.max(0, retryS - dt);
     if (!timer.ready || retryS > 0 || subtitleS > 0 || card.shown || !cardAllowed()) return;
@@ -335,7 +331,7 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     if (channel === 1 && !hourNews && !timer.overdue && clockOf(s.environment.clockMinutes) % 60 >= 45) return;
 
     const c = channelOf(channel);
-    const line = hourNews ? null : picker.pick(detailed(moment), rainNews ? (l) => l.sky?.length === 1 && l.sky[0] === 'rain' : undefined);
+    const line = hourNews ? null : picker.pick(moment(), rainNews ? (l) => l.sky?.length === 1 && l.sky[0] === 'rain' : undefined);
     const text = hourNews ? hourLine(hourNews.hour) : line?.text;
     if (!text) return;
     const kind = hourNews ? 'hour' : line!.kind;
@@ -387,8 +383,10 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     if (hourNews && (hourNews.leftS -= dt) <= 0) hourNews = null;
     if (!heard || channel !== 1) hourNews = null;
 
-    const moment = momentAt();
-    if (heard && playing()) talk(dt, moment);
+    const at = placeNow();
+    stats.part = dayPartOf(s.environment.clockMinutes);
+    stats.zone = at ? zoneAt(at.x, at.z)?.id ?? null : null;
+    if (heard && playing()) talk(dt);
     sound(heard, dt);
     if (hour !== null && heard && channel === 1 && playing()) {
       synth?.chimeHour();
@@ -405,9 +403,7 @@ export function createAnamFmDj(s: Services, options: AnamFmDjOptions = {}): Game
     stats.earphones = earphones;
     stats.onAir = air;
     stats.heard = heard;
-    stats.part = moment.part;
     stats.sky = sky;
-    stats.zone = moment.zone;
     stats.cooldownS = timer.cooldownS;
   };
 

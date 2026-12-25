@@ -28,7 +28,9 @@ export const createModule: ModuleFactory = (s): GameModule => {
     name: OWNER,
     async init() {
       const m = mats = createMaterials(s.assets); await m.load(); const street = m.street(), pane = m.pane(), height = (x: number, z: number): number => s.world.ground(x, z)?.y ?? s.world.terrainHeight(x, z);
-      const placed: Placed[] = STANDS.map((q) => { const g = seat(height, q); return { q, seat: g, matrix: frameOf(q, g) }; }), at = new Vector3(), turned = new Matrix4(); crowds = (Object.keys(KINDS) as ThingName[]).map((k) => createCrowd(s, m, { street, pane }, k, placed.filter((p) => p.q.model === k))).filter((c) => c.list.length);
+      // Legacy scanned exit_sign GLB bakes '6 안암역 (Anam)' into its texture; anam_subway_craft provides accurate Line 6 pole signs for 고려대역 1~6.
+      const activeStands = STANDS.filter((q) => !(q.model === 'exit_sign' && q.id.startsWith('exit_sign_korea_stn_')));
+      const placed: Placed[] = activeStands.map((q) => { const g = seat(height, q); return { q, seat: g, matrix: frameOf(q, g) }; }), at = new Vector3(), turned = new Matrix4(); crowds = (Object.keys(KINDS) as ThingName[]).map((k) => createCrowd(s, m, { street, pane }, k, placed.filter((p) => p.q.model === k))).filter((c) => c.list.length);
       // Two houses must not stand in one spot: a house that the city still draws keeps its closed front.
       const ours = ROOMS.filter((r) => s.world.building(r.buildingId as BuildingId)?.owner === 'place'); for (const r of ROOMS) if (!ours.includes(r)) console.warn(OWNER + ': ' + r.id + ' stays closed. PLACE_BUILDING_IDS lacks ' + r.buildingId);
       if (ours.length) { const c = city = new CityMaterials(s.materials); await c.load(s.assets); const own = { room: m.room(), glazing: m.glazing(), front: street }; houses = ours.map((r) => createHouse(s, c, own, r)); for (const h of houses) s.places.register(h.place); await Promise.all(houses.flatMap((h) => [h.addCollision(), h.loadShell()])); }

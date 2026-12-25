@@ -8,41 +8,14 @@
  */
 
 import {
-  cancelScheduledValues,
-  exponentialRampToValueAtTime,
-  linearRampToValueAtTime,
-  safeClamp,
-  safeFinite,
-  safeFreq,
-  safeGain,
-  safeStartBuffer,
-  safeStartOsc,
-  safeStopBuffer,
-  safeStopOsc,
-  safeTime,
-  setParamValue,
-  setTargetAtTime,
-  setValueAtTime,
-  type CampusAudioBufferLike,
-  type CampusAudioContextLike,
-  type CampusAudioNodeLike,
-  type CampusBiquadFilterNodeLike,
-  type CampusBufferSourceNodeLike,
-  type CampusGainNodeLike,
-  type CampusOscillatorNodeLike,
+  cancelScheduledValues, exponentialRampToValueAtTime, linearRampToValueAtTime, safeClamp, safeFinite, safeFreq, safeGain, safeStartBuffer,
+  safeStartOsc, safeStopBuffer, safeStopOsc, safeTime, setParamValue, setTargetAtTime, setValueAtTime, type CampusAudioBufferLike,
+  type CampusAudioContextLike, type CampusAudioNodeLike, type CampusBiquadFilterNodeLike, type CampusBufferSourceNodeLike,
+  type CampusGainNodeLike, type CampusOscillatorNodeLike,
 } from '../campus_ambience/safe_audio.ts';
 import type { ChannelId } from './channels.ts';
 import {
-  CHEER_CLAP_BARS,
-  CHEER_CLAPS,
-  CHEER_TUNE,
-  hz,
-  KUBS_JINGLE,
-  KUBS_JINGLE_CHORD,
-  LOFI_SCALE,
-  SONGS,
-  STEPS_PER_BAR,
-  stepSeconds,
+  CHEER_CLAP_BARS, CHEER_CLAPS, CHEER_TUNE, hz, KUBS_JINGLE, KUBS_JINGLE_CHORD, LOFI_SCALE, SONGS, STEPS_PER_BAR, stepSeconds,
 } from './songs.ts';
 
 /** Seconds of music written ahead. Long enough for a slow frame. */
@@ -105,6 +78,9 @@ interface NoiseSpec {
   readonly q?: number;
 }
 
+const partial = (type: OscillatorType) => (hz: number, gain?: number): ToneOsc => ({ type, hz, gain });
+const sine = partial('sine'), tri = partial('triangle'), saw = partial('sawtooth');
+
 const quietly = (f: () => void): void => { try { f(); } catch { /* the node had already stopped */ } };
 
 function noiseBuffer(ctx: CampusAudioContextLike, rng: () => number): CampusAudioBufferLike {
@@ -159,14 +135,8 @@ export class RadioSynth {
   get sounding(): boolean { return this.#bus !== null || this.#retired.length > 0; }
   get telemetry(): RadioSynthTelemetry {
     return {
-      disposed: this.#disposed,
-      channel: this.#channel,
-      voices: this.#voices.size,
-      buses: this.#retired.length + (this.#bus ? 1 : 0),
-      notes: this.#notes,
-      jingles: this.#jingles,
-      chimes: this.#chimes,
-      duck: this.#duckTo,
+      disposed: this.#disposed, channel: this.#channel, voices: this.#voices.size, buses: this.#retired.length + (this.#bus ? 1 : 0),
+      notes: this.#notes, jingles: this.#jingles, chimes: this.#chimes, duck: this.#duckTo,
     };
   }
 
@@ -223,7 +193,7 @@ export class RadioSynth {
     const now = this.#now() + 0.05;
     for (let i = 0; i < 4; i++) {
       const last = i === 3;
-      this.#play({ at: now + i * 0.5, partials: [{ type: 'sine', hz: last ? 880 : 440 }], peak: 0.14, attack: 0.006, hold: last ? 0.5 : 0.1, release: last ? 0.3 : 0.05 });
+      this.#play({ at: now + i * 0.5, partials: [sine(last ? 880 : 440)], peak: 0.14, attack: 0.006, hold: last ? 0.5 : 0.1, release: last ? 0.3 : 0.05 });
     }
     this.#jingle(now + 2.4);
     this.#chimes++;
@@ -236,7 +206,7 @@ export class RadioSynth {
     const now = this.#now() + 0.02;
     const notes = flash ? [83, 83, 88] : [79, 84];
     notes.forEach((midi, i) => {
-      this.#play({ at: now + i * 0.11, partials: [{ type: 'sine', hz: hz(midi) }], peak: 0.09, attack: 0.005, release: 0.22 });
+      this.#play({ at: now + i * 0.11, partials: [sine(hz(midi))], peak: 0.09, attack: 0.005, release: 0.22 });
     });
   }
 
@@ -295,16 +265,16 @@ export class RadioSynth {
     if (bar > 0 && bar % 16 === 0 && step === 0) this.#jingle(at);
     if (step === 0) {
       for (const midi of upper) {
-        this.#play({ at, partials: [{ type: 'triangle', hz: hz(midi) }, { type: 'triangle', hz: hz(midi) * 1.004 }], peak: 0.05, attack: 0.35, hold: length * 11, release: 0.8, cutoff: 1500 });
+        this.#play({ at, partials: [tri(hz(midi)), tri(hz(midi) * 1.004)], peak: 0.05, attack: 0.35, hold: length * 11, release: 0.8, cutoff: 1500 });
       }
     }
     if (step === 0 || step === 8 || step === 11) {
-      this.#play({ at, partials: [{ type: 'triangle', hz: hz(bass!) }, { type: 'sine', hz: hz(bass!) * 2, gain: 0.35 }], peak: step === 0 ? 0.26 : 0.19, attack: 0.012, hold: length * 1.6, release: 0.22, cutoff: 900 });
+      this.#play({ at, partials: [tri(hz(bass!)), sine(hz(bass!) * 2, 0.35)], peak: step === 0 ? 0.26 : 0.19, attack: 0.012, hold: length * 1.6, release: 0.22, cutoff: 900 });
     }
     if (step % 2 === 0) {
       const order = [0, 1, 2, 1, 2, 0, 1, 2];
       const midi = upper[order[step / 2]!]! + 12;
-      this.#play({ at, partials: [{ type: 'triangle', hz: hz(midi) }], peak: (step % 8 === 0 ? 0.12 : 0.085) * (0.85 + this.#rng() * 0.3), attack: 0.004, release: 0.6, cutoff: 3200, cutoffEnd: 700 });
+      this.#play({ at, partials: [tri(hz(midi))], peak: (step % 8 === 0 ? 0.12 : 0.085) * (0.85 + this.#rng() * 0.3), attack: 0.004, release: 0.6, cutoff: 3200, cutoffEnd: 700 });
     }
     if (step % 4 === 2) this.#hiss({ at, peak: 0.022, release: 0.06, type: 'highpass', cutoff: 6500 });
   }
@@ -317,12 +287,12 @@ export class RadioSynth {
     }
     if (step === 0 || step === 7 || step === 8) {
       const midi = step === 7 ? bass! + 7 : bass!;
-      this.#play({ at, partials: [{ type: 'sine', hz: hz(midi) }, { type: 'triangle', hz: hz(midi), gain: 0.4 }], peak: step === 7 ? 0.16 : 0.27, attack: 0.015, hold: length * (step === 7 ? 0.5 : 3), release: 0.2, cutoff: 520 });
+      this.#play({ at, partials: [sine(hz(midi)), tri(hz(midi), 0.4)], peak: step === 7 ? 0.16 : 0.27, attack: 0.015, hold: length * (step === 7 ? 0.5 : 3), release: 0.2, cutoff: 520 });
     }
     if (step % 2 === 0 && step > 1 && this.#rng() < 0.3) {
       this.#keys(LOFI_SCALE[Math.floor(safeClamp(this.#rng(), 0, 0.999, 0) * LOFI_SCALE.length)]!, at, 0.07, length * 1.5);
     }
-    if (step === 0 || step === 9) this.#play({ at, partials: [{ type: 'sine', hz: 105 }], peak: 0.32, attack: 0.004, release: 0.2, dropTo: 44 });
+    if (step === 0 || step === 9) this.#play({ at, partials: [sine(105)], peak: 0.32, attack: 0.004, release: 0.2, dropTo: 44 });
     if (step === 4 || step === 12) this.#hiss({ at, peak: 0.1, release: 0.17, type: 'bandpass', cutoff: 2300, q: 0.6 });
     if (step % 2 === 0) this.#hiss({ at, peak: step % 4 === 0 ? 0.024 : 0.034, release: 0.05, type: 'highpass', cutoff: 7200 });
     // Dust on the record.
@@ -333,7 +303,7 @@ export class RadioSynth {
   #cheer(bar: number, step: number, chord: readonly number[], at: number, length: number): void {
     const [bass, ...upper] = chord;
     if (step % 8 === 0) {
-      this.#play({ at, partials: [{ type: 'sine', hz: 118 }], peak: 0.48, attack: 0.004, release: 0.3, dropTo: 46 });
+      this.#play({ at, partials: [sine(118)], peak: 0.48, attack: 0.004, release: 0.3, dropTo: 46 });
       this.#hiss({ at, peak: 0.05, release: 0.05, type: 'lowpass', cutoff: 900 });
     }
     const roll = bar % 4 === 3 && step >= 12;
@@ -358,23 +328,23 @@ export class RadioSynth {
   #jingle(at: number): void {
     const length = stepSeconds(SONGS[1]);
     for (const [step, midi, held] of KUBS_JINGLE) {
-      this.#play({ at: at + step * length, partials: [{ type: 'sine', hz: hz(midi) }, { type: 'sine', hz: hz(midi) * 2, gain: 0.18 }], peak: 0.16, attack: 0.004, release: 0.5 + held * 0.09, fm: { ratio: 3.5, depth: hz(midi) * 0.9, fade: 0.16 } });
+      this.#play({ at: at + step * length, partials: [sine(hz(midi)), sine(hz(midi) * 2, 0.18)], peak: 0.16, attack: 0.004, release: 0.5 + held * 0.09, fm: { ratio: 3.5, depth: hz(midi) * 0.9, fade: 0.16 } });
     }
     const end = at + KUBS_JINGLE[KUBS_JINGLE.length - 1]![0] * length;
     for (const midi of KUBS_JINGLE_CHORD) {
-      this.#play({ at: end, partials: [{ type: 'triangle', hz: hz(midi) }], peak: 0.055, attack: 0.05, hold: 0.5, release: 1.4, cutoff: 2200 });
+      this.#play({ at: end, partials: [tri(hz(midi))], peak: 0.055, attack: 0.05, hold: 0.5, release: 1.4, cutoff: 2200 });
     }
     this.#jingles++;
   }
 
   #keys(midi: number, at: number, peak: number, hold: number): void {
     const f = hz(midi);
-    this.#play({ at, partials: [{ type: 'sine', hz: f }, { type: 'sine', hz: f * 1.003, gain: 0.6 }], peak: peak * (0.9 + this.#rng() * 0.2), attack: 0.006, hold: 0.02, release: 0.5 + hold, fm: { ratio: 1, depth: f * 1.1, fade: 0.35 } });
+    this.#play({ at, partials: [sine(f), sine(f * 1.003, 0.6)], peak: peak * (0.9 + this.#rng() * 0.2), attack: 0.006, hold: 0.02, release: 0.5 + hold, fm: { ratio: 1, depth: f * 1.1, fade: 0.35 } });
   }
 
   #brass(midi: number, at: number, hold: number, peak: number, bright: number): void {
     const f = hz(midi);
-    this.#play({ at, partials: [{ type: 'sawtooth', hz: f }, { type: 'sawtooth', hz: f * 1.005, gain: 0.7 }], peak, attack: 0.025, hold, release: 0.09, cutoff: bright, cutoffEnd: bright * 0.55 });
+    this.#play({ at, partials: [saw(f), saw(f * 1.005, 0.7)], peak, attack: 0.025, hold, release: 0.09, cutoff: bright, cutoffEnd: bright * 0.55 });
   }
 
   // ---- voices

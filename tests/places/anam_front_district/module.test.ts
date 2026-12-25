@@ -29,7 +29,7 @@ async function start(o: { broken?: string; owned?: boolean } = {}) {
 }
 
 test('everything is solid from the start, no model is asked for far away, and all of it goes again', async () => {
-  const g = await start(); g.tick(); const boxes = STANDS.reduce((n, q) => n + KINDS[q.model].solids.length, 0); assert.equal(g.solids.length, boxes + ROOMS.length); assert.ok(!g.loads.some((l) => /\.(lod\d|room)$/.test(l)), 'a model was loaded far away'); assert.equal(g.lights.length, LAMPS); assert.deepEqual(g.places.map((p) => p.id), ROOMS.map((r) => r.id));
+  const g = await start(); g.tick(); const boxes = STANDS.filter((q) => !(q.model === 'exit_sign' && q.id.startsWith('exit_sign_korea_stn_'))).reduce((n, q) => n + KINDS[q.model].solids.length, 0); assert.equal(g.solids.length, boxes + ROOMS.length); assert.ok(!g.loads.some((l) => /\.(lod\d|room)$/.test(l)), 'a model was loaded far away'); assert.equal(g.lights.length, LAMPS); assert.deepEqual(g.places.map((p) => p.id), ROOMS.map((r) => r.id));
   g.module.dispose(); await settle(); assert.equal(g.solids.length, 0); assert.equal(g.scene.children.length, 0); assert.deepEqual([...g.released].sort(), [...g.loads].filter((l) => !/^(city|env)\./.test(l)).sort());
 });
 test('one draw for each kind and distance, however many stand there', async () => {
@@ -55,4 +55,13 @@ test('a missing file is reported and does not hold up the others', async () => {
 test('the wiring patch is up to date and lists the module and both houses', () => {
   const read = (f: string): string => readFileSync(new URL(f, root), 'utf8'), wired = read('src/app/modules.ts').includes('anam_front_district'); const now = wired ? null : writePatch(root.pathname), patch = read('assets-src/landmarks/anam_front_district/patches/d3_wiring.patch'); if (now !== null) assert.equal(patch, now); for (const id of BUILDING_IDS) assert.ok(patch.includes(id), id);
   const modules = wired ? read('src/app/modules.ts') : CHANGES['src/app/modules.ts']!(read('src/app/modules.ts')); assert.match(modules, /chamsariLife, anamFrontDistrict, campusGates/); assert.match(patch, /hall\('chamsari_karaoke'/); assert.match(patch, /hall\('anam_bakery'/);
+});
+test('legacy scanned exit_sign (baked Anam Station text) is suppressed at Korea Univ. station exits 1-6', async () => {
+  const g = await start(), ku4 = STANDS.find((o) => o.id === 'exit_sign_korea_stn_4')!;
+  await g.go(ku4.x, ku4.z);
+  assert.equal(g.shown().some((o) => o.name.includes('exit_sign')), false, 'no mislabeled Anam exit_sign at Korea Univ. Exit 4');
+  const anam2 = STANDS.find((o) => o.id === 'exit_sign_anamyeok_2')!;
+  await g.go(anam2.x, anam2.z);
+  assert.equal(g.shown().some((o) => o.name.includes('exit_sign')), true, 'Anam station exit_sign remains active');
+  g.module.dispose();
 });

@@ -13,20 +13,33 @@ import { RIDES_KEY, ridesOf, STOPS } from '../../gameplay/campus_shuttle_travel/
 import { ALL3_KEY, ALL3_TITLE, betterOf, SPORT_SPOTS, SPORTS_REASON, STAIRS } from '../../gameplay/campus_sports/catalog.ts';
 import type { SportKind } from '../../gameplay/campus_sports/catalog.ts';
 import { EVENT_COUNT } from '../../gameplay/dynamic_events/catalog.ts';
+import { ACE_TITLE, CHECKPOINT_RADIUS_M, clockText, COMPLETE_KEY as ACE_KEY, COURSES, recordKey as runKey, recordOf, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_TITLE, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
 import { LINE_SIGNS, SHELTER_COUNT, SHELTER_SITES } from '../../places/anam_bus_shelters/sites.ts';
+import { DISTRICT_LABELS, PATIO_SITES } from '../../places/anam_cafe_patios/sites.ts';
+import type { PatioDistrict } from '../../places/anam_cafe_patios/sites.ts';
 import { COMPLETE_TITLE as GOURMET_TITLE, STALL_COUNT, STALL_SITES, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
+import { EXIT_SITES } from '../../places/anam_subway_craft/sites.ts';
 import { BIKE_STATIONS, BIKES_PER_STATION } from '../../places/campus_bike_stations/sites.ts';
 import { NOTICES } from '../../places/campus_boards/notices.ts';
 import { BOARD_COUNT, BOARD_SITES, COLLECTION_TITLE, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
+import { BUSK_FROM_MIN, BUSK_TO_MIN, BUSKING_SITES, COUNT_KEY, countTipped, SITE_COUNT as STAGE_COUNT, tipCount, TIPPED_KEY, tippedMask } from '../../places/campus_busking/sites.ts';
 import { CLOCK_SITES } from '../../places/campus_clocks/sites.ts';
+import { BOOTH_TEXTS } from '../../places/campus_club_fair/booths.ts';
+import { BOOTH_SITES, COMPLETE_TITLE as FAIR_TITLE, VISITED_KEY, visitedMask } from '../../places/campus_club_fair/sites.ts';
+import { COMPLETE_TITLE as HISTORY_TITLE, HISTORY_SITES, READ_KEY as HISTORY_KEY, readMask as historyMask } from '../../places/campus_history_walk/sites.ts';
+import { HISTORY_STORIES } from '../../places/campus_history_walk/stories.ts';
 import { COMPLETE_TITLE as WALKER_TITLE, SEEN_KEY, seenMask, VIEW_SITES } from '../../places/campus_viewpoints/sites.ts';
+import { TRUCK_SITES } from '../../places/ku_signature_props/sites.ts';
 import { SITES as WATER_SITES } from '../../places/water_craft/sites.ts';
+import { clock } from '../format.ts';
 import type { BoardCategory } from './everytime.ts';
 
+export type CampusV3Topic = 'club_fair' | 'running_club' | 'history_walk' | 'campus_busking';
 export type CampusTopic =
   | 'board_read' | 'food_stall' | 'speed_trap' | 'shuttle_ride' | 'viewpoint' | 'quiz_solve'
-  | 'codex_rank' | 'photo_stamp' | 'campus_job' | 'campus_sport' | 'campus_life' | 'campus_weather_night';
+  | 'codex_rank' | 'photo_stamp' | 'campus_job' | 'campus_sport' | 'campus_life' | 'campus_weather_night'
+  | CampusV3Topic;
 
 type P2 = readonly [x: number, z: number];
 type Vars = Readonly<Record<string, string | number>>;
@@ -65,6 +78,12 @@ const { seoul_273: BRANCH, seoul_144: TRUNK } = LINE_SIGNS;
 const GATE = site(STOPS, 'main_gate').at, LIBRARY = site(JOB_SPOTS, 'study_library').at, HALL = site(PRESS_SITES, 'main_hall').at;
 const MINJU = spot(site(BOARD_SITES, 'minju_plaza')), CHAMSARI = spot(site(BOARD_SITES, 'chamsari_plaza')), AEGINEUNG = spot(site(BOARD_SITES, 'aegineung_union'));
 const HANA_CLOCK = spot(site(CLOCK_SITES, 'hana_square')), PLAZA_CLOCK = spot(site(CLOCK_SITES, 'central_plaza'));
+const MINJU_NAME = site(BOARD_SITES, 'minju_plaza').label, HANA_NAME = site(STOPS, 'hana_square').short, ANAM_NAME = site(SHELTER_SITES, 'anam_station').name, KU_NAME = site(SHELTER_SITES, 'korea_univ_station').name;
+const MINJU_TRUCK = site(TRUCK_SITES, 'food_truck_01'), HANA_TRUCK = site(TRUCK_SITES, 'food_truck_02');
+const MINJU_STAGE = site(BUSKING_SITES, 'minju_square'), HANA_STAGE = site(BUSKING_SITES, 'hana_square');
+const ANAM_EXIT = site(EXIT_SITES, 'anam_1'), ANAM_NIGHT_EXIT = site(EXIT_SITES, 'anam_3'), KU_EXIT = site(EXIT_SITES, 'korea_univ_1');
+const ANAM_EXITS = EXIT_SITES.filter((q) => q.station === 'anam').length, KU_EXITS = EXIT_SITES.filter((q) => q.station === 'korea_univ').length;
+const patio = (id: string): P2 => spot(site(PATIO_SITES, id)), patios = (district: PatioDistrict): number => PATIO_SITES.filter((q) => q.district === district).length;
 
 interface Script { readonly board: BoardCategory; readonly cooldownS: number; readonly posts: readonly CampusPost[] }
 export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
@@ -144,6 +163,14 @@ export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
     talk('any', '법후', site(STOPS, 'law_back').at, '법후에서 정문까지 셔틀이 빠름 걷는 게 빠름?', `고대셔틀 순환 정류장 ${STOPS.length}곳이라 한 번에 가긴 하는데 운동 삼아 걸을까 고민 중`, '지각이면 셔틀, 시간 남으면 산책', '언덕 한번 쳐다보고 결정해'),
     talk('dry', '본관', HALL, '캠퍼스에서 무슨 일이 자꾸 생김', `도토리 서리범 잡는 거 봤고 단체 졸업사진도 찍어 줌. 돌발 상황이 ${EVENT_COUNT}종은 된다던데`, '나는 버찌 따라가다 수업 놓침', '이 학교는 심심할 틈이 없음'),
     talk('day', '중앙광장', PLAZA_CLOCK, '중앙광장 잔디에 돗자리 편 사람 부럽다', '바람 좋은데 나만 지하 열람실로 내려가는 중', '나와서 10분만 누워', '지하에도 바깥공기 배달해 주세요'),
+    talk('day', MINJU_NAME, spot(MINJU_TRUCK), '크림슨 푸드트럭 지금 줄 길어?', `${MINJU_TRUCK.label}에 서 있는 그 트럭 말하는 거임. 다음 수업까지 15분 남았는데 될까`, '냄새 맡은 순간 이미 늦음', '포장해서 걸으면 딱 맞음', '수업 끝나고 가면 마음이 편해'),
+    talk('dry', HANA_NAME, spot(HANA_TRUCK), '이공캠에도 푸드트럭 있는 거 알았어?', `실험 끝나고 나오니까 ${HANA_TRUCK.label}에 딱 서 있음. 교내에 크림슨 트럭이 ${TRUCK_SITES.length}대라던데`, '실험 끝나고 먹으면 뭐든 맛있음', '민주광장 트럭이랑 비교 후기 부탁'),
+    talk('any', ANAM_NAME, spot(ANAM_EXIT.pole), `${ANAM_NAME}에서 만나자고 하면 출구 번호까지 말해 줘`, `출구가 ${ANAM_EXITS}개라 맨날 엇갈림. 오늘은 ${ANAM_EXIT.exit}번 출구 6호선 안내판 앞이라고 콕 집어 말함`, '그래도 반대편으로 나오는 사람 꼭 있음', '그 사람이 나야', '안내판 앞이면 못 찾을 수가 없지'),
+    talk('any', KU_NAME, spot(KU_EXIT.pole), `${KU_NAME} 출구가 ${KU_EXITS}개인 거 나만 몰랐나`, `맨날 ${KU_EXIT.exit}번 출구로만 다녔는데 6호선 안내판 보고 알았음. 지금까지 얼마나 돌아간 거지`, '늦은 날엔 강의실에서 가까운 출구가 정답', '한 번씩 다 나가 보면 은근 재밌음'),
+    talk('day', DISTRICT_LABELS.chamsari, patio('patio.chamsari.01'), '카페 테라스 자리 나면 알려 줄 사람', `${DISTRICT_LABELS.chamsari}에 테라스 자리가 ${patios('chamsari')}곳 있는데 볕 드는 쪽은 늘 누가 먼저 앉아 있음`, '나 지금 일어나는 중', '점심시간만 피하면 앉을 만해'),
+    talk('dry', DISTRICT_LABELS.beophu, patio('patio.beophu.01'), '법후 카페 테라스에서 과제하면 잘될까', '노트북 들고 나왔는데 지나가는 사람 구경하느라 한 시간 동안 한 줄 씀', '한 줄이면 많이 한 거임', '과제는 실내, 수다는 테라스'),
+    talk('dry', DISTRICT_LABELS.godae_ap, patio('patio.godae_ap.02'), `안암 카페 테라스 ${PATIO_SITES.length}곳 도장 깨기 할 사람`, `오늘 ${DISTRICT_LABELS.godae_ap}부터 시작함. ${DISTRICT_LABELS.ogeori}까지 가려면 커피를 몇 잔 마셔야 하는 거지`, '디카페인으로 섞어 마셔', '케이크 맛있는 데 나오면 공유 좀'),
+    talk('dry', MINJU_NAME, spot(MINJU_STAGE), '버스킹 몇 시에 하는지 아는 사람', `${clock(BUSK_FROM_MIN)}부터 ${clock(BUSK_TO_MIN)}까지고 비 오면 쉰다고 함. 무대는 교내랑 참살이길 합쳐서 ${STAGE_COUNT}곳`, `${MINJU_NAME}은 ‘${MINJU_STAGE.song}’ 추천`, '수업 끝나고 들르면 딱이네'),
   ] },
   campus_weather_night: { board: '자유게시판', cooldownS: 60, posts: [
     talk('rain', '정문', GATE, '지금 비 오는데 우산 없는 사람 나야 나', '정문에서 본관까지 뛰면 몇 분 걸림? 과잠이 우산이 될 수 있나', '과잠은 젖으면 더 무거움', '승차대 지붕 밑에서 잠깐 피해'),
@@ -156,13 +183,48 @@ export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
     talk('night', '중앙도서관', LIBRARY, '중도에서 나왔더니 캠퍼스가 너무 조용함', '가로등만 켜져 있고 발소리밖에 안 들림. 이 시간 산책도 나쁘지 않네', '다람쥐도 자는 시간임', '조심히 들어가'),
     talk('night', '안암오거리', shelter('anam_ogeori'), `밤에 ${BRANCH.number}번이랑 ${TRUNK.number}번 헷갈리면 큰일 남`, `초록색이 ${BRANCH.kind} ${BRANCH.number}번, 파란색이 ${TRUNK.kind} ${TRUNK.number}번임. 졸린 눈으로 타지 말고 번호 꼭 보자`, '졸다가 종암까지 간 사람 여기 있음', '번호 안 보이면 색이라도 보자'),
     talk('night', '참살이길', CHAMSARI, '참살이길 야간 버스킹 듣다가 과제 잊음', '한 곡만 듣고 가려고 했는데 벌써 앵콜까지 들음', '앵콜은 못 참지', '과제는 새벽의 나에게 맡긴다'),
+    talk('rain', MINJU_NAME, spot(MINJU_STAGE), '비 와서 오늘 버스킹은 쉬나 봐', `악기에 덮개 씌워 둔 거 보고 발길 돌림. 그치면 ‘${MINJU_STAGE.song}’ 다시 듣고 싶다`, '기타도 비 맞으면 감기 걸림', '비 그치면 바로 나간다'),
+    talk('rain', HANA_NAME, spot(HANA_TRUCK), '비 오는 날 푸드트럭은 왜 더 맛있지', '한 손에 우산, 한 손에 종이 그릇 들고 서서 먹는 중. 불편한데 행복함', '뜨거운 국물까지 있으면 완벽한데', '우산 들어 줄 친구부터 구해'),
+    talk('rain', DISTRICT_LABELS.chamsari, patio('patio.chamsari.02'), '비 맞는 테라스 의자 보니까 괜히 쓸쓸함', '어제 저기 앉아서 커피 마셨는데 오늘은 창가 자리에서 구경만 하는 중', '창가에서 빗소리 듣는 것도 좋지', '의자 마르면 다시 만나자'),
+    talk('night', ANAM_NAME, spot(ANAM_NIGHT_EXIT.pole), '밤에 지하철 출구 안내판 보이면 마음이 놓임', `${ANAM_NIGHT_EXIT.exit}번 출구 앞인데 6호선 안내판에 불 들어와 있음. 이제 진짜 집에 간다`, '막차 시간부터 확인해', '오늘도 고생 많았어'),
+    talk('night', HANA_NAME, spot(HANA_STAGE), '버스킹 앵콜 듣느라 실험실 복귀 늦음', `‘${HANA_STAGE.song}’ 한 곡만 듣고 온다는 게 앵콜까지 들어 버림. 공연은 ${clock(BUSK_TO_MIN)}까지래`, '교수님도 거기 계셨다던데', '야간 앵콜은 무죄'),
+    talk('night', DISTRICT_LABELS.beophu, patio('patio.beophu.02'), '카페 테라스 램프 켜진 골목 분위기 좋다', '테이블마다 작은 불빛 하나씩 있는데 친구랑 말없이 앉아만 있어도 좋았음', '그 친구 소개 좀', '밤공기 쌀쌀하니까 겉옷 챙겨'),
+  ] },
+  club_fair: { board: '자유게시판', cooldownS: 25, posts: [
+    did('one', '박람회 ‘{booth}’ 부스 앞에서 발 묶인 사람 봄', '{place}인데 ‘{tryOut}’ 체험 중이었음. 부스 {total}곳 중에 {count}곳째래', '한번 서면 설명 끝까지 듣게 됨', '나도 저러다 동아리 세 개 들어감', '체험 줄 길었어?'),
+    did('one', '방금 ‘{booth}’ 부스 들른 분 눈이 반짝임', '{place}에서 포스터 앞에 한참 서 계셨음. 벌써 {count}/{total}곳째 도는 중이라고 함', '박람회 처음 가면 다 그래', '새내기 때 생각난다'),
+    did('one', '동아리 박람회 ‘{booth}’ 부스 분위기 좋더라', '{place} 지나가는데 ‘{cloth}’ 적힌 천이 눈에 딱 들어옴. 옆 사람 따라 나도 구경함', '거기 부원들 친절함', '고학번도 구경 가도 되나', '학번은 아무도 안 물어봄'),
+    did('all', '동아리 박람회 부스 {total}곳 다 돈 사람 나왔다', '마지막은 {place} ‘{booth}’ 부스였대. 받은 전단지만 모아도 책 한 권일 듯', `‘${FAIR_TITLE}’ 인정합니다`, '그래서 어디 가입했는지가 제일 궁금함', '나는 한 곳 고르다가 졸업함'),
+  ] },
+  running_club: { board: '캠퍼스 목격', cooldownS: 30, posts: [
+    did('record', '‘{course}’ {time} 찍은 사람 봄', '결승 지점이 {place}인데 별 {stars}개 받아 감. 들어올 때까지 자세가 안 무너짐', '나는 시작 지점까지만 가도 숨참', '러닝 크루 모집하면 연락 주세요'),
+    did('record', '러닝 크루 타임어택 기록 새로 나온 듯', '‘{course}’ 코스 {time}, 별 {stars}개. {place}에서 숨 고르면서 웃고 계셨음', '기록 깨면 힘든 것도 잊지', '물부터 드시라고 전해 줘', '다음 목표는 몇 초일까'),
+    did('record', '‘{course}’ 코스 {time} 기록이면 어느 정도야?', '{place}에서 방금 들어온 분 기록임. 별 {stars}개라던데 나는 걷기도 벅찬 코스', '완주한 것부터 이미 대단함', '언덕 있는 코스면 더 인정'),
+    did('star3', '‘{course}’ 별 {stars}개 뜬 거 봤음', '기록 {time}. {place} 결승 링 지나는 순간 구경하던 사람들 다 박수 침', '별 하나 받기도 힘들던데', '무슨 신발 신었는지 궁금', '마지막 직선에서 안 느려지는 게 비결'),
+    did('star3', '러닝 크루에서 별 {stars}개짜리 기록 나왔다', '‘{course}’ 코스를 {time} 만에 들어옴. {place}에 있다가 바람만 느꼈음', '9시 수업에 늦을 일은 없겠네', '페이스 조절 강의 열어 주세요'),
+    did('all', '러닝 크루 코스 {courses}개 별 {total}개 다 모은 사람 등장', '마지막은 ‘{course}’ {time}. {place}에서 다 같이 축하해 주는 분위기였음', `${ACE_TITLE} 맞네`, '이제 캠퍼스 지도 대신 저분 따라 뛰면 됨', '오늘은 푹 쉬세요'),
+  ] },
+  history_walk: { board: '캠퍼스 목격', cooldownS: 25, posts: [
+    did('one', '{place} 역사 패널 앞에 한참 서 있는 사람 봄', '‘{title}’({year}) 패널 읽고 계셨음. 나도 옆에서 끝까지 같이 읽음', '맨날 지나치기만 했는데 읽어 봐야겠다', '출처까지 적혀 있어서 좋더라'),
+    did('one', '‘{title}’ 패널 읽어 본 사람?', '{place}에 있는데 연도 표시가 {year}임. 다니는 학교 이야기인데 처음 제대로 읽어 봄', '학교 소개 때 듣고 잊고 있었네', '수업 가기 전에 한번 들러 볼게', '글이 짧아서 금방 읽혀'),
+    did('one', '학교 역사 산책 {count}곳째 도는 분 만남', '{place}에서 ‘{title}’({year}) 읽고 다음 패널 찾으러 가심. 패널은 모두 {total}곳이래', `${HISTORY_SITES[0]!.year}부터 연도순으로 도는 것도 추천`, '부모님 오시면 같이 걷기 좋겠다'),
+    did('all', '역사 산책 패널 {total}곳 다 읽은 사람 있다', '마지막은 {place} ‘{title}’ 패널이었다고 함. 이제 매일 걷는 길이 다르게 보일 듯', `‘${HISTORY_TITLE}’ 축하해`, '나도 주말에 천천히 돌아봐야지', '어느 패널이 제일 기억에 남았는지 궁금'),
+  ] },
+  campus_busking: { board: '자유게시판', cooldownS: 25, posts: [
+    did('tip', '버스킹 ‘{song}’ 앵콜 받아 낸 분 감사합니다', '{place}인데 팁 넣자마자 한 곡 더 시작함. 옆에 있던 나까지 이득 봄', '이런 분들 덕분에 귀가 호강함', '나도 다음엔 잔돈 챙겨 간다', '박수라도 크게 치고 와'),
+    did('tip', '지금 ‘{song}’ 듣는 사람 손', '{place} 지나가다 멈춤. 누가 팁 넣으니까 버스커분이 활짝 웃으면서 앵콜함', '저요 맨 뒤에 서 있음', '집 가는 길인데 발이 안 떨어짐'),
+    did('tip', '‘{song}’ 음원으로 나오면 바로 산다', '{place}에서 앵콜까지 듣고 가는 길. 팁 넣은 분이 응원한 무대가 {total}곳 중 {count}곳이래', '녹음해 둔 사람 있으면 공유 좀', '현장에서 듣는 맛이 있지', '과제할 때 틀어 놓고 싶다'),
+    did('all', '버스킹 무대 {total}곳 전부 응원한 사람 나옴', '마지막 곡은 ‘{song}’, 장소는 {place}. 지금까지 팁을 {tips}번 넣었다고 함', '버스커분들이 얼굴 다 외웠겠다', '이 정도면 공연 기획자 아니냐', '다음 무대는 어디서 보나요'),
   ] },
 };
-export const CAMPUS_TOPICS = Object.keys(CAMPUS_SCRIPTS) as CampusTopic[];
+/** The topics that came with V3. CAMPUS_TOPICS stays the list of the twelve from V2, whose tests count them. */
+export const CAMPUS_V3_TOPICS: readonly CampusV3Topic[] = ['club_fair', 'running_club', 'history_walk', 'campus_busking'];
+const ALL_TOPICS = Object.keys(CAMPUS_SCRIPTS) as CampusTopic[];
+export const CAMPUS_TOPICS = ALL_TOPICS.filter((t) => !(CAMPUS_V3_TOPICS as readonly CampusTopic[]).includes(t));
 
 const templateOf = ({ board, cooldownS, posts }: Script) => ({ board, cooldownS, posts: posts.map((p) => [p.title, p.body] as const), comments: posts.flatMap((p) => p.comments) });
 /** The same words in the shape of FEED_TEMPLATES. */
-export const CAMPUS_TEMPLATES = Object.fromEntries(CAMPUS_TOPICS.map((t) => [t, templateOf(CAMPUS_SCRIPTS[t])])) as Record<CampusTopic, ReturnType<typeof templateOf>>;
+export const CAMPUS_TEMPLATES = Object.fromEntries(ALL_TOPICS.map((t) => [t, templateOf(CAMPUS_SCRIPTS[t])])) as Record<CampusTopic, ReturnType<typeof templateOf>>;
 
 const DAILY = (['campus_life', 'campus_weather_night'] as const).flatMap((topic) => CAMPUS_SCRIPTS[topic].posts.map((post) => ({ topic, post })));
 
@@ -175,6 +237,8 @@ interface Marks {
   readonly boards: number; readonly stalls: number; readonly views: number; readonly quiz: number; readonly photos: number;
   readonly rides: number; readonly rank: number; readonly codex: number; readonly all3: number;
   /** Tenths of a km/h. */ readonly speed: readonly number[]; readonly jobs: readonly number[]; readonly sports: readonly number[];
+  readonly booths: number; readonly panels: number; readonly stages: number; readonly tips: number; readonly ace: number;
+  /** Best times of the running club in tenths of a second, 0 for none. */ readonly runs: readonly number[];
 }
 
 /** Reads anything. A value that no game could have written counts as nothing done. */
@@ -187,6 +251,8 @@ function marksOf(p: Readonly<Record<string, unknown>>): Marks {
     codex: CODEX_MILESTONES.filter((m) => num(codexKey(m.id)) > 0).length, all3: num(ALL3_KEY),
     speed: SPEED_TRAPS.map((t) => Math.min(MAX_KMH * 10, Math.round(num(recordKey(t.id))))),
     jobs: JOBS.map(([, key]) => num(key)), sports: SPORT_SPOTS.map((q) => num(q.progressKey)),
+    booths: visitedMask(p[VISITED_KEY]), panels: historyMask(p[HISTORY_KEY]), stages: tippedMask(p[TIPPED_KEY]), tips: tipCount(p[COUNT_KEY]), ace: p[ACE_KEY] === 1 ? 1 : 0,
+    runs: COURSES.map((c) => recordOf(num(runKey(c.id))) ?? 0),
   };
 }
 const NOTHING = marksOf({});
@@ -198,6 +264,8 @@ function union(a: Marks, b: Marks): Marks {
     boards: a.boards | b.boards, stalls: a.stalls | b.stalls, views: a.views | b.views, quiz: a.quiz | b.quiz, photos: a.photos | b.photos,
     rides: max(a.rides, b.rides), rank: max(a.rank, b.rank), codex: max(a.codex, b.codex), all3: max(a.all3, b.all3), speed: most(a.speed, b.speed), jobs: most(a.jobs, b.jobs),
     sports: a.sports.map((v, i) => (b.sports[i]! > 0 ? betterOf(SPORT_SPOTS[i]!.kind, v, b.sports[i]!) : v)),
+    booths: a.booths | b.booths, panels: a.panels | b.panels, stages: a.stages | b.stages, tips: max(a.tips, b.tips), ace: max(a.ace, b.ace),
+    runs: a.runs.map((v, i) => (v > 0 && b.runs[i]! > 0 ? Math.min(v, b.runs[i]!) : v || b.runs[i]!)),
   };
 }
 
@@ -209,6 +277,7 @@ const AWAKE_S = 6;
 export const DAILY_MIN_S = 95, DAILY_MAX_S = 145, QUIET_S = 20;
 /** A longer step than JUMP_M within one tick is a ride with the shuttle, metres. */
 const JUMP_M = 12, TRAP_NEAR_M = 60;
+const FINISHES = COURSES.map((c) => c.checkpoints.at(-1)!);
 
 export class CampusLife {
   readonly #s: Services;
@@ -217,7 +286,7 @@ export class CampusLife {
   #known: Marks | null = null;
   #nowS = 0; #lookedS = 0; #awakeUntilS = -1; #dailyInS = 0;
   readonly #paid = new Set<string>(); readonly #turn = new Map<string, number>(); readonly #said = new Map<CampusPost, number>();
-  #at: P2 | null = null;
+  #at: P2 | null = null; #atFinish = false;
 
   constructor(s: Services) { this.#s = s; }
   /** Old deeds are no news, so the save as it is now is only the starting point. */
@@ -231,7 +300,7 @@ export class CampusLife {
 
   reset(): void {
     this.#rng = this.#s.random('phone_apps.everytime.campus');
-    this.#nowS = this.#lookedS = 0; this.#awakeUntilS = -1; this.#at = null;
+    this.#nowS = this.#lookedS = 0; this.#awakeUntilS = -1; this.#at = null; this.#atFinish = false;
     for (const list of [this.#paid, this.#turn, this.#said]) list.clear();
     this.#dailyInS = this.#pause();
     this.#known = this.#off ? this.#read() : null;
@@ -272,12 +341,16 @@ export class CampusLife {
   #pause(): number { return DAILY_MIN_S + this.#rng() * (DAILY_MAX_S - DAILY_MIN_S); }
   #me(): P2 | null { const { entities } = this.#s, p = entities.get(entities.playerId)?.position; return p ? [p.x, p.z] : null; }
 
-  /** Signs that cost nothing to see, besides 'money.changed'. Boards and views answer E, a ride moves the player, and a record needs a trap. */
+  /** Signs that cost nothing to see, besides 'money.changed'. Boards and views answer E, a ride moves the player, a record needs a trap and a run ends at its finish. */
   #sign(): boolean {
     const { entities, input } = this.#s, last = this.#at, me = this.#at = this.#me();
     if (input?.pressed('interact')) return true;
     if (!me) return false;
     const near = (p: P2, r: number): boolean => Math.hypot(me[0] - p[0], me[1] - p[1]) <= r;
+    // Only the step into the ring counts, so that standing there does not keep the feed looking.
+    const was = this.#atFinish;
+    this.#atFinish = FINISHES.some((f) => near(f.at, CHECKPOINT_RADIUS_M));
+    if (this.#atFinish && !was) return true;
     return (last !== null && !near(last, JUMP_M)) || ((entities.get(entities.playerId)?.vehicle ?? null) !== null && SPEED_TRAPS.some((t) => near(t.at, TRAP_NEAR_M)));
   }
 
@@ -312,7 +385,7 @@ export class CampusLife {
     const near = <T extends { readonly at: P2 }>(list: readonly T[]): T =>
       me ? list.reduce((a, b) => (Math.hypot(b.at[0] - me[0], b.at[1] - me[1]) < Math.hypot(a.at[0] - me[0], a.at[1] - me[1]) ? b : a)) : list[0]!;
     /** One more of a set, or the whole set. */
-    const collect = <T extends { readonly id: string; readonly index: number }>(topic: CampusTopic, set: 'boards' | 'stalls' | 'views' | 'quiz' | 'photos', list: readonly T[], place: (q: T) => string, vars: (q: T) => Vars = () => ({})): void => {
+    const collect = <T extends { readonly id: string; readonly index: number }>(topic: CampusTopic, set: 'boards' | 'stalls' | 'views' | 'quiz' | 'photos' | 'booths' | 'panels', list: readonly T[], place: (q: T) => string, vars: (q: T) => Vars = () => ({})): void => {
       const has = (mask: number, q: T): boolean => (mask & (1 << q.index)) !== 0, fresh = list.filter((q) => has(now[set], q) && !has(before[set], q)).at(-1);
       if (!fresh) return;
       const count = list.filter((q) => has(now[set], q)).length, was = list.filter((q) => has(before[set], q)).length, half = MILESTONES[0]!.at;
@@ -325,6 +398,8 @@ export class CampusLife {
     collect('viewpoint', 'views', VIEW_SITES, (q) => q.name, (q) => ({ towards: q.towards }));
     collect('photo_stamp', 'photos', ANAM_12_LANDMARKS, (l) => l.shortName);
     collect('quiz_solve', 'quiz', QUESTIONS, () => near(QUIZ_SPOTS).label, (q) => ({ category: CATEGORY_LABELS[q.category] }));
+    collect('club_fair', 'booths', BOOTH_SITES, (q) => q.place, (q) => { const t = site(BOOTH_TEXTS, q.id); return { booth: t.name, cloth: t.cloth, tryOut: t.tryOut }; });
+    collect('history_walk', 'panels', HISTORY_SITES, (q) => q.place, (q) => ({ year: q.year, title: site(HISTORY_STORIES, q.id).title }));
 
     const stars = (m: Marks, i: number): number => starsFor(SPEED_TRAPS[i]!, m.speed[i]!), sum = (m: Marks): number => SPEED_TRAPS.reduce((n, _, i) => n + stars(m, i), 0);
     const passed = SPEED_TRAPS.findLastIndex((_, i) => now.speed[i]! > before.speed[i]! && stars(now, i) > 0);
@@ -334,6 +409,22 @@ export class CampusLife {
       say('speed_trap', kind, kind + ':' + trap.id, trap.name, { kmh: (now.speed[passed]! / 10).toFixed(1), stars: got, total: TOTAL_STARS, traps: TRAP_COUNT });
     }
     if (now.rides > before.rides) say('shuttle_ride', now.rides >= 5 ? 'regular' : 'one', 'ride', near(STOPS).short, { count: now.rides, stops: STOPS.length });
+
+    const medals = (m: Marks, i: number): number => starsOf(COURSES[i]!, m.runs[i]! || null), medalSum = (m: Marks): number => COURSES.reduce((n, _, i) => n + medals(m, i), 0), allMedals = COURSES.length * 3;
+    // The title can also come with a run that beats nothing, when a save had all the stars without it.
+    const ace = medalSum(now) === allMedals && (now.ace > before.ace || medalSum(before) < allMedals);
+    const faster = COURSES.findLastIndex((_, i) => now.runs[i] !== before.runs[i] && medals(now, i) > 0), ran = faster >= 0 ? faster : ace ? FINISHES.indexOf(near(FINISHES)) : -1;
+    if (ran >= 0) {
+      const course = COURSES[ran]!, got = medals(now, ran), kind = ace ? 'all' : got === 3 && medals(before, ran) < 3 ? 'star3' : 'record';
+      say('running_club', kind, kind + ':' + course.id, FINISHES[ran]!.name, { course: course.name, time: clockText(now.runs[ran]!), stars: got, total: allMedals, courses: COURSES.length });
+    }
+    const tipped = BUSKING_SITES.findLast((q) => ((now.stages & ~before.stages) & (1 << q.index)) !== 0);
+    // A second tip leaves no new bit, only a higher count: then it was the stage beside the player.
+    const stage = tipped ?? (now.tips > before.tips ? near(BUSKING_SITES.map((q) => ({ at: spot(q), q }))).q : undefined);
+    if (stage) {
+      const count = countTipped(now.stages), kind = tipped && count === STAGE_COUNT ? 'all' : 'tip';
+      say('campus_busking', kind, kind + ':' + stage.id, stage.label, { song: stage.song, count, total: STAGE_COUNT, tips: Math.max(now.tips, count) });
+    }
     if (now.rank > before.rank) say('codex_rank', now.rank === CODEX_RANKS.length - 1 ? 'legend' : 'rank', String(now.rank), undefined, { rank: CODEX_RANKS[now.rank]!.title, count: now.codex, total: CODEX_COUNT });
 
     const job = JOBS.findLast(([, , reason], i) => now.jobs[i]! > before.jobs[i]! || paid.has(reason))?.[0];

@@ -613,3 +613,179 @@ test('46. a long tour of all places and stations stays finite and leaves nothing
   assert.ok(alive(r.a).length < MAX_VOICES * 4); assert.equal((r.w.s.scene as unknown as { children: unknown[] }).children.length, 0);
   r.m.dispose(); assert.equal(alive(r.a).length, 0); assert.equal(r.a.nodes.filter((n) => n.connected).length, 0); assert.deepEqual([r.p.count(), r.w.handlers(), r.p.ui.children.length, r.p.head.children.length], [0, 0, 0, 0]);
 }));
+
+// ==== version 3: the club fair, food trucks, café terraces, line 6, bikes and the running club
+
+import { ALL_LINES, LINES_V3, newFeatsOf, REACTIONS_V3 } from '../../src/audio/anam_fm_dj/index.ts';
+import { FAIR_CLOSES_MIN, FAIR_OPENS_MIN } from '../../src/audio/campus_life_sfx/sites.ts';
+import { ACE_TITLE, COMPLETE_KEY, COURSES, recordKey as runKey, starsOf } from '../../src/gameplay/campus_running_club/catalog.ts';
+import { LINE_SIGNS } from '../../src/places/anam_bus_shelters/sites.ts';
+import { PATIO_SITES } from '../../src/places/anam_cafe_patios/sites.ts';
+import { STALL_SITES } from '../../src/places/anam_food_stalls/sites.ts';
+import { EXIT_SITES } from '../../src/places/anam_subway_craft/sites.ts';
+import { BIKE_STATIONS, BIKES_PER_STATION } from '../../src/places/campus_bike_stations/sites.ts';
+import { BOOTH_TEXTS } from '../../src/places/campus_club_fair/booths.ts';
+import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
+import { TRUCK_SITES } from '../../src/places/ku_signature_props/sites.ts';
+
+const BEFORE_V3 = 122, anyLine = (id: string | null): DjLine | undefined => ALL_LINES.find((l) => l.id === id), words = (id: string): string => anyLine(id)!.text;
+const NUMERALS = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+/** Three stars on the first n courses, at the slowest time that still earns them. */
+const golds = (n: number): Record<string, number> => Object.fromEntries(COURSES.slice(0, n).map((c) => [runKey(c.id), c.goldS * 10]));
+const NEW_FEATS: FeatId[] = ['club', 'club_all', 'run3', 'run_all'];
+
+test('47. the 122 older lines are unchanged and at least 60 new ones follow, none longer than 42 letters', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(DJ_LINES.slice(0, BEFORE_V3))).digest('hex'), 'f170b76552c7e80c0512517d66b9784673a3ee700e49777290f3bd3bad65f179');
+  assert.ok(DJ_LINES.length >= 182, String(DJ_LINES.length)); assert.ok(LINES_V3.length >= 60); assert.deepEqual(DJ_LINES.slice(BEFORE_V3), LINES_V3); assert.deepEqual(ALL_LINES, [...DJ_LINES, ...REACTIONS_V3]);
+  assert.equal(new Set(ALL_LINES.map((l) => l.id)).size, ALL_LINES.length); assert.equal(new Set(ALL_LINES.map((l) => l.text.replace(/[^가-힣0-9]/g, ''))).size, ALL_LINES.length);
+  for (const l of [...LINES_V3, ...REACTIONS_V3]) {
+    assert.ok(l.text.length >= 20 && l.text.length <= 42, l.text.length + ' ' + l.text); assert.match(l.text, /[.!?]$/, l.id);
+    assert.doesNotMatch(l.text, /\s\s|undefined|NaN|null|[A-Za-z]{5,}/, l.id); assert.doesNotMatch(l.text, /최고|최강|완벽|역대급|미쳤|대박|존나|씨발|개꿀/, l.id);
+  }
+});
+
+test('48. every word behind a line is understood as a station, a time, a sky, a place or a deed', () => {
+  const zones: string[] = ZONES.map((q) => q.id), spots: string[] = SPOTS.map((q) => q.id), feats = [...Object.keys(featsOf(null)), ...Object.keys(newFeatsOf(null))];
+  const all = [...zones, ...spots, ...feats, ...PARTS, ...SKIES, 'late', 'dry', 'flash']; assert.equal(new Set(all).size, all.length, 'no word has two meanings');
+  for (const l of ALL_LINES) {
+    if (l.zone) assert.ok(zones.includes(l.zone), l.id); if (l.spot) assert.ok(spots.includes(l.spot), l.id); if (l.feat) assert.ok(feats.includes(l.feat), l.id);
+    for (const p of l.parts ?? []) assert.ok(PARTS.includes(p), l.id); for (const k of l.sky ?? []) assert.ok(SKIES.includes(k), l.id); if (l.hours) assert.ok(l.hours[0] < l.hours[1] && l.hours[1] <= 1440, l.id);
+  }
+  assert.deepEqual(anyLine('patio_lamp'), { id: 'patio_lamp', text: words('patio_lamp'), kind: 'dj', channel: 2, spot: 'cafe_patio', parts: ['evening'], sky: ['clear', 'cloudy'] });
+  assert.deepEqual(anyLine('fair_band'), { id: 'fair_band', text: words('fair_band'), kind: 'flash', channel: 1, spot: 'minju_plaza', hours: [FAIR_OPENS_MIN, FAIR_CLOSES_MIN] });
+});
+
+test('49. every station talks about the new sights in its own way', () => {
+  const said = (channel: ChannelId): string => LINES_V3.filter((l) => l.channel === channel).map((l) => l.text).join('\n');
+  for (const word of ['동아리 박람회', '밴드', '호영회', '안암나눔', 'KU-BOT', '푸드트럭', '타임어택', '안암역 출구', '고려대역 출구', '통학', '6호선', '따릉이', '273번', '144번']) assert.ok(said(1).includes(word), 'KUBS ' + word);
+  for (const word of ['카페 테라스', '참살이길', '법후', '비 오는 날', '스마트 승차대', '막차', '시계탑', '밤']) assert.ok(said(2).includes(word), 'lo-fi ' + word);
+  for (const word of ['민주광장 응원단', '러닝 크루', '스프린트', '크림슨 푸드트럭', '캠퍼스', '박수', '머플러']) assert.ok(said(3).includes(word), 'cheering ' + word);
+  for (const c of [1, 2, 3] as ChannelId[]) assert.ok(LINES_V3.filter((l) => l.channel === c).length >= 15, String(c));
+  assert.ok(LINES_V3.every((l) => l.channel)); assert.ok(LINES_V3.filter((l) => l.channel === 3).every((l) => l.text.includes('!'))); assert.ok(LINES_V3.filter((l) => l.channel === 2).every((l) => !l.text.includes('!')));
+  // Every club has its tent mentioned.
+  for (const [kind, word] of Object.entries({ cheer: '응원단', band: '밴드', photo: '호영회', robotics: 'KU-BOT', volunteer: '안암나눔', goods: '굿즈' })) { assert.ok(BOOTH_TEXTS.find((q) => q.id === kind)!.name.includes(word), kind); assert.ok(LINES_V3.some((l) => l.text.includes(word)), word); }
+});
+
+test('50. numbers, prices, names and buses agree with the modules that own them', () => {
+  const n = (count: number): string => NUMERALS[count]!, won = (kind: string): string => STALL_SITES.find((q) => q.kind === kind)!.priceWon.toLocaleString('ko-KR') + '원';
+  assert.ok(words('fair_open').includes(n(BOOTH_COUNT) + ' 곳')); assert.ok(words('did_club_all').includes(n(BOOTH_COUNT) + ' 곳')); assert.ok(words('cheer_fair').includes(n(BOOTH_COUNT) + ' 곳'));
+  assert.ok(words('truck_two').includes(n(TRUCK_SITES.length) + ' 대')); assert.ok(words('run_open').includes(n(COURSES.length) + ' 코스')); assert.ok(words('patio_ten').includes(n(PATIO_SITES.length) + ' 곳'));
+  assert.ok(words('patio_four').includes(n(PATIO_SITES.filter((q) => q.district === 'chamsari').length) + ' 곳')); assert.ok(words('patio_law').includes(n(PATIO_SITES.filter((q) => q.district === 'beophu').length) + ' 곳'));
+  assert.ok(words('anam_exits').includes(n(EXIT_SITES.filter((q) => q.station === 'anam').length) + ' 곳')); assert.ok(words('ku_exits').includes(n(EXIT_SITES.filter((q) => q.station === 'korea_univ').length) + ' 곳'));
+  assert.ok(words('bike_six').includes(n(BIKE_STATIONS.length) + ' 곳') && words('bike_six').includes(n(BIKES_PER_STATION) + ' 대')); assert.ok(words('bike_gate').includes(BIKE_STATIONS.find((q) => q.id === 'main_gate')!.number));
+  assert.ok(words('toast_price').includes(won('toast'))); assert.ok(words('tent_price').includes(won('tent')));
+  for (const c of COURSES) assert.equal(words('run_' + c.id), `${c.name}, ${c.place}에서 ${c.lengthM}미터입니다.`);
+  const course = (id: string): (typeof COURSES)[number] => COURSES.find((c) => c.id === id)!;
+  assert.ok(words('cheer_gold').includes(course('plaza_loop').goldS + '초')); assert.equal(starsOf(course('plaza_loop'), course('plaza_loop').goldS * 10), 3); assert.ok(words('cheer_trail').includes(course('squirrel_trail').lengthM + '미터')); assert.ok(words('cheer_street').includes(course('anam_street_run').lengthM + '미터'));
+  for (const id of ['cheer_stars', 'did_run_all', 'did_ace_cheer']) assert.ok(words(id).includes(n(COURSES.length * 3) + ' 개'), id); for (const id of ['did_run_all', 'did_ace_cheer']) assert.ok(words(id).includes(ACE_TITLE), id);
+
+  // Buses: the kind and the number are those on the signs, the colour is the one that is painted there, and the line halts where the host says.
+  const stops = (id: string): string[] => linesAt(SHELTER_SITES.find((q) => q.id === id)!).map((l) => l.id), rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const { seoul_273: green, seoul_144: blue } = LINE_SIGNS, [r1, g1, b1] = rgb(green.colour) as [number, number, number], [r2, g2, b2] = rgb(blue.colour) as [number, number, number];
+  assert.ok(g1 > r1 && g1 > b1, 'green'); assert.ok(b2 > r2 && b2 > g2, 'blue'); assert.deepEqual([green.number, green.kind, blue.number, blue.kind], ['273', '지선', '144', '간선']);
+  assert.equal(words('bus_colours'), `초록 ${green.kind} ${green.number}번은 안암역, 파랑 ${blue.kind} ${blue.number}번은 안암오거리입니다.`); assert.ok(words('ku_bus').includes(`초록 ${green.kind} ${green.number}번`));
+  assert.ok(stops('anam_station').includes('seoul_273') && stops('korea_univ_station').includes('seoul_273') && stops('anam_ogeori').includes('seoul_144')); assert.ok(!stops('korea_univ_station').includes('seoul_144'));
+  for (const l of ALL_LINES) { if (/273번/.test(l.text)) assert.doesNotMatch(l.text, /간선 273|파랑 지선|파랑 273/, l.id); if (/144번/.test(l.text)) assert.doesNotMatch(l.text, /지선 144|초록 간선|초록 144/, l.id); }
+});
+
+test('51. the new places lie exactly where their modules put them', () => {
+  const spot = (id: SpotId) => SPOTS.find((q) => q.id === id)!, xz = (list: readonly { x: number; z: number }[]): number[][] => list.map((q) => [q.x, q.z]);
+  assert.deepEqual(spot('club_fair').at, xz(BOOTH_SITES)); assert.deepEqual(spot('cafe_patio').at, xz(PATIO_SITES)); assert.deepEqual(spot('bike_station').at, xz(BIKE_STATIONS)); assert.deepEqual(spot('run_start').at, COURSES.map((c) => c.start));
+  assert.deepEqual(spot('ku_station').at, xz(EXIT_SITES.filter((q) => q.station === 'korea_univ').map((q) => q.stairs))); assert.deepEqual([...spot('truck_minju').at, ...spot('truck_hana').at], xz(TRUCK_SITES)); assert.deepEqual(TRUCK_SITES.map((q) => q.zone), ['minju_plaza', 'hana_square']);
+  for (const q of SPOTS) for (const [x, z] of q.at) { assert.ok(spotsAt(x, z, true).includes(q.id), q.id); assert.ok(!spotsAt(x + q.radius + 900, z + 2000, true).includes(q.id), q.id); }
+  // The lines that name a plaza are told on that plaza.
+  for (const b of BOOTH_SITES.filter((q) => q.zone === 'minju_plaza')) assert.ok(spotsAt(b.x, b.z, false).includes('minju_plaza'), b.id); for (const b of BOOTH_SITES.filter((q) => q.zone === 'main_hall')) assert.equal(zoneAt(b.x, b.z)?.id, 'main_hall', b.id);
+  for (const q of EXIT_SITES.filter((e) => e.station === 'anam' && e.exit <= 2)) assert.ok(spotsAt(q.stairs.x, q.stairs.z, false).includes('anam_station'), q.id); assert.equal(zoneAt(TRUCK_SITES[1]!.x, TRUCK_SITES[1]!.z)?.id, 'science');
+});
+
+test('52. the fair is only talked about while it is open, terraces not in the rain, and the last train only at night', () => {
+  const every = SPOTS.map((q) => q.id), told = (id: string, clock: number, sky: Sky = 'clear'): boolean => { const l = anyLine(id)!; return fits(l, { channel: l.channel ?? 1, part: dayPartOf(clock), sky, zone: l.zone ?? null, clock, spots: every }); };
+  for (const l of LINES_V3.filter((q) => /부스|박람회/.test(q.text) && q.id !== 'fair_over')) assert.deepEqual([FAIR_OPENS_MIN - 1, FAIR_OPENS_MIN, FAIR_CLOSES_MIN - 1, FAIR_CLOSES_MIN].map((m) => told(l.id, m)), [false, true, true, false], l.id);
+  assert.deepEqual([FAIR_CLOSES_MIN - 1, FAIR_CLOSES_MIN, 1439, 0].map((m) => told('fair_over', m)), [false, true, true, false]);
+  for (const id of ['last_train', 'last_anam', 'last_ku']) assert.deepEqual([1319, 1320, 1439, 0, 720].map((m) => told(id, m)), [false, true, true, false, false], id);
+  for (const id of ['patio_ten', 'patio_ice', 'patio_four', 'patio_law']) { assert.ok(told(id, 900), id); assert.ok(!told(id, 900, 'rain'), id); assert.ok(!told(id, 180), id); }
+  for (const id of ['patio_wet', 'rain_cup', 'rain_glass', 'rain_roof']) { assert.ok(told(id, 900, 'rain'), id); assert.ok(!told(id, 900), id); }
+  // Twelve hours of a fair are not as special as the few minutes of a sunset, so other talks keep their share.
+  let fair = 0; for (let i = 0; i < 200; i++) if (new LinePicker(seq(i + 1)).pick(at({ clock: 900 }))!.id === 'fair_open') fair++; assert.ok(fair > 0 && fair < 40, String(fair));
+});
+
+test('53. club fair and running club are counted by their own keys', () => {
+  assert.deepEqual(newFeatsOf(null), { club: 0, club_all: 0, run3: 0, run_all: 0 }); assert.deepEqual(newFeatsOf({ [VISITED_KEY]: 1 }), { club: 1, club_all: 0, run3: 0, run_all: 0 });
+  assert.deepEqual([newFeatsOf({ [VISITED_KEY]: ALL_VISITED - 1 }).club, newFeatsOf({ [VISITED_KEY]: ALL_VISITED - 1 }).club_all], [BOOTH_COUNT - 1, 0]); assert.deepEqual([newFeatsOf({ [VISITED_KEY]: ALL_VISITED }).club, newFeatsOf({ [VISITED_KEY]: ALL_VISITED }).club_all], [BOOTH_COUNT, 1]);
+  for (const c of COURSES) assert.deepEqual([c.goldS * 10, c.goldS * 10 + 1, c.bronzeS * 10].map((v) => newFeatsOf({ [runKey(c.id)]: v }).run3), [1, 0, 0], c.id);
+  assert.deepEqual([0, 1, 2, 3].map((n) => newFeatsOf(golds(n)).run3), [0, 1, 2, 3]); assert.equal(newFeatsOf(golds(3)).run_all, 0, 'the title comes with its own key'); assert.deepEqual(newFeatsOf({ ...golds(3), [COMPLETE_KEY]: 1 }), { club: 0, club_all: 0, run3: 3, run_all: 1 });
+  // The speed cameras have a record key and a complete key as well.
+  assert.equal(newFeatsOf(everything()).run3, 0); assert.equal(newFeatsOf({ 'speedtrap.complete': 1 }).run_all, 0); assert.ok(Object.values(featsOf({ ...golds(3), [COMPLETE_KEY]: 1, [VISITED_KEY]: ALL_VISITED })).every((v) => v === 0));
+});
+
+test('54. each new deed is answered on every station, and all answers are heard', () => {
+  for (const id of NEW_FEATS) assert.ok(REACTIONS_V3.some((l) => l.feat === id && !l.channel && !l.parts && !l.sky && !l.zone && !l.spot && !l.hours), id);
+  const heard = new Set<string>(), feats = new Set(NEW_FEATS);
+  for (const channel of [1, 2, 3] as ChannelId[]) { const picker = new LinePicker(seq(channel)), m = at({ channel, feats, fresh: feats }); for (let i = 0; i < 60; i++) { const l = picker.pick(m)!; assert.ok(fits(l, m)); picker.remember(l); heard.add(l.id); } }
+  assert.deepEqual(REACTIONS_V3.filter((l) => !heard.has(l.id)).map((l) => l.id), []); for (const l of REACTIONS_V3) { assert.equal(fits(l, at({ channel: l.channel ?? 1 })), false, 'nothing is known'); assert.equal(fits(l, at({ channel: l.channel ?? 1, feats: new Set<FeatId>(['snack']) })), false); }
+});
+
+test('55. damaged values of the fair and the running club count as nothing done', () => {
+  const keys = [VISITED_KEY, COMPLETE_KEY, ...COURSES.map((c) => runKey(c.id))]; for (const p of [undefined, 7, 'save', [], true, Object.create(null)]) assert.ok(Object.values(newFeatsOf(p)).every((n) => n === 0));
+  for (const v of [NaN, Infinity, -Infinity, -1, 0, 0.5, 1e300, '1', '3', null, undefined, {}, [], [1], true, 5n, Symbol('x')]) assert.ok(Object.values(newFeatsOf(Object.fromEntries(keys.map((k) => [k, v])))).every((n) => n === 0), String(v));
+  assert.equal(newFeatsOf({ [VISITED_KEY]: ALL_VISITED + 1 }).club, 0); assert.equal(newFeatsOf({ [VISITED_KEY]: 1.5 }).club, 0); assert.equal(newFeatsOf({ [COMPLETE_KEY]: 2 }).run_all, 0);
+});
+
+test('56. a first tent, the last tent, three stars and the title are news once, and an old save is not', () => {
+  const log = new FeatLog(), fresh = (progress: Record<string, number>): FeatId[] => { log.look(progress); const ids = [...log.fresh]; for (const id of ids) log.spoken(id); return ids; };
+  assert.deepEqual(fresh({}), []); assert.deepEqual(fresh({ [VISITED_KEY]: 1 }), ['club']); assert.deepEqual(fresh({ [VISITED_KEY]: 1 }), []); assert.deepEqual(fresh({ [VISITED_KEY]: ALL_VISITED }), ['club', 'club_all']);
+  const save = { [VISITED_KEY]: ALL_VISITED }; assert.deepEqual(fresh({ ...save, [runKey(COURSES[0]!.id)]: COURSES[0]!.bronzeS * 10 }), [], 'one star'); assert.deepEqual(fresh({ ...save, ...golds(1) }), ['run3']); assert.deepEqual(fresh({ ...save, ...golds(3), [COMPLETE_KEY]: 1 }), ['run3', 'run_all']);
+  log.reset(); assert.deepEqual(fresh({ ...save, ...golds(3), [COMPLETE_KEY]: 1 }), [], 'another save'); assert.ok(NEW_FEATS.every((id) => log.done.has(id)));
+});
+
+test('57. in a running game the host answers to the fair and to the running club, and writes nothing', () => rig((r) => {
+  const game = play(r.w.s, {}); let talks = 0; const said: string[] = [];
+  const answered = (id: FeatId, change: Record<string, number>): void => { said.length = 0; Object.assign(game.g.progress, change); const saved = structuredClone(game.g.progress); r.run(COOLDOWN_MAX_S * 4, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; said.push(r.stats.lastLine!); } }); assert.ok(said.some((l) => anyLine(l)?.feat === id), id + ': ' + said.join()); assert.deepEqual(game.g.progress, saved); };
+  r.w.env.clockMinutes = 15 * 60 + 20; r.w.enter(); r.run(10); talks = r.stats.talks;
+  answered('club', { [VISITED_KEY]: 1 }); answered('club_all', { [VISITED_KEY]: ALL_VISITED }); answered('run3', golds(1)); answered('run_all', { ...golds(3), [COMPLETE_KEY]: 1 });
+}));
+
+test('58. the new places are named by the host when the player is there', () => rig((r) => {
+  const told = (seconds: number): DjLine[] => { const said: DjLine[] = []; let talks = r.stats.talks; r.run(seconds, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; said.push(anyLine(r.stats.lastLine)!); } }); return said; };
+  r.w.env.clockMinutes = 15 * 60 + 20; r.p.key('BracketRight');
+  for (const [id, p] of [['club_fair', BOOTH_SITES[5]!], ['truck_hana', TRUCK_SITES[1]!], ['ku_station', EXIT_SITES.find((q) => q.id === 'korea_univ_3')!.stairs], ['cafe_patio', PATIO_SITES[9]!], ['bike_station', BIKE_STATIONS[4]!]] as const) {
+    r.w.goto(p.x, p.z); let found = false; for (let i = 0; i < 3 && !found; i++) { found = told(300).some((l) => l.spot === id); r.p.key('BracketLeft'); } assert.ok(found, id);
+  }
+}));
+
+test('59. the same game hears the same talks, without Math.random and Date.now, and reads the save once', async () => {
+  const before = { ...radioState.now }, random = Math.random, now = Date.now, tours: string[][] = [];
+  try {
+    for (let n = 0; n < 2; n++) {
+      const w = world({ [VISITED_KEY]: ALL_VISITED, ...golds(3), [COMPLETE_KEY]: 1 }), read = w.s.save.read; let reads = 0, talks = 0; const said: string[] = [];
+      (w.s.save as { read: () => unknown }).read = () => { reads++; return read(); }; const m = createModule(w.s); Math.random = Date.now = () => { throw new Error('not in here'); };
+      await m.init(); w.enter(); const stats = w.s.scene.userData.anamFmDjStats as AnamFmDjStats;
+      for (let i = 0; i < 24_000; i++) { if (i % 2000 === 0) { const p = SPOTS[(i / 2000) % SPOTS.length]!.at[0]!; w.goto(p[0], p[1]); } m.frame!.ui!({ frameDt: 0.05, alpha: 0, tick: i }); if (stats.talks !== talks) { talks = stats.talks; said.push(stats.lastLine!); } }
+      m.dispose(); Math.random = random; Date.now = now; assert.equal(reads, 1); tours.push(said);
+    }
+  } finally { Math.random = random; Date.now = now; radioState.set(before); }
+  assert.ok(tours[0]!.length >= 20); assert.deepEqual(tours[0], tours[1]); assert.ok(tours[0]!.some((id) => NEW_FEATS.includes(anyLine(id)?.feat as FeatId)), 'an old deed is mentioned now and then');
+});
+
+test('60. a frame without a talk makes no objects', () => {
+  // In a process of its own, because the other tests change how the engine compiles the frame. So little time passes that the host never speaks.
+  const script = `
+    const { createAnamFmDj } = await import(process.argv[1] + 'src/audio/anam_fm_dj/index.ts'), { emptyHud } = await import(process.argv[1] + 'src/contracts/hud.ts');
+    const me = { archetype: 'player', position: { x: -134, y: 0, z: -93 }, vehicle: 2 }, ride = { archetype: 'sedan', position: me.position, vehicle: null }, hud = emptyHud(); hud.screen = 'playing';
+    const s = { environment: { clockMinutes: 900, weather: 'clear', rain: 0, wetness: 0, night: 0 }, hud, input: { context: 'foot' }, scene: { userData: {}, children: [] }, events: { on: () => () => {} }, entities: { playerId: 1, get: (id) => (id === 1 ? me : ride) }, save: { read: () => ({ status: 'empty' }) } };
+    const m = createAnamFmDj(s, { createContext: () => null, startImmediately: true }), step = { frameDt: 1e-6, alpha: 0, tick: 0 }; await m.init();
+    const run = (n) => { const from = process.memoryUsage().heapUsed; for (let i = 0; i < n; i++) m.frame.ui(step); return (process.memoryUsage().heapUsed - from) / n; };
+    run(50000); const each = Array.from({ length: 11 }, () => run(10000)).sort((a, b) => a - b); console.log(JSON.stringify({ bytes: each[5], heard: s.scene.userData.anamFmDjStats.heard, zone: s.scene.userData.anamFmDjStats.zone }));`;
+  const { bytes, heard, zone } = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, ROOT], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) as { bytes: number; heard: boolean; zone: string };
+  // A few numbers that the engine keeps on the heap. One small object for each zone or frame would be far more.
+  assert.deepEqual([heard, zone], [true, 'main_hall']); assert.ok(bytes <= 100, bytes + ' bytes in a frame');
+});
+
+test('61. a tour of the new places with broken values stays finite, and dispose() leaves nothing behind', async () => {
+  await rig((r) => {
+    const game = play(r.w.s, {}); r.w.enter(); let i = 0; const deeds = [{ [VISITED_KEY]: NaN }, { [VISITED_KEY]: ALL_VISITED }, golds(2), { [COMPLETE_KEY]: -1 }, { ...golds(3), [COMPLETE_KEY]: 1 }];
+    r.run(400, () => { if (i % 500 === 0) { const p = SPOTS[(7 + i / 500) % SPOTS.length]!.at[0]!; r.w.goto(p[0], p[1]); Object.assign(game.g.progress, deeds[(i / 500) % deeds.length]); } if (i % 1700 === 0) r.p.key('BracketRight'); i++; });
+    assert.ok(r.stats.talks >= 7); for (const n of r.a.nodes) for (const p of n.params) assert.ok(Number.isFinite(p.last) && Number.isFinite(p.value), p.name);
+    r.m.dispose(); r.m.dispose(); assert.equal(alive(r.a).length, 0); assert.equal(r.a.nodes.filter((n) => n.connected).length, 0); assert.deepEqual([r.p.count(), r.w.handlers(), r.p.ui.children.length, r.p.head.children.length], [0, 0, 0, 0]); assert.equal(r.w.s.scene.userData.anamFmDjStats, undefined);
+  });
+});

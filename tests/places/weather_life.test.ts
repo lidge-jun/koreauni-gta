@@ -472,5 +472,5 @@ test('21. fitPlane finds a sloping plane and reports what sticks out', () => {
 test('22. src/app/modules.ts registers weatherLife right after nightCampus', () => {
   const modules = readFileSync(new URL('src/app/modules.ts', ROOT), 'utf8');
   assert.match(modules, /^import \{ createModule as weatherLife \} from '\.\.\/places\/weather_life\/module\.ts';$/m);
-  assert.match(modules, /nightCampus,(?: campusFestival,)?(?: campusClubFair,)? weatherLife,/);
+  assert.match(modules, /nightCampus,(?: campusFestival,)?(?: campusClubFair,)?(?: campusCatShelters,)? weatherLife,/);
 });
