@@ -13,7 +13,9 @@ import type { HudState } from '../../src/contracts/hud.ts';
 import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
 import { BEST_STREAK_KEY, DONE_KEY } from '../../src/gameplay/anam_delivery_express/catalog.ts';
+import { COMPLETE_KEY as DRIFT_COMPLETE, COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, recordKey as driftKey, TOTAL_STARS as DRIFT_STARS } from '../../src/gameplay/anam_drift_zones/catalog.ts';
 import { COMPLETE_KEY, recordKey, SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { ALL_FOUND, COMPLETE_TITLE as TIGER_TITLE, FOUND_KEY, TIGER_SITES, TIGER_TOTAL } from '../../src/gameplay/campus_hidden_tigers/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { COURSES, recordKey as runKey } from '../../src/gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
@@ -25,7 +27,7 @@ import { FED_KEY } from '../../src/places/campus_cat_shelters/sites.ts';
 import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
 import { READ_KEY as HISTORY_KEY } from '../../src/places/campus_history_walk/sites.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT } from '../../src/places/campus_viewpoints/sites.ts';
-import { campusActivities, campusCulture, campusFair, campusOutings, campusRunClub, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
+import { campusActivities, campusCulture, campusFair, campusOutings, campusRunClub, campusTrophies, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
 import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
 import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
 import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
@@ -678,5 +680,79 @@ test('tab: one look at the progress still reads the saved game once', async () =
   const before = t.reads();
   t.frame(1);
   assert.equal(t.reads() - before, 1);
+  t.mod.dispose();
+});
+
+// ---- V7: golden tigers and drift zones
+
+const NO_TROPHIES = { tigers: { count: 0, total: 10, title: null }, drift: { stars: 0, total: 12, title: null } };
+/** Records that give each zone that many stars. */
+const drifts = (...stars: number[]): Record<string, number> => Object.fromEntries(stars.map((n, i) => { const z = DRIFT_ZONES[i]!; return [driftKey(z.id), n === 0 ? z.goals[0] - 1 : z.goals[n - 1]!]; }));
+
+test('trophies: counts the golden tigers that were found, and only all ten give the title', () => {
+  assert.deepEqual([FOUND_KEY, TIGER_TOTAL, TIGER_TITLE], ['tigers.found', 10, '고대 황금호랑이 수호자']);
+  assert.deepEqual(campusTrophies({}), NO_TROPHIES);
+  for (let n = 0; n <= 10; n++) assert.deepEqual(campusTrophies({ [FOUND_KEY]: (1 << n) - 1 }), { ...NO_TROPHIES, tigers: { count: n, total: 10, title: n === 10 ? TIGER_TITLE : null } });
+  for (let i = 0; i < 10; i++) assert.deepEqual(campusTrophies({ [FOUND_KEY]: ALL_FOUND & ~(1 << i) }).tigers, { count: 9, total: 10, title: null });
+});
+
+test('trophies: adds up the stars of the best drifts, and only all twelve give the title', () => {
+  assert.deepEqual([DRIFT_ZONES.length, DRIFT_STARS, DRIFT_TITLE], [4, 12, '안암 드리프트 킹']);
+  for (const [i, z] of DRIFT_ZONES.entries()) for (const [n, goal] of z.goals.entries()) {
+    assert.equal(campusTrophies({ [driftKey(z.id)]: goal }).drift.stars, n + 1, z.id);
+    assert.equal(campusTrophies({ [driftKey(z.id)]: goal - 1 }).drift.stars, n, z.id);
+    assert.deepEqual(campusTrophies({ ...drifts(3, 3, 3, 3), [driftKey(DRIFT_ZONES[i]!.id)]: goal }).drift, { stars: 10 + n, total: 12, title: n === 2 ? DRIFT_TITLE : null });
+  }
+  assert.deepEqual(campusTrophies({ [DRIFT_COMPLETE]: 1 }), NO_TROPHIES, 'the bonus is no record of a zone');
+});
+
+test('trophies: values that no game could have written, and a save that cannot be read, count as nothing and spoil nothing else', () => {
+  const good = { [FOUND_KEY]: 0b111, ...drifts(3, 2, 1, 0) }, want = campusTrophies(good);
+  assert.deepEqual([want.tigers.count, want.drift.stars], [3, 6]);
+  for (const bad of [...NOT_NUMBERS.filter((v) => v !== 1.5), true as unknown as number]) {
+    assert.deepEqual(campusTrophies({ ...good, [FOUND_KEY]: bad }), { ...want, tigers: NO_TROPHIES.tigers }, String(bad));
+    assert.deepEqual(campusTrophies({ ...good, [driftKey('gaeunsa_hairpin')]: bad }), { ...want, drift: { ...want.drift, stars: 3 } }, String(bad));
+  }
+  for (const mask of [ALL_FOUND + 1, 1.5]) assert.equal(campusTrophies({ [FOUND_KEY]: mask }).tigers.count, 0, String(mask));
+  const { s, store } = world(), hub = new CampusHub(s);
+  assert.deepEqual(campusTrophies(hub.saved()), NO_TROPHIES);
+  store(good);
+  assert.deepEqual(campusTrophies(hub.saved()), want);
+  Object.assign(s.save, { read: () => { throw new Error('storage is blocked'); } });
+  assert.deepEqual(campusTrophies(hub.saved()), NO_TROPHIES);
+});
+
+test('trophies: the other summaries keep their form and do not look at them', () => {
+  const saved = { [FOUND_KEY]: ALL_FOUND, ...drifts(3, 3, 3, 3) }, others = (v: Record<string, number>): object[] => [campusActivities(v), campusOutings(v), campusFair(v), campusRunClub(v), campusCulture(v)];
+  assert.deepEqual(others(saved), others({}));
+  assert.deepEqual(others({}).map((v) => Object.keys(v)), [['boards', 'stalls', 'speed'], ['shuttle', 'views', 'quiz'], ['booths'], ['runs'], ['history', 'busking', 'cats', 'delivery']]);
+});
+
+test('tab: shows golden tigers and drift zones on one line each, their titles only when all is won, and never where a tiger hides', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const nodes = (): El[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')), lines = (): string[] => nodes().map((e) => e.children.map((c) => c.textContent).join(' ')), mine = (): string[] => lines().slice(-14, -12);
+  const titles = (): string[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-note') && e.textContent.startsWith('칭호 ')).map((e) => e.textContent);
+  const before = nodes(), at = t.reads();
+  assert.deepEqual(mine(), ['황금 호랑이 상 0 / 10', '안암 드리프트 존 0 / 12★']);
+  assert.match(lines().at(-12)!, /^고대 120년 역사 산책/);
+  assert.deepEqual(titles(), []);
+  t.store({ [FOUND_KEY]: 0b10_1001_0111, ...drifts(3, 0, 2, 1), 'boards.read': 1 });
+  t.frame(1);
+  assert.equal(t.reads() - at, 1);
+  assert.deepEqual(mine(), ['황금 호랑이 상 6 / 10', '안암 드리프트 존 6 / 12★']);
+  assert.ok(lines().includes('고대 게시판 열람 1 / 8'));
+  assert.deepEqual(titles(), []);
+  for (const site of TIGER_SITES) assert.ok(!t.one('.pa-campus').textContent.includes(site.name), site.name);
+  t.store({ [FOUND_KEY]: ALL_FOUND, ...drifts(3, 3, 3, 2) });
+  t.frame(1);
+  assert.deepEqual([mine(), titles()], [['황금 호랑이 상 10 / 10', '안암 드리프트 존 11 / 12★'], ['칭호 고대 황금호랑이 수호자']]);
+  t.store({ [FOUND_KEY]: ALL_FOUND, ...drifts(3, 3, 3, 3) });
+  t.frame(1);
+  assert.deepEqual([mine(), titles()], [['황금 호랑이 상 10 / 10', '안암 드리프트 존 12 / 12★'], ['칭호 고대 황금호랑이 수호자', '칭호 안암 드리프트 킹']]);
+  t.store({ [FOUND_KEY]: NaN, [driftKey('beophu_s_curve')]: -1 });
+  t.frame(1);
+  assert.deepEqual([mine(), titles()], [['황금 호랑이 상 0 / 10', '안암 드리프트 존 0 / 12★'], []]);
+  assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|null|-\d/);
+  assert.deepEqual(nodes(), before, 'the lines are written again and never rebuilt');
   t.mod.dispose();
 });

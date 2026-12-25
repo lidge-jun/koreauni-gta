@@ -2,8 +2,10 @@ import { cue } from '../../audio/cues.ts';
 import type { Weather } from '../../contracts/environment.ts';
 import type { Services } from '../../contracts/loop.ts';
 import { BEST_STREAK_KEY, countOf, DONE_KEY } from '../../gameplay/anam_delivery_express/catalog.ts';
+import { COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, recordKey as driftKey, recordOf as driftRecord, starsOf as driftStars, TOTAL_STARS as DRIFT_STAR_TOTAL } from '../../gameplay/anam_drift_zones/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } from '../../gameplay/anam_speed_traps/catalog.ts';
 import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
+import { COMPLETE_TITLE as TIGER_TITLE, countOf as countTigers, FOUND_KEY as TIGERS_KEY, maskOf as tigerMask, TIGER_TOTAL } from '../../gameplay/campus_hidden_tigers/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
 import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
 import { COURSES, recordKey as runKey, recordOf, STAR_WON, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
@@ -90,6 +92,12 @@ export interface CampusCulture {
   readonly delivery: { readonly done: number; readonly bestStreak: number };
 }
 
+export interface CampusTrophies {
+  /** Golden statues found. How many are left says nothing about where they stand. */
+  readonly tigers: { readonly count: number; readonly total: number; readonly title: string | null };
+  readonly drift: { readonly stars: number; readonly total: number; readonly title: string | null };
+}
+
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /** Boards, food stalls and speed cameras. All of it is in the saved game, so it does not matter whether their modules are there. */
@@ -142,6 +150,17 @@ export function campusCulture(saved: Saved): CampusCulture {
     busking: { count: countTipped(tippedMask(saved[TIPPED_KEY])), total: STAGE_COUNT },
     cats: { count: countFed(fedMask(saved[FED_KEY])), total: SHELTER_COUNT },
     delivery: { done: tally(saved[DONE_KEY]), bestStreak: tally(saved[BEST_STREAK_KEY]) },
+  };
+}
+
+/** Golden tiger statues and the stars of the drift zones, read from the saved game in the same way. Each gives its title once nothing is left to win. */
+export function campusTrophies(saved: Saved): CampusTrophies {
+  const count = countTigers(tigerMask(saved[TIGERS_KEY]));
+  let stars = 0;
+  for (const zone of DRIFT_ZONES) stars += driftStars(zone, driftRecord(saved[driftKey(zone.id)]));
+  return {
+    tigers: { count, total: TIGER_TOTAL, title: count === TIGER_TOTAL ? TIGER_TITLE : null },
+    drift: { stars, total: DRIFT_STAR_TOTAL, title: stars === DRIFT_STAR_TOTAL ? DRIFT_TITLE : null },
   };
 }
 
@@ -276,6 +295,10 @@ export class CampusPanel {
   readonly #codex: Meter;
   readonly #photos = new Meter('안암 12경');
   readonly #badges: Meter;
+  readonly #tigers = new Cell(h('span.pa-campus-count', null));
+  readonly #tigerTitle = new Cell(h('p.pa-campus-note', null));
+  readonly #drift = new Cell(h('span.pa-campus-count', null));
+  readonly #driftTitle = new Cell(h('p.pa-campus-note', null));
   readonly #history = new Cell(h('span.pa-campus-count', null));
   readonly #busking = new Cell(h('span.pa-campus-count', null));
   readonly #cats = new Cell(h('span.pa-campus-count', null));
@@ -320,6 +343,7 @@ export class CampusPanel {
       h('section', { 'aria-label': '고대 생활 현황' },
         h('h3', null, '고대 생활 현황'),
         this.#codex.root, this.#photos.root, this.#badges.root,
+        h('div.pa-campus-row', null, line('황금 호랑이 상', this.#tigers), this.#tigerTitle.el, line('안암 드리프트 존', this.#drift), this.#driftTitle.el),
         h('div.pa-campus-row', null, line('고대 120년 역사 산책', this.#history), line('어쿠스틱 버스킹 응원', this.#busking), line('고양이 급식소 돌봄', this.#cats), line('안암 배달 알바', this.#delivery)),
         h('div.pa-campus-row', null, line('러닝 크루 타임어택', this.#runs), line('동아리 박람회', this.#booths), line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed),
           line('고대 순환 셔틀', this.#shuttle), line('캠퍼스 전망대', this.#views), line('고대 상식 퀴즈', this.#quiz)),
@@ -368,12 +392,17 @@ export class CampusPanel {
     const { booths } = campusFair(saved);
     const { runs } = campusRunClub(saved);
     const { history, busking, cats, delivery } = campusCulture(saved);
+    const { tigers, drift } = campusTrophies(saved);
     this.#codex.set(codex.count, codex.total);
     this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
     this.#openCodex.disabled = !codex.connected;
     this.#photos.set(photos.count, photos.total);
     this.#badges.set(badges.count, badges.total);
     this.#hint.text(badges.nearestZone ? '가까운 배지: ' + badges.nearestZone + ' 방면' : badges.count >= badges.total ? '배지를 모두 찾았습니다' : '');
+    this.#tigers.text(tigers.count + ' / ' + tigers.total);
+    this.#tigerTitle.text(tigers.title ? '칭호 ' + tigers.title : '');
+    this.#drift.text(drift.stars + ' / ' + drift.total + '★');
+    this.#driftTitle.text(drift.title ? '칭호 ' + drift.title : '');
     this.#history.text(history.count + ' / ' + history.total);
     this.#busking.text(busking.count + ' / ' + busking.total);
     this.#cats.text(cats.count + ' / ' + cats.total);

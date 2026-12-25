@@ -3,12 +3,14 @@
  * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, the places for jobs and sports, the stops of
  * the campus shuttle that can be ridden, the viewpoints, the places of the quiz, the tents of the club fair, the public bike stations,
  * the café terraces, the starts of the running club, the crimson food trucks, the panels of the history walk, the stages of the buskers,
- * the cat shelters and the pickup places of the delivery job.
+ * the cat shelters, the pickup places of the delivery job, the drift zones, the sports grounds, the coffee kiosks and the payphones.
+ * The golden tiger statues of campus_hidden_tigers are left out on purpose. They are hidden, and a mark would give them away.
  * No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
  */
 import type { SavePort } from '../contracts/save.ts';
 import type { WorldQuery } from '../contracts/world.ts';
 import { BEST_STREAK_KEY, countOf, DONE_KEY, PICKUP_HUBS } from '../gameplay/anam_delivery_express/catalog.ts';
+import { DRIFT_ZONES, MAX_STARS as DRIFT_STARS, recordKey as driftKey, recordOf as driftRecord, starsOf as driftStars } from '../gameplay/anam_drift_zones/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor } from '../gameplay/anam_speed_traps/catalog.ts';
 import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, START_TEXT, STUDY_KEY, type JobKind } from '../gameplay/campus_jobs/catalog.ts';
 import { countSolved, PROMPT_TEXT as QUIZ_PROMPT, QUESTION_COUNT, QUIZ_SPOTS, readMask as solvedMask, SOLVED_KEY } from '../gameplay/campus_quiz/catalog.ts';
@@ -18,6 +20,7 @@ import { HOOPS, SPORT_SPOTS, SPRINT, STAIRS, type SportSpot } from '../gameplay/
 import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
 import { DISTRICT_LABELS, PATIO_SITES, type PatioSite } from '../places/anam_cafe_patios/sites.ts';
 import { STALL_SITES, TASTED_KEY, tastedMask, won } from '../places/anam_food_stalls/sites.ts';
+import { KIOSK_SITES, PAYPHONE_SITES } from '../places/anam_v4_props_b2/sites.ts';
 import { BIKE_STATIONS } from '../places/campus_bike_stations/sites.ts';
 import { BOARD_SITES, READ_KEY, readMask } from '../places/campus_boards/sites.ts';
 import { BUSK_FROM_MIN, BUSK_TO_MIN, BUSKING_SITES, TIPPED_KEY, tippedMask } from '../places/campus_busking/sites.ts';
@@ -28,6 +31,7 @@ import { BOOTH_SITES, VISITED_KEY, visitedMask } from '../places/campus_club_fai
 import { HISTORY_SITES, READ_KEY as HISTORY_KEY, readMask as historyMask } from '../places/campus_history_walk/sites.ts';
 import { HISTORY_STORIES } from '../places/campus_history_walk/stories.ts';
 import { MODULE_NAME as MONUMENTS, MONUMENT_418_SITE } from '../places/campus_monuments/sites.ts';
+import { PROP_SITES as SPORT_SITES } from '../places/campus_sports_craft/sites.ts';
 import { LINES } from '../places/campus_transit/routes.ts';
 import { LOOK_PROMPT, SEEN_KEY, seenMask, VIEW_SITES } from '../places/campus_viewpoints/sites.ts';
 import { TRUCK_SITES, type PropZone } from '../places/ku_signature_props/sites.ts';
@@ -35,7 +39,7 @@ import type { StationId } from '../places/landmark_craft/subway_exits.ts';
 import { clock } from './format.ts';
 
 export type PoiGroup = 'photo12' | 'transit' | 'night' | 'campus';
-export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio' | 'runclub' | 'truck' | 'history' | 'busking' | 'cat' | 'delivery';
+export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio' | 'runclub' | 'truck' | 'history' | 'busking' | 'cat' | 'delivery' | 'drift' | 'arena' | 'coffee' | 'payphone';
 export interface MapPoi {
   readonly id: string; readonly group: PoiGroup; readonly kind: PoiKind;
   readonly name: string; /** second line in the list */ readonly note: string;
@@ -95,7 +99,7 @@ const JOBS: Readonly<Record<JobKind, { kind: PoiKind; note: string; words: reado
 };
 const stallId = (id: string): string => `stall_${id}`, trapId = (id: string): string => `speedtrap_${id}`, boardId = (id: string): string => `board_${id}`, jobId = (id: string): string => `job_${id}`, pressId = (id: string): string => `press_${id}`, sportId = (id: string): string => `sport_${id}`;
 const rideId = (id: string): string => `shuttle_${id}`, viewId = (id: string): string => `view_${id}`, quizId = (id: string): string => `quiz_${id}`, clubId = (id: string): string => `club_${id}`, bikeId = (id: string): string => `bike_${id}`, runId = (id: string): string => `runclub_${id}`;
-const historyId = (id: string): string => `history_${id}`, buskingId = (id: string): string => `busking_${id}`, catId = (id: string): string => `cat_${id}`, deliveryId = (id: string): string => `delivery_${id}`;
+const historyId = (id: string): string => `history_${id}`, buskingId = (id: string): string => `busking_${id}`, catId = (id: string): string => `cat_${id}`, deliveryId = (id: string): string => `delivery_${id}`, driftId = (id: string): string => `driftzone_${id}`;
 /** The five food stalls. */
 export const stallPois = (): MapPoi[] => STALL_SITES.map((s) => ({ id: stallId(s.id), group: 'night', kind: 'stall', name: s.label, note: `${s.menu} ${won(s.priceWon)}`, x: s.x, z: s.z, number: null, words: [s.menu, s.place, '안암 야식 포차'] }));
 /** The six speed cameras, each at the middle of its gate on the road, where a car has to pass. */
@@ -138,7 +142,17 @@ export const buskingPois = (): MapPoi[] => BUSKING_SITES.map((s) => ({ id: buski
 export const catPois = (): MapPoi[] => SHELTER_SITES.map((s) => { const cat = CATS.find((c) => c.id === s.id)!; return { id: catId(s.id), group: 'campus', kind: 'cat', name: s.name, note: `고양이 급식소 · ${cat.name} · ${s.place}`, x: s.x, z: s.z, number: null, words: ['고양이', '고양이 급식소', '급식소', cat.name, s.place] }; });
 /** The three places where the delivery job hands out its orders. */
 export const deliveryPois = (): MapPoi[] => PICKUP_HUBS.map((s) => ({ id: deliveryId(s.id), group: 'campus', kind: 'delivery', name: s.label, note: '안암 배달 알바', x: s.at[0], z: s.at[1], number: null, words: ['배달', '안암 배달 알바', '픽업존'] }));
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...runClubPois(), ...truckPois()];
+/** The four drift zones, each at its first gate, where a run can begin. */
+export const driftPois = (): MapPoi[] => DRIFT_ZONES.map((z) => ({ id: driftId(z.id), group: 'campus', kind: 'drift', name: z.name, note: `드리프트 존 · ${z.place} · ${z.goals.join('/')}점`, x: z.points[0]![0], z: z.points[0]![1], number: null, words: ['안암 드리프트 존', '드리프트', '체커 플래그', '레이싱', z.place] }));
+/** Labels of the catalogues below begin with the place and go on with where exactly the thing stands there. */
+const placeIn = (label: string): string => label.split(/[\s,]/, 1)[0]!;
+/** The three sports grounds. The first piece of equipment of a ground stands for all of it, and the search finds the ground by every other piece too. */
+export const arenaPois = (): MapPoi[] => [...new Set(SPORT_SITES.map((s) => s.zone))].map((zone): MapPoi => { const all = SPORT_SITES.filter((s) => s.zone === zone), s = all[0]!; return { id: `arena_${zone}`, group: 'campus', kind: 'arena', name: `${placeIn(s.label)} 체육시설`, note: `캠퍼스 체육시설 · ${s.label}`, x: s.x, z: s.z, number: null, words: ['캠퍼스 체육시설', '스포츠', '경기장', ...all.map((q) => q.label)] }; });
+/** The three coffee kiosks on the street. */
+export const coffeePois = (): MapPoi[] => KIOSK_SITES.map((s) => ({ id: s.id, group: 'campus', kind: 'coffee', name: `${placeIn(s.label)} 커피 키오스크`, note: s.label, x: s.x, z: s.z, number: null, words: ['길거리 커피 키오스크', s.label] }));
+/** The four payphone booths. */
+export const payphonePois = (): MapPoi[] => PAYPHONE_SITES.map((s) => ({ id: s.id, group: 'campus', kind: 'payphone', name: `${placeIn(s.label)} 공중전화 부스`, note: s.label, x: s.x, z: s.z, number: null, words: ['공중전화 박스', s.label] }));
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...driftPois(), ...arenaPois(), ...coffeePois(), ...payphonePois(), ...runClubPois(), ...truckPois()];
 
 /** What the saved game says about a place. */
 export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }
@@ -154,7 +168,7 @@ function runState(c: Course, v: unknown): PoiState {
 }
 /** A counter of the deliveries. A number too large to have been counted one by one is damaged and counts as nothing. */
 const tally = (v: unknown): number => { const n = countOf(v); return Number.isSafeInteger(n) ? n : 0; };
-/** State of every place that has one, by its id on the map. Exits, stops, bike stations, terraces and food trucks have none. */
+/** State of every place that has one, by its id on the map. Exits, stops, bike stations, terraces, food trucks, sports grounds, coffee kiosks and payphones have none. */
 export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   const p = progressIn(save), out = new Map<string, PoiState>(), stamped = stamps(p), tasted = tastedMask(p[TASTED_KEY]), read = readMask(p[READ_KEY]);
   for (const l of ANAM_12_LANDMARKS) { const done = stamped.has(l.id); out.set(l.id, { done, text: done ? '촬영 완료' : '미촬영' }); }
@@ -181,6 +195,7 @@ export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   for (const s of HISTORY_SITES) { const done = (panels & (1 << s.index)) !== 0; out.set(historyId(s.id), { done, text: done ? '읽음' : '안 읽음' }); }
   for (const s of BUSKING_SITES) { const done = (tipped & (1 << s.index)) !== 0; out.set(buskingId(s.id), { done, text: done ? '응원 완료' : '미응원' }); }
   for (const s of SHELTER_SITES) { const done = (fed & (1 << s.index)) !== 0; out.set(catId(s.id), { done, text: done ? '돌봄 완료' : '돌봄 전' }); }
+  for (const z of DRIFT_ZONES) { const best = driftRecord(p[driftKey(z.id)]), stars = driftStars(z, best); out.set(driftId(z.id), { done: stars === DRIFT_STARS, text: `${'★'.repeat(stars)}${'☆'.repeat(DRIFT_STARS - stars)} ${best > 0 ? `최고 ${best}점` : '기록 없음'}` }); }
   // Like the rides of the shuttle, deliveries are counted together and never finished, so a pickup place has no golden edge.
   const delivered = `완료 ${tally(p[DONE_KEY])}건 · 최고 ${tally(p[BEST_STREAK_KEY])}연속`;
   for (const s of PICKUP_HUBS) out.set(deliveryId(s.id), { done: false, text: delivered });
