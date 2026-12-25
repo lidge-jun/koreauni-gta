@@ -215,6 +215,7 @@ export class CampusCodexTracker {
     for (const q of sources) {
       if (q.from === 'key') best = Math.max(best, finite(p[q.key]), q.key === BEOJJI_SAVE_KEY ? this.#storedAffinity : 0);
       else if (q.from === 'flags') best = Math.max(best, q.keys.filter((k) => finite(p[k]) > 0).length);
+      else if (q.from === 'saved') best = Math.max(best, finite(q.count(p)));
       else if (q.from === 'signal') best = Math.max(best, this.#signal(q.signal));
       else for (const k of Object.keys(p)) if (k.startsWith(q.prefix)) best = Math.max(best, finite(p[k]) * (q.worth ?? 1));
     }

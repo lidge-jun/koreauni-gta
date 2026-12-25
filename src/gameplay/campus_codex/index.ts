@@ -12,6 +12,7 @@ export {
   DEEP_NIGHT_LEVEL,
   milestoneById,
   rankIndexFor,
+  WATER_RADIUS_M,
   ZONES,
 } from './catalog.ts';
 export type { CodexCategory, CodexCategoryId, CodexMilestone, CodexRank, CodexRule, CodexSource, CodexZone } from './catalog.ts';

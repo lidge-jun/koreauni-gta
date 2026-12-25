@@ -37,9 +37,12 @@ import {
   DEEP_NIGHT_LEVEL,
   milestoneById,
   rankIndexFor,
+  WATER_RADIUS_M,
   ZONES,
 } from '../../src/gameplay/campus_codex/index.ts';
 import type { CampusCodexAPI } from '../../src/gameplay/campus_codex/index.ts';
+import { COMPLETE_TITLE as SPEED_TITLE, MAX_KMH, recordKey, SPEED_TRAPS, TOTAL_STARS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { TrapLedger } from '../../src/gameplay/anam_speed_traps/ledger.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
 import { checkContent } from '../../src/gameplay/content.ts';
 import { Game } from '../../src/gameplay/game.ts';
@@ -50,9 +53,14 @@ import { load } from '../../src/gameplay/save.ts';
 import { SEATS } from '../../src/gameplay/world_interactions/catalog.ts';
 import { createWorldInteractions, worldInteractionsOf } from '../../src/gameplay/world_interactions/module.ts';
 import { createInput } from '../../src/input/keyboard.ts';
+import { ALL_TASTED, COMPLETE_TITLE as STALL_TITLE, STALL_SITES, TASTED_KEY } from '../../src/places/anam_food_stalls/sites.ts';
+import { taste } from '../../src/places/anam_food_stalls/tasting.ts';
+import { BoardCollection } from '../../src/places/campus_boards/collection.ts';
+import { ALL_READ, BOARD_SITES, COLLECTION_TITLE, READ_KEY } from '../../src/places/campus_boards/sites.ts';
 import { MIST_SITES } from '../../src/places/campus_living_fx/sites.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { CHEER_KEY, CheerSpot } from '../../src/places/campus_festival/cheer.ts';
+import { SITES as WATER_SITES } from '../../src/places/water_craft/sites.ts';
 import { SURFACE_PARAMS } from '../../src/world/surface.ts';
 
 const FAR = { x: 250, z: 900 };
@@ -147,15 +155,15 @@ function fakeWindow(): { win: EventTarget & { __campusCodex?: CampusCodexAPI }; 
 
 // ---- catalog
 
-test('catalog: 36 milestones, 10/4/9/8/5 per category', () => {
-  assert.equal(CODEX_MILESTONES.length, 36);
-  assert.equal(CODEX_COUNT, 36);
-  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [10, 4, 9, 8, 5]);
+test('catalog: 44 milestones, 12/4/11/10/7 per category', () => {
+  assert.equal(CODEX_MILESTONES.length, 44);
+  assert.equal(CODEX_COUNT, 44);
+  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [12, 4, 11, 10, 7]);
 });
 
 test('catalog: ids and titles are unique and no id is taken by the bookkeeping keys', () => {
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 36);
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 36);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 44);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 44);
   const kept = [CODEX_RANK_KEY, CODEX_EARNED_KEY, CODEX_MISSIONS_KEY];
   for (const m of CODEX_MILESTONES) {
     assert.match(m.id, /^[a-z0-9_]+$/);
@@ -165,8 +173,8 @@ test('catalog: ids and titles are unique and no id is taken by the bookkeeping k
   }
 });
 
-test('catalog: every reward is between 500 and 2,000 won', () => {
-  for (const m of CODEX_MILESTONES) assert.ok(m.rewardWon >= 500 && m.rewardWon <= 2000, m.id);
+test('catalog: every reward is between 500 and 3,000 won', () => {
+  for (const m of CODEX_MILESTONES) assert.ok(m.rewardWon >= 500 && m.rewardWon <= 3000, m.id);
 });
 
 const worldUrl = new URL('../../public/data/world.json', import.meta.url);
@@ -361,9 +369,12 @@ test('rewards: an entry pays once, also after a reload', async () => {
   second.mod.dispose();
 });
 
-test('titles: six titles at 0, 5, 11, 18, 23 and 32 entries', () => {
-  assert.deepEqual(CODEX_RANKS.map((r) => [r.title, r.at]), [['새내기 아기호랑이', 0], ['안암 통학러', 5], ['참살이 터줏대감', 11], ['민주광장 핵인싸', 18], ['안암 전설 호랑이', 23], ['안암의 전설', 32]]);
-  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5]] as const) assert.equal(rankIndexFor(n), want, String(n));
+test('titles: seven titles at 0, 5, 11, 18, 23, 32 and 40 entries', () => {
+  assert.deepEqual(CODEX_RANKS.map((r) => [r.title, r.at, r.bonusWon]), [
+    ['새내기 아기호랑이', 0, 0], ['안암 통학러', 5, 1000], ['참살이 터줏대감', 11, 2000], ['민주광장 핵인싸', 18, 3000],
+    ['안암 전설 호랑이', 23, 5000], ['안암의 전설', 32, 8000], ['크림슨 마스터', 40, 12_000],
+  ]);
+  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6]] as const) assert.equal(rankIndexFor(n), want, String(n));
 });
 
 test('titles: the entry that completes a step promotes and pays the bonus once', async () => {
@@ -557,7 +568,7 @@ test('API: window.__campusCodex works and dispose() can run twice', async () => 
     const b = bench(), { mod, api } = await start(b);
     assert.equal(w.win.__campusCodex, api);
     assert.equal(api.moduleName, 'campus_codex');
-    assert.equal(api.milestones.length, 36);
+    assert.equal(api.milestones.length, 44);
     assert.equal(api.toggle(), true);
     api.select('night');
     assert.equal(api.tab, 'night');
@@ -621,31 +632,38 @@ const RELEASED: readonly (readonly [string, string, number])[] = [
   ['night_chamsari', '밤의 참살이길', 1000], ['main_hall_bell', '본관 정각 종소리', 1000], ['rain_campus', '빗속 캠퍼스 산책', 1000],
   ['night_democracy', '민주광장의 밤', 1000],
 ];
-const ADDED: readonly (readonly [string, string, string])[] = [
-  ['festival_cheer', '입실렌티의 함성', 'photo'], ['barista_first', '안암 카페 알바생', 'life'], ['barista_pro', '참살이 바리스타 달인', 'life'],
-  ['study_focus', '시험기간 초집중', 'life'], ['press_cub', '고대신문 1면 기자', 'photo'], ['press_veteran', '안암 특종 제조기', 'photo'],
-  ['science_campus', '자연계 캠퍼스 순례', 'explore'], ['plaza_fountain', '중앙광장 분수 산책', 'explore'], ['beophu_alley', '법후 골목 산책가', 'explore'],
-  ['monument_418', '4.18 기념탑 참배', 'explore'], ['anam_night_owl', '안암의 밤을 걷다', 'night'],
+const ADDED: readonly (readonly [string, string, string, number])[] = [
+  ['festival_cheer', '입실렌티의 함성', 'photo', 1000], ['barista_first', '안암 카페 알바생', 'life', 700], ['barista_pro', '참살이 바리스타 달인', 'life', 1500],
+  ['study_focus', '시험기간 초집중', 'life', 700], ['press_cub', '고대신문 1면 기자', 'photo', 1000], ['press_veteran', '안암 특종 제조기', 'photo', 2000],
+  ['science_campus', '자연계 캠퍼스 순례', 'explore', 1000], ['plaza_fountain', '중앙광장 분수 산책', 'explore', 500], ['beophu_alley', '법후 골목 산책가', 'explore', 700],
+  ['monument_418', '4.18 기념탑 참배', 'explore', 700], ['anam_night_owl', '안암의 밤을 걷다', 'night', 1000],
+];
+/** Categories of the first 25, in the order of RELEASED. */
+const RELEASED_CATEGORIES: readonly (readonly [string, number])[] = [['explore', 6], ['animal', 4], ['life', 6], ['photo', 5], ['night', 4]];
+const V3: readonly (readonly [string, string, string, number])[] = [
+  ['campus_waterfall', '캠퍼스 인공폭포 발견', 'explore', 1000], ['eco_pond', '육생비오톱 산책', 'explore', 1000],
+  ['board_first', '고대 대자보 첫 열람', 'life', 1000], ['board_all', '안암 소식통', 'life', 2000],
+  ['speed_first', '스피드 단속 첫 별점', 'photo', 1000], ['speed_legend', '안암의 전설 드라이버', 'photo', 3000],
+  ['stall_first', '밤샘 야식 첫 한 입', 'night', 1000], ['stall_all', '안암 야식 미식가', 'night', 2500],
 ];
 const releasedMarks = (): Record<string, number> => Object.fromEntries(RELEASED.map(([id]) => [codexKey(id), 1]));
 
-test('compatibility: the first 25 entries keep id, title and reward, and the 11 new ones are all there', () => {
-  for (const [id, title, rewardWon] of RELEASED) {
+test('compatibility: the 36 entries of the first two versions keep id, title, category and reward', () => {
+  const categories = RELEASED_CATEGORIES.flatMap(([c, n]) => Array.from({ length: n }, () => c));
+  const frozen = [...RELEASED.map(([id, title, won], i) => [id, title, categories[i]!, won] as const), ...ADDED];
+  assert.equal(frozen.length, 36);
+  for (const [id, title, category, won] of frozen) {
     const m = milestoneById(id);
-    assert.deepEqual([m?.title, m?.rewardWon], [title, rewardWon], id);
+    assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
   }
-  for (const [id, title, category] of ADDED) {
-    const m = milestoneById(id);
-    assert.deepEqual([m?.title, m?.category], [title, category], id);
-  }
-  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...RELEASED, ...ADDED].map(([id]) => id)));
+  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V3].map(([id]) => id)));
 });
 
-test('compatibility: a finished 25-entry save loads as 25 of 36, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 25-entry save loads as 25 of 44, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...releasedMarks(), [CODEX_RANK_KEY]: 4 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 36, '안암 전설 호랑이', '안암의 전설', 7]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 44, '안암 전설 호랑이', '안암의 전설', 7]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -677,7 +695,7 @@ test('titles: 안암의 전설 pays only its own bonus to a save that has the fi
   const u = first.api.scan();
   assert.deepEqual([u?.promotedTo, u?.bonusWon, u?.rewardWon], ['안암의 전설', CODEX_RANKS[5]!.bonusWon, 0]);
   const snap = first.api.snapshot();
-  assert.deepEqual([snap.rankIndex, snap.nextTitle, snap.toNext], [5, null, 0]);
+  assert.deepEqual([snap.rankIndex, snap.nextTitle, snap.toNext], [5, '크림슨 마스터', 8]);
   first.mod.dispose();
   const again = bench(null, b.storage), second = await start(again);
   assert.equal(second.api.scan(), null);
@@ -774,7 +792,7 @@ test('world.json: the centre of every new place is open ground with a way throug
     const [a, b] = pts[i]!, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1)));
     return Math.hypot(x - a - t * (c - a), z - b - t * (d - b));
   }));
-  for (const [name, zones] of Object.entries({ science: ZONES.scienceCampus, fountain: ZONES.plazaFountain, alley: ZONES.beophuAlley, tower: ZONES.monument418 })) for (const q of zones) {
+  for (const [name, zones] of Object.entries({ science: ZONES.scienceCampus, fountain: ZONES.plazaFountain, alley: ZONES.beophuAlley, tower: ZONES.monument418, waterfalls: ZONES.waterfalls, pond: ZONES.ecoPond })) for (const q of zones) {
     assert.equal(w.buildings.find((b) => inRing(q.x, q.z, b.ring))?.id, undefined, name);
     assert.ok(w.roads.some((r) => gap(q.x, q.z, r.pts) < q.r - 1), name + ' has no way through it');
   }
@@ -801,6 +819,207 @@ test('time: 안암의 밤을 걷다 waits for deep night, on both streets', asyn
     assert.equal(api.scan(), null);
     mod.dispose();
   }
+});
+
+// ---- version 3: boards, food stalls, speed cameras, water
+
+/** Records that give every speed camera this many stars, 0 to 3. */
+const speed = (...stars: number[]): Record<string, number> =>
+  Object.fromEntries(stars.map((n, i) => [recordKey(SPEED_TRAPS[i]!.id), n === 0 ? SPEED_TRAPS[i]!.starsKmh[0] * 10 - 1 : SPEED_TRAPS[i]!.starsKmh[n - 1]! * 10]));
+const item = (api: CampusCodexAPI, id: string): [number, number] => { const i = api.snapshot().items.find((q) => q.milestone.id === id)!; return [i.value, i.target]; };
+
+test('version 3: the eight new entries have their title, category and reward, and the collection names of their modules', () => {
+  for (const [id, title, category, won] of V3) {
+    const m = milestoneById(id);
+    assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
+  }
+  assert.deepEqual(['board_all', 'stall_all', 'speed_legend'].map((id) => milestoneById(id)!.title), [COLLECTION_TITLE, STALL_TITLE, SPEED_TITLE]);
+  assert.deepEqual([READ_KEY, ALL_READ, TASTED_KEY, ALL_TASTED, SPEED_TRAPS.length, TOTAL_STARS], ['boards.read', 255, 'stalls.tasted', 31, 6, 18]);
+});
+
+test('version 3: saved boards, stalls and records unlock at the first scan, one below stays shut', async () => {
+  const cases: [Record<string, number>, string[]][] = [
+    [{ [READ_KEY]: 0 }, []], [{ [READ_KEY]: 0b1 }, ['board_first']], [{ [READ_KEY]: 0b1000_0000 }, ['board_first']],
+    [{ [READ_KEY]: 0b1111_1110 }, ['board_first']], [{ [READ_KEY]: ALL_READ }, ['board_first', 'board_all']],
+    [{ [TASTED_KEY]: 0 }, []], [{ [TASTED_KEY]: 0b1_0000 }, ['stall_first']],
+    [{ [TASTED_KEY]: 0b0_1111 }, ['stall_first']], [{ [TASTED_KEY]: ALL_TASTED }, ['stall_first', 'stall_all']],
+    [speed(0, 0, 0, 0, 0, 0), []], [speed(0, 0, 0, 0, 0, 1), ['speed_first']],
+    [speed(3, 3, 3, 3, 3, 2), ['speed_first']], [speed(3, 3, 3, 3, 3, 3), ['speed_first', 'speed_legend']],
+    // The bonus mark of the cameras and the five older cameras of the sandbox are no stars.
+    [{ 'speedtrap.complete': 1, 'speedtrap.nowhere': 900, 'trap.main_gate': 120 }, []],
+  ];
+  for (const [progress, want] of cases) {
+    const b = bench(saveWith(progress)), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), want, JSON.stringify(progress));
+    mod.dispose();
+  }
+});
+
+test('version 3: the drawer counts boards, stalls and stars', async () => {
+  const b = bench(saveWith({ [READ_KEY]: 0b1010_0101, [TASTED_KEY]: 0b1_0110, ...speed(3, 2, 0, 1) })), { mod, api } = await start(b);
+  assert.deepEqual([item(api, 'board_all'), item(api, 'stall_all'), item(api, 'speed_legend')], [[4, 8], [3, 5], [6, 18]]);
+  mod.dispose();
+});
+
+test('version 3: waterfalls and pond open 22 m around the sites of water_craft, on foot or not, and not a metre outside', async () => {
+  const site = (label: string): { x: number; z: number } => { const q = WATER_SITES.find((w) => w.label === label)!; return { x: q.x, z: q.z }; };
+  assert.equal(WATER_RADIUS_M, 22);
+  for (const [id, label, zone] of [
+    ['campus_waterfall', '경영대학 인공폭포', ZONES.waterfalls[0]], ['campus_waterfall', '검은벽 인공폭포', ZONES.waterfalls[1]],
+    ['eco_pond', '고려대학교 육생비오톱', ZONES.ecoPond[0]],
+  ] as const) {
+    const { x, z } = site(label);
+    assert.deepEqual(zone, { x, z, r: 22 }, label);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const b = bench(), { mod, api } = await start(b);
+      b.moveTo(x + dx * 23, z + dz * 23);
+      api.scan();
+      assert.equal(api.isUnlocked(id), false, label);
+      b.moveTo(x + dx * 21.5, z + dz * 21.5);
+      assert.deepEqual(ids(api.scan()), [id], label);
+      mod.dispose();
+    }
+  }
+  // The other water of the campus opens neither.
+  for (const w of WATER_SITES.filter((q) => !['경영대학 인공폭포', '검은벽 인공폭포', '고려대학교 육생비오톱'].includes(q.label))) {
+    const b = bench(), { mod, api } = await start(b);
+    b.moveTo(w.x, w.z);
+    api.scan();
+    assert.deepEqual([api.isUnlocked('campus_waterfall'), api.isUnlocked('eco_pond')], [false, false], w.label);
+    mod.dispose();
+  }
+});
+
+test('version 3: each new entry pays its reward once, also after a reload', async () => {
+  const pond = ZONES.ecoPond[0], fall = ZONES.waterfalls[1];
+  const cases: [string, Record<string, number>, { x: number; z: number }][] = [
+    ['board_first', { [READ_KEY]: 1 }, FAR], ['board_all', { [READ_KEY]: ALL_READ, [codexKey('board_first')]: 1 }, FAR],
+    ['stall_first', { [TASTED_KEY]: 1 }, FAR], ['stall_all', { [TASTED_KEY]: ALL_TASTED, [codexKey('stall_first')]: 1 }, FAR],
+    ['speed_first', speed(1), FAR], ['speed_legend', { ...speed(3, 3, 3, 3, 3, 3), [codexKey('speed_first')]: 1 }, FAR],
+    ['campus_waterfall', {}, fall], ['eco_pond', {}, pond],
+  ];
+  assert.deepEqual(new Set(cases.map(([id]) => id)), new Set(V3.map(([id]) => id)));
+  for (const [id, progress, at] of cases) {
+    const reward = V3.find((v) => v[0] === id)![3];
+    const b = bench(saveWith(progress)), first = await start(b);
+    b.moveTo(at.x, at.z);
+    const u = first.api.scan();
+    assert.deepEqual([ids(u), u?.rewardWon, u?.bonusWon], [[id], reward, 0], id);
+    assert.equal(first.api.scan(), null, id);
+    b.moveTo(FAR.x, FAR.z); first.api.scan(); b.moveTo(at.x, at.z);
+    assert.equal(first.api.scan(), null, id);
+    b.flush();
+    assert.deepEqual(b.paid, [{ delta: reward, reason: CODEX_REWARD_REASON }], id);
+    first.mod.dispose();
+
+    const again = bench(null, b.storage), second = await start(again);
+    again.moveTo(at.x, at.z);
+    assert.equal(second.api.isUnlocked(id), true, id);
+    assert.equal(second.api.scan(), null, id);
+    again.flush();
+    assert.deepEqual(again.paid, [], id);
+    second.mod.dispose();
+  }
+});
+
+test('version 3: values that no game could have written unlock nothing and leave the other entries alone', async () => {
+  const records = (v: number): Record<string, number> => Object.fromEntries(SPEED_TRAPS.map((t) => [recordKey(t.id), v]));
+  for (const bad of [-1, 0.5, 1.5, 256, 2 ** 40 + 1, -255]) {
+    const b = bench(saveWith({ [READ_KEY]: bad, [TASTED_KEY]: bad, ...records(-Math.abs(bad)), printed_report: 1 })), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), ['print_report'], String(bad));
+    assert.deepEqual([item(api, 'board_all'), item(api, 'stall_all'), item(api, 'speed_legend')], [[0, 8], [0, 5], [0, 18]], String(bad));
+    mod.dispose();
+  }
+  // JSON cannot hold these, but the progress of a running Game can.
+  const b = bench(saveWith()), game = new Game(b.s, content()), { mod, api } = await start(b);
+  const run = (tick: number): void => { const c = { tick, dt: 1 / 60, timeS: tick / 60 }; game.script(c); step(mod, 0.5, tick); };
+  run(1);
+  for (const bad of [NaN, Infinity, -Infinity, '255', null, undefined, {}, true]) {
+    Object.assign(game.g.progress, { [READ_KEY]: bad, [TASTED_KEY]: bad }, records(bad as number));
+    api.scan();
+    for (const [id] of V3) assert.equal(api.isUnlocked(id), false, id + ' ' + String(bad));
+    assert.ok(api.snapshot().items.every((i) => Number.isFinite(i.value)), String(bad));
+  }
+  mod.dispose();
+  game.dispose();
+});
+
+test('version 3: a record above any possible speed counts as the fastest one, as on the camera itself', async () => {
+  const b = bench(saveWith({ [recordKey(SPEED_TRAPS[0]!.id)]: 9e8 })), { mod, api } = await start(b), ledger = new TrapLedger(b.s);
+  ledger.reset();
+  assert.equal(ledger.best(0), MAX_KMH * 10);
+  assert.deepEqual(item(api, 'speed_legend'), [ledger.totalStars, 18]);
+  assert.deepEqual(ids(api.scan()), ['speed_first']);
+  mod.dispose();
+});
+
+test('running Game: reading a board, eating at a stall and passing a camera unlock at once and reach the save', async () => {
+  const save = saveWith();
+  save.player.money = 100_000;
+  const b = bench(save), game = new Game(b.s, content()), { mod, api } = await start(b);
+  const run = (tick: number): void => { const c = { tick, dt: 1 / 60, timeS: tick / 60 }; game.script(c); step(mod, 0.5, tick); game.resolve(c); b.flush(); };
+  run(1);
+  const boards = new BoardCollection(b.s), traps = new TrapLedger(b.s);
+  boards.attach(game);
+  traps.attach(game);
+  const opened = (): string[] => V3.map(([id]) => id).filter((id) => api.isUnlocked(id));
+  assert.deepEqual(opened(), []);
+  boards.read(BOARD_SITES[3]!); run(2);
+  assert.deepEqual(opened(), ['board_first']);
+  assert.equal(taste(game, STALL_SITES[2]!).paid, true); run(3);
+  assert.deepEqual(opened(), ['board_first', 'stall_first']);
+  assert.equal(traps.record(0, SPEED_TRAPS[0]!.starsKmh[0] * 10)?.stars, 1); run(4);
+  assert.deepEqual(opened(), ['board_first', 'speed_first', 'stall_first']);
+  for (const q of BOARD_SITES) boards.read(q);
+  for (const q of STALL_SITES) taste(game, q);
+  SPEED_TRAPS.forEach((t, i) => traps.record(i, t.starsKmh[2] * 10));
+  run(5);
+  assert.deepEqual(opened(), ['board_first', 'board_all', 'speed_first', 'speed_legend', 'stall_first', 'stall_all']);
+  for (const id of opened()) assert.equal(b.stored().progress[codexKey(id)], 1, id);
+  const { money } = game.g;
+  run(6);
+  assert.equal(game.g.money, money);
+  assert.equal(b.stored().player.money, money);
+  mod.dispose();
+  game.dispose();
+});
+
+test('compatibility: a finished 36-entry save loads as 36 of 44, keeps its title and is not paid again', async () => {
+  const old = Object.fromEntries([...RELEASED, ...ADDED].map(([id]) => [codexKey(id), 1]));
+  const b = bench(saveWith({ ...old, [CODEX_RANK_KEY]: 5 })), { mod, api } = await start(b);
+  assert.equal(api.scan(), null);
+  const snap = api.snapshot();
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 44, '안암의 전설', '크림슨 마스터', 4]);
+  b.flush();
+  assert.deepEqual(b.paid, []);
+  mod.dispose();
+});
+
+test('titles: 크림슨 마스터 comes with the 40th entry and pays 12,000 won once, also after a reload', async () => {
+  const old = Object.fromEntries([...RELEASED, ...ADDED].map(([id]) => [codexKey(id), 1]));
+  const b = bench(saveWith({ ...old, [CODEX_RANK_KEY]: 5, [READ_KEY]: ALL_READ, [TASTED_KEY]: 1 })), first = await start(b);
+  const u = first.api.scan();
+  assert.deepEqual([u?.count, u?.promotedTo, u?.bonusWon], [39, null, 0]);
+  assert.deepEqual([first.api.snapshot().title, first.api.snapshot().toNext], ['안암의 전설', 1]);
+  b.moveTo(ZONES.ecoPond[0].x, ZONES.ecoPond[0].z);
+  const top = first.api.scan();
+  assert.deepEqual([ids(top), top?.count, top?.promotedTo, top?.rewardWon, top?.bonusWon], [['eco_pond'], 40, '크림슨 마스터', 1000, 12_000]);
+  const snap = first.api.snapshot();
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [6, '크림슨 마스터', null, 0]);
+  b.moveTo(ZONES.waterfalls[0].x, ZONES.waterfalls[0].z);
+  const more = first.api.scan();
+  assert.deepEqual([more?.count, more?.promotedTo, more?.bonusWon], [41, null, 0]);
+  b.flush();
+  assert.deepEqual(b.paid.filter((p) => p.reason === CODEX_RANK_REASON), [{ delta: 12_000, reason: CODEX_RANK_REASON }]);
+  assert.equal(b.stored().progress[CODEX_RANK_KEY], 6);
+  first.mod.dispose();
+
+  const again = bench(null, b.storage), second = await start(again);
+  assert.equal(second.api.snapshot().title, '크림슨 마스터');
+  assert.equal(second.api.scan(), null);
+  again.flush();
+  assert.deepEqual(again.paid, []);
+  second.mod.dispose();
 });
 
 // ---- the drawer on a page
@@ -860,17 +1079,18 @@ async function onPage(save: SaveV1 | null, body: (r: {
 }
 const titles = (ui: PageElement): string[] => ui.all('ccx-title').map((e) => e.textContent);
 
-test('drawer: the head shows n / 36, the title and a bar with a mark for every title', async () => {
-  await onPage(saveWith({ ...marks(9), [CODEX_RANK_KEY]: 1 }), ({ api, ui }) => {
+test('drawer: the head shows n / 44, the title and a bar with a mark for every title', async () => {
+  await onPage(saveWith({ ...marks(11), [CODEX_RANK_KEY]: 2 }), ({ api, ui }) => {
     assert.equal(api.open(), true);
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '9 / 36');
-    assert.equal(ui.all('ccx-rank')[0]!.textContent, '안암 통학러');
-    assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 참살이 터줏대감까지 2개');
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '11 / 44');
+    assert.equal(ui.all('ccx-rank')[0]!.textContent, '참살이 터줏대감');
+    assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 민주광장 핵인싸까지 7개');
     const { attributes } = ui.all('ccx-track')[0]!;
-    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '9', '36']);
+    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '11', '44']);
     assert.equal(ui.all('ccx-fill')[0]!.style.transform, 'scaleX(0.25)');
-    assert.equal(ui.all('ccx-mark').length, 5);
-    assert.equal(ui.all('ccx-item').length, 36);
+    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 44) * 100 + '%'));
+    assert.equal(ui.all('ccx-mark').length, 6);
+    assert.equal(ui.all('ccx-item').length, 44);
   });
 });
 
@@ -878,7 +1098,7 @@ test('drawer: a click on a chip shows its category only, with its own count', as
   await onPage(saveWith(marks(3)), ({ api, ui }) => {
     api.open();
     const chips = ui.all('ccx-tab');
-    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/36', '캠퍼스 탐방3/10', '동물 친구0/4', '미식·생활0/9', '포토·활동0/8', '밤과 계절0/5']);
+    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/44', '캠퍼스 탐방3/12', '동물 친구0/4', '미식·생활0/11', '포토·활동0/10', '밤과 계절0/7']);
     CODEX_CATEGORIES.forEach((c, i) => {
       chips[i + 1]!.click();
       assert.equal(api.tab, c.id);
@@ -886,20 +1106,20 @@ test('drawer: a click on a chip shows its category only, with its own count', as
       assert.deepEqual(chips.map((q) => q.attributes['aria-selected'] === 'true'), chips.map((_, k) => k === i + 1));
     });
     chips[0]!.click();
-    assert.equal(titles(ui).length, 36);
+    assert.equal(titles(ui).length, 44);
   });
 });
 
 test('drawer: 미달성만 보기 hides finished entries in every category and stays on when the drawer opens again', async () => {
-  await onPage(saveWith(marks(10)), ({ b, api, ui }) => {
+  await onPage(saveWith(marks(12)), ({ b, api, ui }) => {
     api.open();
     const only = (): PageElement => ui.all('ccx-only')[0]!;
     assert.deepEqual([only().tag, only().attributes.role, only().attributes['aria-checked'], only().textContent], ['button', 'switch', 'false', '미달성만 보기']);
     only().click();
     assert.equal(api.pendingOnly, true);
     assert.equal(only().attributes['aria-checked'], 'true');
-    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(10).map((m) => m.title));
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '10 / 36', 'the count is that of the whole codex');
+    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(12).map((m) => m.title));
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '12 / 44', 'the count is that of the whole codex');
     api.select('explore');
     assert.deepEqual(titles(ui), []);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '이 분류는 모두 기록했습니다.');
@@ -916,12 +1136,12 @@ test('drawer: 미달성만 보기 hides finished entries in every category and s
   });
 });
 
-test('drawer: with all 36 entries the list of missing ones says so', async () => {
-  await onPage(saveWith({ ...marks(36), [CODEX_RANK_KEY]: 5 }), ({ api, ui }) => {
+test('drawer: with all 44 entries the list of missing ones says so', async () => {
+  await onPage(saveWith({ ...marks(44), [CODEX_RANK_KEY]: 6 }), ({ api, ui }) => {
     api.open();
     api.showPendingOnly(true);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '도감을 모두 채웠습니다.');
-    assert.equal(ui.all('ccx-rank')[0]!.textContent, '안암의 전설');
+    assert.equal(ui.all('ccx-rank')[0]!.textContent, '크림슨 마스터');
     assert.equal(ui.all('ccx-next')[0]!.textContent, '모든 칭호를 얻었습니다');
   });
 });
