@@ -1,23 +1,30 @@
 /**
  * Places for the campus map that come from the modules that build them: the photo landmarks (안암 12경), the exits of the two
- * subway stations and the bus stops. No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
+ * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, and the places for jobs and sports.
+ * No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
  */
 import type { SavePort } from '../contracts/save.ts';
 import type { WorldQuery } from '../contracts/world.ts';
+import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor } from '../gameplay/anam_speed_traps/catalog.ts';
+import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, START_TEXT, STUDY_KEY, type JobKind } from '../gameplay/campus_jobs/catalog.ts';
+import { HOOPS, SPORT_SPOTS, SPRINT, STAIRS, type SportSpot } from '../gameplay/campus_sports/catalog.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
+import { STALL_SITES, TASTED_KEY, tastedMask, won } from '../places/anam_food_stalls/sites.ts';
+import { BOARD_SITES, READ_KEY, readMask } from '../places/campus_boards/sites.ts';
 import { MODULE_NAME as MONUMENTS, MONUMENT_418_SITE } from '../places/campus_monuments/sites.ts';
 import { LINES } from '../places/campus_transit/routes.ts';
 import type { StationId } from '../places/landmark_craft/subway_exits.ts';
 
-export type PoiGroup = 'photo12' | 'transit';
+export type PoiGroup = 'photo12' | 'transit' | 'night' | 'campus';
+export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport';
 export interface MapPoi {
-  readonly id: string; readonly group: PoiGroup; readonly kind: 'photo' | 'exit' | 'stop';
+  readonly id: string; readonly group: PoiGroup; readonly kind: PoiKind;
   readonly name: string; /** second line in the list */ readonly note: string;
   readonly x: number; readonly z: number;
   /** number of a subway exit, drawn on its seal */ readonly number: string | null;
   /** further words the search finds it by */ readonly words: readonly string[];
 }
-export const POI_GROUPS: Readonly<Record<PoiGroup, string>> = { photo12: '안암 12경', transit: '교통(역·정류장)' };
+export const POI_GROUPS: Readonly<Record<PoiGroup, string>> = { photo12: '안암 12경', transit: '교통(역·정류장)', night: '야식·단속', campus: '게시판·활동' };
 
 /** The twelve photo landmarks. One that a module of its own builds stands where that module puts it. */
 export function photoPois(): MapPoi[] {
@@ -26,11 +33,14 @@ export function photoPois(): MapPoi[] {
     return { id: l.id, group: 'photo12', kind: 'photo', name: l.name, note: l.district, x: built?.x ?? l.at[0], z: built?.z ?? l.at[1], number: null, words: [l.shortName, l.district, POI_GROUPS.photo12] };
   });
 }
+type Progress = Readonly<Record<string, unknown>>;
+/** A stored value as an amount. Whatever no game could have written counts as nothing. */
+const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+/** Counters of the saved game, none when it is missing or damaged. */
+const progressIn = (save: Pick<SavePort, 'read'>): Progress => { const r = save.read(); return r.status === 'ok' ? r.save.progress ?? {} : {}; };
+const stamps = (progress: Progress): Set<string> => new Set(ANAM_12_LANDMARKS.filter((l) => amount(progress[photoStampKey(l.id)]) > 0).map((l) => l.id));
 /** Ids of the landmarks whose stamp is in the saved game. */
-export function stampedIn(save: Pick<SavePort, 'read'>): Set<string> {
-  const r = save.read(), progress = r.status === 'ok' ? r.save.progress : {};
-  return new Set(ANAM_12_LANDMARKS.filter((l) => (progress[photoStampKey(l.id)] ?? 0) > 0).map((l) => l.id));
-}
+export const stampedIn = (save: Pick<SavePort, 'read'>): Set<string> => stamps(progressIn(save));
 
 const STATIONS: Readonly<Record<StationId, { name: string; exits: number }>> = { anam: { name: '안암역', exits: 4 }, korea_univ: { name: '고려대역', exits: 6 } };
 /**
@@ -58,7 +68,50 @@ export function stopPois(): MapPoi[] {
   }
   return [...kerbs.values()].map((k): MapPoi => ({ id: k.id, group: 'transit', kind: 'stop', name: `${k.name} 정류장`, note: `${k.lines.join(' · ')} 버스`, x: k.at[0], z: k.at[1], number: null, words: k.words }));
 }
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois()];
+
+const JOBS: Readonly<Record<JobKind, { kind: PoiKind; note: string; words: readonly string[]; key: string; count: (n: number) => string }>> = {
+  barista: { kind: 'cafe', note: '바리스타 알바', words: ['캠퍼스 알바', '카페'], key: BARISTA_KEY, count: (n) => `근무 ${n}회` },
+  study: { kind: 'study', note: '시험기간 공부', words: ['집중 공부'], key: STUDY_KEY, count: (n) => `공부 ${n}회` },
+  press: { kind: 'press', note: '학보사 기자 알바', words: ['캠퍼스 알바', '고대신문', '취재'], key: PRESS_KEY, count: (n) => `기사 ${n}건` },
+};
+const stallId = (id: string): string => `stall_${id}`, trapId = (id: string): string => `speedtrap_${id}`, boardId = (id: string): string => `board_${id}`, jobId = (id: string): string => `job_${id}`, pressId = (id: string): string => `press_${id}`, sportId = (id: string): string => `sport_${id}`;
+/** The five food stalls. */
+export const stallPois = (): MapPoi[] => STALL_SITES.map((s) => ({ id: stallId(s.id), group: 'night', kind: 'stall', name: s.label, note: `${s.menu} ${won(s.priceWon)}`, x: s.x, z: s.z, number: null, words: [s.menu, s.place, '안암 야식 포차'] }));
+/** The six speed cameras, each at the middle of its gate on the road, where a car has to pass. */
+export const speedPois = (): MapPoi[] => SPEED_TRAPS.map((t) => ({ id: trapId(t.id), group: 'night', kind: 'speed', name: t.name, note: `스피드 단속 ${t.starsKmh.join('/')}km/h`, x: t.at[0], z: t.at[1], number: null, words: ['스피드 단속', '과속 단속 카메라'] }));
+/** The eight notice boards. */
+export const boardPois = (): MapPoi[] => BOARD_SITES.map((s) => ({ id: boardId(s.id), group: 'campus', kind: 'board', name: `${s.label} 게시판`, note: '고대 게시판', x: s.x, z: s.z, number: null, words: ['고대 게시판', '대자보'] }));
+/** Where a job or a study session begins, where the student paper sends its reporters, and the three sports challenges. */
+export const activityPois = (): MapPoi[] => [
+  ...JOB_SPOTS.map((s): MapPoi => { const j = JOBS[s.kind]; return { id: jobId(s.id), group: 'campus', kind: j.kind, name: s.label, note: j.note, x: s.at[0], z: s.at[1], number: null, words: [j.note, START_TEXT[s.kind], ...j.words] }; }),
+  ...PRESS_SITES.map((s): MapPoi => ({ id: pressId(s.id), group: 'campus', kind: 'press', name: `${s.name} 취재 현장`, note: '학보사 취재', x: s.at[0], z: s.at[1], number: null, words: ['학보사 취재', '고대신문', '캠퍼스 알바'] })),
+  ...SPORT_SPOTS.map((s): MapPoi => ({ id: sportId(s.kind), group: 'campus', kind: 'sport', name: s.title, note: s.place, x: s.at[0], z: s.at[1], number: null, words: [s.place, s.offer, '캠퍼스 운동', '체육'] })),
+];
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois()];
+
+/** What the saved game says about a place. */
+export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }
+function sportRecord(s: SportSpot, v: number): string | null {
+  if (s.kind === 'hoops') return v >= 1 ? `최고 ${Math.min(HOOPS.shots.length, Math.floor(v))}/${HOOPS.shots.length}골` : null;
+  if (s.kind === 'sprint') return v > 0 && v <= SPRINT.limitS ? `최고 ${v.toFixed(2)}초` : null;
+  return v >= STAIRS.goal ? `최고 ${Math.floor(v)}계단` : null;
+}
+/** State of every place that has one, by its id on the map. Exits and stops have none. */
+export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
+  const p = progressIn(save), out = new Map<string, PoiState>(), stamped = stamps(p), tasted = tastedMask(p[TASTED_KEY]), read = readMask(p[READ_KEY]);
+  for (const l of ANAM_12_LANDMARKS) { const done = stamped.has(l.id); out.set(l.id, { done, text: done ? '촬영 완료' : '미촬영' }); }
+  for (const s of STALL_SITES) { const done = (tasted & (1 << s.index)) !== 0; out.set(stallId(s.id), { done, text: done ? '시식 완료' : '미시식' }); }
+  for (const t of SPEED_TRAPS) {
+    const best = Math.min(MAX_KMH * 10, Math.round(amount(p[recordKey(t.id)]))), stars = starsFor(t, best);
+    out.set(trapId(t.id), { done: stars === MAX_STARS, stars, text: `${'★'.repeat(stars)}${'☆'.repeat(MAX_STARS - stars)} ${best > 0 ? `최고 ${(best / 10).toFixed(1)}km/h` : '기록 없음'}` });
+  }
+  for (const s of BOARD_SITES) { const done = (read & (1 << s.index)) !== 0; out.set(boardId(s.id), { done, text: done ? '열람 완료' : '미열람' }); }
+  for (const s of JOB_SPOTS) { const n = Math.floor(amount(p[JOBS[s.kind].key])); out.set(jobId(s.id), { done: n > 0, text: n > 0 ? JOBS[s.kind].count(n) : '아직 안 함' }); }
+  // The save keeps the open assignment alone, so a site is never done. It is the one to go to or it is not.
+  PRESS_SITES.forEach((s, i) => { out.set(pressId(s.id), { done: false, text: p[PRESS_SITE_KEY] === i + 1 ? '지금 맡은 취재' : '배정 없음' }); });
+  for (const s of SPORT_SPOTS) { const record = sportRecord(s, amount(p[s.progressKey])); out.set(sportId(s.kind), { done: record !== null, text: record ?? '기록 없음' }); }
+  return out;
+}
 
 const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', FINALS = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
 /** Number of a syllable among 가..힣, or -1. */
@@ -82,11 +135,14 @@ export function indexIn(text: string, query: string): number {
   for (let i = 0; i + q.length <= t.length; i++) if (standsAt(t, q, i)) return i;
   return -1;
 }
-/** Best first: the exact name, then names that begin with the query, contain it, and those another word leads to. Nearer places win a tie. */
-export function search<T extends { label: string; words?: readonly string[]; d: number }>(all: readonly T[], query: string): T[] {
+/**
+ * Best first: the exact name, then names that begin with the query, contain it, and those another word leads to. In a tie the places
+ * themselves come before what there is to do at them (late), and nearer ones before those further away.
+ */
+export function search<T extends { label: string; words?: readonly string[]; d: number; late?: boolean }>(all: readonly T[], query: string): T[] {
   const q = plain(query);
   return all.flatMap((v) => {
     const i = indexIn(v.label, q), rank = plain(v.label) === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : v.words?.some((w) => indexIn(w, q) >= 0) ? 3 : -1;
     return rank < 0 ? [] : [{ v, rank }];
-  }).sort((a, b) => a.rank - b.rank || a.v.d - b.v.d).map((r) => r.v);
+  }).sort((a, b) => a.rank - b.rank || Number(a.v.late ?? false) - Number(b.v.late ?? false) || a.v.d - b.v.d).map((r) => r.v);
 }

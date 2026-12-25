@@ -7,14 +7,19 @@ import type { HudState } from '../../src/contracts/hud.ts';
 import { emptyHud } from '../../src/contracts/hud.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { SavePort } from '../../src/contracts/save.ts';
+import { recordKey, SPEED_TRAPS, starsFor } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
+import { SPORT_SPOTS } from '../../src/gameplay/campus_sports/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_KEY, PHOTO_COUNT_KEY, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
+import { ALL_TASTED, STALL_SITES, TASTED_KEY, won } from '../../src/places/anam_food_stalls/sites.ts';
+import { BOARD_SITES, READ_KEY } from '../../src/places/campus_boards/sites.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { LINES } from '../../src/places/campus_transit/routes.ts';
 import { createLandmarkCraft } from '../../src/places/landmark_craft/module.ts';
 import { Carto } from '../../src/ui/carto.ts';
 import type { HallMark } from '../../src/ui/halls.ts';
 import { HALLS } from '../../src/ui/halls.ts';
-import { exitPois, indexIn, mapPois, photoPois, search, stampedIn, stopPois } from '../../src/ui/map_pois.ts';
+import { activityPois, boardPois, exitPois, indexIn, mapPois, photoPois, search, speedPois, stallPois, stampedIn, statesIn, stopPois } from '../../src/ui/map_pois.ts';
 import { MapScreen } from '../../src/ui/mapscreen.ts';
 import { Guide } from '../../src/ui/waypoint.ts';
 import { world } from '../world/load.ts';
@@ -32,7 +37,7 @@ class Ctx {
 }
 class El {
   readonly tag: string; readonly attrs = new Map<string, string>(); readonly on = new Map<string, Handler[]>(); kids: (El | string)[] = []; parent: El | null = null; readonly style = new Style();
-  checked = false; disabled = false; value = ''; scrollTop = 0; width = 0; height = 0; clientWidth = 0; clientHeight = 0; readonly ctx = new Ctx();
+  checked = false; hidden = false; disabled = false; offsetWidth = 120; offsetHeight = 60; value = ''; scrollTop = 0; width = 0; height = 0; clientWidth = 0; clientHeight = 0; readonly ctx = new Ctx();
   constructor(tag: string) { this.tag = tag; if (tag === 'canvas') { this.clientWidth = 400; this.clientHeight = 300; } }
   setAttribute(k: string, v: string): void { this.attrs.set(k, v); if (k === 'checked') this.checked = true; }
   addEventListener(k: string, f: Handler): void { this.on.set(k, [...(this.on.get(k) ?? []), f]); }
@@ -47,16 +52,16 @@ class El {
   all(f: (e: El) => boolean): El[] { return this.kids.flatMap((q) => (typeof q === 'string' ? [] : [...(f(q) ? [q] : []), ...q.all(f)])); }
   has(c: string): boolean { return (this.attrs.get('class') ?? '').split(' ').includes(c); }
 }
-const page = { body: new El('body'), head: new El('head'), keys: [] as Handler[], active: null as El | null };
+const page = { body: new El('body'), head: new El('head'), keys: [] as Handler[], /** everything the screen listens for on the window */ heard: new Set<string>(), active: null as El | null };
 const globals: Record<string, unknown> = {
   document: { createElement: (t: string) => new El(t), createElementNS: (_: string, t: string) => new El(t), get head() { return page.head; }, getElementById: (id: string) => page.head.all((e) => e.attrs.get('id') === id)[0] ?? null, get activeElement() { return page.active; } },
-  addEventListener: (k: string, f: Handler) => { if (k === 'keydown') page.keys.push(f); }, removeEventListener: (_: string, f: Handler) => { page.keys = page.keys.filter((q) => q !== f); },
+  addEventListener: (k: string, f: Handler) => { page.heard.add(k); if (k === 'keydown') page.keys.push(f); }, removeEventListener: (_: string, f: Handler) => { page.keys = page.keys.filter((q) => q !== f); },
   Path2D: class { moveTo(): void {} lineTo(): void {} closePath(): void {} }, devicePixelRatio: 1,
 };
 const kept = new Map<string, PropertyDescriptor | undefined>();
 before(() => { for (const [k, v] of Object.entries(globals)) { kept.set(k, Object.getOwnPropertyDescriptor(globalThis, k)); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); } });
 after(() => { for (const [k, d] of kept) { if (d) Object.defineProperty(globalThis, k, d); else delete (globalThis as Record<string, unknown>)[k]; } });
-beforeEach(() => { page.body = new El('body'); page.head = new El('head'); page.keys = []; page.active = null; });
+beforeEach(() => { page.body = new El('body'); page.head = new El('head'); page.keys = []; page.heard.clear(); page.active = null; });
 
 // ---- the screen over the real map
 const saved = (progress: Record<string, number> | null): Pick<SavePort, 'read'> => ({ read: () => (progress ? { status: 'ok', save: { progress } as never } : { status: 'empty' }) });
@@ -176,4 +181,113 @@ test('the key listener goes when the screen has left the page', () => { const m 
 test('one style sheet serves every screen, and its rules stay inside the map', () => {
   open(); open(); const sheets = page.head.all((e) => e.tag === 'style'); assert.equal(sheets.length, 1); const css = sheets[0].textContent; for (const c of ['#8b0029', '#f6f1e7', '#1a1715']) assert.ok(css.includes(c), c);
   for (const [, rule] of css.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)) for (const part of rule.split(/,(?![^(]*\))/)) assert.ok(part.trim().startsWith(':where(.mapscreen) '), part);
+});
+// ---- what there is to do on the campus: stalls, speed cameras, notice boards, jobs and sports
+const NIGHT = [...stallPois(), ...speedPois()], CAMPUS = [...boardPois(), ...activityPois()], poi = (id: string) => { const p = mapPois(world).find((q) => q.id === id); assert.ok(p, id); return p; };
+const rows = (m: ReturnType<typeof open>, list: readonly { name: string }[]): number => { const names = new Set(list.map((p) => p.name)); return m.places().filter((e) => names.has(label(e))).length; };
+const note = (row: El): string => row.all((e) => e.has('mx-label'))[0].all((e) => e.tag === 'small')[0].textContent;
+const tip = (m: ReturnType<typeof open>): El => m.root.all((e) => e.has('mx-tip'))[0];
+/** Where a place lies on the sheet after the map has moved to it at the scale it opens with: in the middle, or as near to it as the edge of the map allows. */
+const onSheet = (p: { x: number; z: number }): [number, number] => { const k = 1.25, b = world.bounds, off = (v: number, a: number, c: number, view: number): number => (v - Math.min(c - view / 2 / k, Math.max(a + view / 2 / k, v))) * k; return [W / 2 + off(p.x, b.minX, b.maxX, W), H / 2 + off(p.z, b.minZ, b.maxZ, H)]; };
+test('the five food stalls stand where their module builds them, with menu and price', () => {
+  assert.equal(stallPois().length, 5); assert.deepEqual(stallPois().map((p) => [p.name, p.x, p.z, p.group]), STALL_SITES.map((s) => [s.label, s.x, s.z, 'night'])); STALL_SITES.forEach((s, i) => { assert.equal(stallPois()[i].note, `${s.menu} ${won(s.priceWon)}`); }); assert.equal(stallPois()[0].note, '고대토스트 ₩3,500');
+});
+test('the six speed cameras stand at the middle of their gates', () => {
+  assert.equal(speedPois().length, 6); assert.deepEqual(speedPois().map((p) => [p.name, p.x, p.z, p.group]), SPEED_TRAPS.map((t) => [t.name, t.at[0], t.at[1], 'night']));
+});
+test('the eight notice boards stand where campus_boards has them', () => {
+  assert.equal(boardPois().length, 8); assert.deepEqual(boardPois().map((p) => [p.name, p.x, p.z, p.group]), BOARD_SITES.map((s) => [`${s.label} 게시판`, s.x, s.z, 'campus']));
+});
+test('jobs, reporting sites and sports stand where their modules have them, and no two of the campus layer share a place', () => {
+  assert.deepEqual(activityPois().map((p) => [p.x, p.z]), [...JOB_SPOTS, ...PRESS_SITES, ...SPORT_SPOTS].map((s) => [s.at[0], s.at[1]])); assert.equal(activityPois().length, 14);
+  CAMPUS.forEach((p, i) => { for (const q of CAMPUS.slice(0, i)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 4, `${p.name} ${q.name}`); });
+});
+test('each bit of stalls.tasted belongs to its own stall', () => {
+  for (const s of STALL_SITES) { const now = statesIn(saved({ [TASTED_KEY]: 1 << s.index })); assert.deepEqual(stallPois().filter((p) => now.get(p.id)!.done).map((p) => p.name), [s.label]); }
+  const now = statesIn(saved({ [TASTED_KEY]: ALL_TASTED })); for (const p of stallPois()) assert.equal(now.get(p.id)!.text, '시식 완료'); assert.equal(statesIn(saved(null)).get(stallPois()[0].id)!.text, '미시식');
+});
+test('each bit of boards.read belongs to its own board', () => {
+  for (const s of BOARD_SITES) { const now = statesIn(saved({ [READ_KEY]: 1 << s.index })); assert.deepEqual(boardPois().filter((p) => now.get(p.id)!.done).map((p) => p.id), [`board_${s.id}`]); }
+  const now = statesIn(saved({ [READ_KEY]: 1 })); assert.equal(now.get('board_minju_plaza')!.text, '열람 완료'); assert.equal(now.get('board_chamsari_plaza')!.text, '미열람');
+});
+test('a speed camera shows the stars and the best speed of its record', () => {
+  for (const t of SPEED_TRAPS) t.starsKmh.forEach((kmh, i) => { for (const [tenths, stars] of [[kmh * 10 - 1, i], [kmh * 10, i + 1]]) { const v = statesIn(saved({ [recordKey(t.id)]: tenths })).get(`speedtrap_${t.id}`)!; assert.equal(v.stars, stars); assert.equal(v.stars, starsFor(t, tenths)); assert.equal(v.done, stars === 3); assert.equal(v.text, `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} 최고 ${(tenths / 10).toFixed(1)}km/h`); } });
+  assert.deepEqual(statesIn(saved({})).get('speedtrap_goryeodaero'), { done: false, stars: 0, text: '☆☆☆ 기록 없음' });
+});
+test('jobs count their shifts, sports show their record, and the open assignment is told from the other sites', () => {
+  const now = statesIn(saved({ [BARISTA_KEY]: 3, [STUDY_KEY]: 0, [PRESS_KEY]: 2, [PRESS_SITE_KEY]: 4, 'sports.hoops': 4, 'sports.sprint': 31.25, 'sports.stairs': 60 })), text = (id: string): string => now.get(id)!.text;
+  assert.deepEqual(['job_cafe_chamsari', 'job_cafe_anam', 'job_study_library', 'job_press_minju', 'sport_hoops', 'sport_sprint', 'sport_stairs'].map(text), ['근무 3회', '근무 3회', '아직 안 함', '기사 2건', '최고 4/5골', '최고 31.25초', '최고 60계단']);
+  assert.deepEqual(PRESS_SITES.filter((s) => text(`press_${s.id}`) === '지금 맡은 취재').map((s) => s.id), [PRESS_SITES[3].id]);
+});
+test('damaged values count as nothing, and the map still opens', () => {
+  const keys = [TASTED_KEY, READ_KEY, ...SPEED_TRAPS.map((t) => recordKey(t.id)), BARISTA_KEY, STUDY_KEY, PRESS_KEY, PRESS_SITE_KEY, ...SPORT_SPOTS.map((s) => s.progressKey), photoStampKey('main_gate')], none = statesIn(saved({}));
+  for (const bad of [NaN, -1, -Infinity, Infinity, '7', null, {}, true]) { const progress = Object.fromEntries(keys.map((k) => [k, bad])) as Record<string, number>; assert.deepEqual(statesIn(saved(progress)), none, String(bad)); const m = open({ progress }); assert.ok(m.group('night').textContent.endsWith('시식 0/5 · ★0/18'), String(bad)); assert.ok(m.group('campus').textContent.endsWith('열람 0/8')); }
+  for (const mask of [1.5, 32, 1e9]) assert.equal(stallPois().filter((p) => statesIn(saved({ [TASTED_KEY]: mask })).get(p.id)!.done).length, 0, String(mask)); assert.equal(boardPois().filter((p) => statesIn(saved({ [READ_KEY]: 256 })).get(p.id)!.done).length, 0);
+  assert.deepEqual(statesIn({ read: () => ({ status: 'corrupt' }) }), none); assert.deepEqual(statesIn({ read: () => ({ status: 'ok', save: {} as never }) }), none); assert.equal(statesIn(saved({ 'speedtrap.goryeodaero': 1e12 })).get('speedtrap_goryeodaero')!.text, '★★★ 최고 300.0km/h');
+});
+test('the two campus layers start unticked, so the map opens as it did before', () => {
+  const m = open(); for (const g of ['night', 'campus']) assert.equal(m.group(g).all((e) => e.tag === 'input')[0].checked, false, g); for (const g of ['photo12', 'transit']) assert.equal(m.group(g).all((e) => e.tag === 'input')[0].checked, true, g); assert.deepEqual([rows(m, NIGHT), rows(m, CAMPUS)], [0, 0]);
+});
+test('each campus layer brings its own seals and list entries and takes them away again', () => {
+  const m = open({ halls: false, at: { x: -410, z: 470 } }), before = m.repaint().drawn.map((d) => [d.x, d.y]); m.toggle(m.group('night'), true); assert.deepEqual([rows(m, NIGHT), rows(m, CAMPUS)], [11, 0]); const night = m.canvas.ctx.drawn.length; assert.ok(night > before.length);
+  m.toggle(m.group('campus'), true); assert.deepEqual([rows(m, NIGHT), rows(m, CAMPUS)], [11, 22]); assert.ok(m.canvas.ctx.drawn.length > night); m.toggle(m.group('night'), false); assert.deepEqual([rows(m, NIGHT), rows(m, CAMPUS)], [0, 22]);
+  m.toggle(m.group('campus'), false); assert.deepEqual([rows(m, NIGHT), rows(m, CAMPUS)], [0, 0]); assert.deepEqual(m.canvas.ctx.drawn.map((d) => [d.x, d.y]), before);
+});
+test('ticks stay as they were left when the map is opened again', () => { const m = open(); m.toggle(m.group('night'), true); m.map.open(); assert.equal(rows(m, NIGHT), 11); assert.equal(rows(m, CAMPUS), 0); });
+test('stalls, cameras, boards, jobs and sports are found by name, menu, initials and half typed syllables while their layers are off', () => {
+  const m = open(), cases: [string, string][] = [
+    ['고대토스트', '고대토스트 카트'], ['ㄱㄷㅌㅅㅌ', '고대토스트 카트'], ['붕어빵', '붕어빵·호떡 리어카'], ['붕어빠', '붕어빵·호떡 리어카'], ['포장마차', '주황 포장마차'], ['가락우동', '주황 포장마차'], ['떡볶이', '고시촌 분식 매대'], ['ㅋㅂ', '야간 컵밥 카트'], ['컵바', '야간 컵밥 카트'],
+    ['ㄱㄹㄷㄹ', '고려대로 정문 직선'], ['단속', '개운사길 커브 탈출'], ['스피드 단소', '종암로 법후 앞 직선'], ['ㄱㅅㅍ', '민주광장 게시판'], ['게시파', '법후 초입 게시판'], ['ㅂㄹㅅㅌ', '참살이길 카페 테라스'], ['알바', '안암역 카페 테라스'], ['농구', '농구 자유투'], ['농ㄱ', '농구 자유투'], ['스프린트', '200m 스프린트'], ['취재', '호상 취재 현장'],
+  ];
+  for (const [q, name] of cases) assert.ok(m.ask(q).map(label).includes(name), `${q}: ${m.ask(q).map(label).join()}`); assert.equal(m.ask('야식 포차').length, 5); assert.equal(m.ask('스피드 단속').length, 6); assert.equal(m.ask('고대 게시판').length, 8);
+});
+test('a result says what the place offers and how far the player is', () => {
+  const m = open({ progress: { [TASTED_KEY]: 1, 'speedtrap.goryeodaero': 634, [READ_KEY]: 1 } }), line = (q: string): string => note(m.ask(q).find((e) => label(e).startsWith(q))!);
+  assert.equal(line('고대토스트 카트'), '고대토스트 ₩3,500 · 시식 완료'); assert.equal(line('야간 컵밥'), '스팸마요 컵밥 ₩4,000 · 미시식'); assert.equal(line('고려대로 정문'), '스피드 단속 45/60/75km/h · ★★☆ 최고 63.4km/h'); assert.equal(line('민주광장 게시판'), '고대 게시판 · 열람 완료');
+});
+test('a click on a result marks the place and moves the sheet there although its layer is off', () => {
+  for (const p of [...NIGHT, ...CAMPUS]) {
+    const m = open({ halls: false }); m.ask(p.name).find((e) => label(e) === p.name)!.fire('click'); near(m.guide.target, p); assert.equal(m.guide.target!.label, p.name); assert.equal(m.group(p.group).all((e) => e.tag === 'input')[0].checked, false);
+    m.guide.set(null); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group(p.group), true); const [cx, cy] = onSheet(p); // Its seal is there, moved aside by one width at most where another place is right beside it.
+    assert.ok(m.repaint().drawn.filter((d) => Math.max(Math.abs(d.x - cx), Math.abs(d.y - cy)) < 25).some((d) => { m.guide.set(null); m.click(d.x, d.y); return m.guide.target?.label === p.name; }), p.name);
+  }
+});
+test('of equally good results the places come before what there is to do at them, so Enter leads where it did before', () => {
+  const m = open(); for (const [q, name] of [['안암오거리', '안암오거리 정류장'], ['본관', '본관'], ['참살이길', '참살이길'], ['중앙도서관', '중앙도서관']]) { m.ask(q); m.key({ code: 'Enter' }); assert.equal(m.guide.target?.label, name); }
+  const v = (label: string, d: number, late?: boolean) => ({ label, d, late }); assert.deepEqual(search([v('정문 포차', 1, true), v('정문 광장', 9), v('정문', 50, true)], '정문').map((q) => q.label), ['정문', '정문 광장', '정문 포차']);
+});
+test('a click on a seal of a ticked campus layer marks it, and an unticked one cannot be clicked', () => {
+  for (const id of ['stall_tent_anam_station', 'speedtrap_gaeunsa_curve', 'board_main_hall_walk', 'job_cafe_anam', 'sport_hoops']) {
+    const p = poi(id), m = open({ at: p, halls: false }); m.click(W / 2, H / 2); assert.notEqual(m.guide.target?.label, p.name, id); m.guide.set(null); m.toggle(m.group(p.group), true); m.click(W / 2 + 5, H / 2 - 5); assert.equal(m.guide.target?.label, p.name); near(m.guide.target, p);
+  }
+});
+test('a reporting site at the very place of a landmark has a seal of its own beside it, and no seal covers another', () => {
+  const p = poi('press_inchon_hall'), m = open({ at: p }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); m.guide.set(null); const seals = m.repaint().drawn.map((d) => [d.x, d.y]);
+  assert.ok(seals.length > 4); seals.forEach((a, i) => { for (const b of seals.slice(0, i)) assert.ok(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) >= 22, JSON.stringify([a, b])); });
+  const picked = new Set(seals.filter(([x, y]) => Math.hypot(x - W / 2, y - H / 2) < 60).map(([x, y]) => { m.guide.set(null); m.click(x, y); return m.guide.target?.label; })); assert.ok(picked.has('인촌기념관 취재 현장'), [...picked].join()); assert.ok(picked.has(photoPois().find((q) => q.x === p.x && q.z === p.z)!.name), [...picked].join());
+});
+test('names never push the seal of a ticked campus layer off the map', () => {
+  for (const p of [...NIGHT, ...CAMPUS]) { const m = open({ at: p }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); const seen = new Set<string | undefined>(); for (const { x, y } of m.repaint().drawn) { m.guide.set(null); m.click(x, y); seen.add(m.guide.target?.label); } assert.ok(seen.has(p.name), p.name); }
+});
+test('the pointer over a seal shows menu, price and state, and the note goes with the pointer or the layer', () => {
+  const p = poi('stall_toast_main_gate'), m = open({ at: p, halls: false, progress: { [TASTED_KEY]: 1 } }), over = (x: number, y: number): void => { m.canvas.fire('pointermove', { clientX: x, clientY: y, pointerId: 1 }); }; assert.equal(tip(m).hidden, true); m.toggle(m.group('photo12'), false); m.toggle(m.group('night'), true); over(W / 2, H / 2);
+  assert.equal(tip(m).hidden, false); assert.deepEqual(tip(m).kids.map((q) => (q as El).textContent), ['고대토스트 카트', '고대토스트 ₩3,500', '시식 완료 ✓']); over(5, H - 5); assert.equal(tip(m).hidden, true);
+  over(W / 2, H / 2); m.canvas.fire('pointerleave', { pointerType: 'mouse' }); assert.equal(tip(m).hidden, true); over(W / 2, H / 2); m.toggle(m.group('night'), false); assert.equal(tip(m).hidden, true);
+  const t = poi('speedtrap_anamro_plaza'), n = open({ at: t, halls: false, progress: { 'speedtrap.anamro_plaza': 741 } }); n.toggle(n.group('night'), true); n.canvas.fire('pointermove', { clientX: W / 2, clientY: H / 2, pointerId: 1 }); assert.match(tip(n).textContent, /안암로 중앙광장 앞.*★★★ 최고 74\.1km\/h ✓/);
+});
+test('progress that arrives while the map is open shows in the ticks and the list', (t) => {
+  let now = 1000; t.mock.method(performance, 'now', () => now); const m = open(); m.toggle(m.group('night'), true); assert.ok(m.group('night').textContent.endsWith('시식 0/5 · ★0/18')); const line = (n: string): string => m.places().find((e) => label(e) === n)!.textContent; assert.match(line('주황 포장마차'), /미시식/);
+  m.progress.now = { [TASTED_KEY]: 4, [READ_KEY]: 3, 'speedtrap.gaeunsa_curve': 500 }; now += 1500; m.map.frame(); assert.ok(m.group('night').textContent.endsWith('시식 1/5 · ★2/18')); assert.ok(m.group('campus').textContent.endsWith('열람 2/8')); assert.match(line('주황 포장마차'), /✓.*시식 완료/); assert.match(line('개운사길 커브 탈출'), /★★☆ 최고 50\.0km\/h/);
+  // The same number of stars, but a better speed.
+  m.progress.now = { ...m.progress.now, 'speedtrap.gaeunsa_curve': 555 }; now += 1500; m.map.frame(); assert.match(line('개운사길 커브 탈출'), /★★☆ 최고 55\.5km\/h/);
+});
+test('what is done has a golden edge, and a camera has one gold star for each it has given', () => {
+  const fills = (id: string, progress: Record<string, number>): string[] => { const p = poi(id), m = open({ at: p, halls: false, progress }); for (const g of ['photo12', 'transit']) m.toggle(m.group(g), false); m.toggle(m.group(p.group), true); return m.canvas.ctx.drawn.find((d) => Math.hypot(d.x - onSheet(p)[0], d.y - onSheet(p)[1]) < 1)!.image.ctx.fills; }, gold = (f: string[]): number => f.filter((c) => c === '#b98a2b').length;
+  assert.equal(gold(fills('stall_cupbap_aegineung', {})), 0); assert.equal(gold(fills('stall_cupbap_aegineung', { [TASTED_KEY]: 16 })), 1); assert.equal(gold(fills('board_beophu_entry', { [READ_KEY]: 64 })), 1); assert.ok(fills('board_beophu_entry', {}).includes('#1a1715'));
+  const t = SPEED_TRAPS[4]; assert.equal(gold(fills('speedtrap_jongamro_beophu', {})), 0); t.starsKmh.forEach((kmh, i) => { assert.equal(gold(fills('speedtrap_jongamro_beophu', { [recordKey(t.id)]: kmh * 10 })), i === 2 ? 4 : i + 1); });
+});
+test('when the page lets go of the screen nothing of it stays behind, and a new one starts afresh', () => {
+  const m = open({ at: poi('stall_toast_main_gate') }); m.toggle(m.group('night'), true); m.toggle(m.group('campus'), true); m.canvas.fire('pointermove', { clientX: W / 2, clientY: H / 2, pointerId: 1 }); m.key({ code: 'KeyA' }); assert.deepEqual([...page.heard], ['keydown']); assert.equal(page.keys.length, 1);
+  m.root.remove(); m.key({ code: 'KeyA' }); assert.equal(page.keys.length, 0); assert.equal(page.body.kids.length, 0);
+  const n = open(); assert.equal(page.keys.length, 1); assert.equal(tip(n).hidden, true); assert.equal(n.group('night').all((e) => e.tag === 'input')[0].checked, false); assert.equal(page.head.all((e) => e.tag === 'style').length, 1);
 });

@@ -488,5 +488,5 @@ test('21. the wiring patch adds one import and one entry, between worldImpacts a
   assert.ok(lines[lines.indexOf('+' + line) - 1].includes('world_impacts/module.ts'));
   // Once the parent has applied it, the list has to hold the same order.
   const modules = readFileSync(new URL('src/app/modules.ts', ROOT), 'utf8');
-  if (modules.includes('campusSkies')) assert.match(modules, /actors, streetLife, campusAnimals, worldImpacts, campusSkies, anamAtmosphere,/);
+  if (modules.includes('campusSkies')) assert.match(modules, /actors, streetLife, campusAnimals, (?:campusBanter, )?worldImpacts, campusSkies, anamAtmosphere,/);
 });

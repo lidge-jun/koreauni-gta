@@ -39,6 +39,7 @@ import { createModule as anamAtmosphere } from '../places/anam_atmosphere/module
 import { createModule as campusLivingFx } from '../places/campus_living_fx/module.ts';
 import { createModule as driftFx } from '../places/drift_fx/module.ts';
 import { createModule as missionBeacons } from '../places/mission_beacons/module.ts';
+import { createModule as anamParkedFleet } from '../places/anam_parked_fleet/module.ts';
 import { createModule as medice } from '../places/medice/module.ts';
 import { createModule as hospitalDistrict } from '../places/hospital_district/module.ts';
 import { createModule as campusTerraces } from '../places/campus_terraces/module.ts';
@@ -51,6 +52,7 @@ import { createModule as campusWaterSfx } from '../audio/campus_water_sfx/module
 import { createModule as actors } from '../actors/module.ts';
 import { createModule as streetLife } from '../actors/street_life/module.ts';
 import { createModule as campusAnimals } from '../actors/campus_animals/module.ts';
+import { createModule as campusBanter } from '../actors/campus_banter/module.ts';
 import { createModule as gameplay } from '../gameplay/module.ts';
 import { createModule as dynamicEvents } from '../gameplay/dynamic_events/module.ts';
 import { createModule as kuActivities } from '../gameplay/ku_activities/module.ts';
@@ -68,4 +70,4 @@ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, photoChallenge, tigerBadges, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, campusBoards, anamFoodStalls, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, interiorLife, actors, streetLife, campusAnimals, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, photoChallenge, tigerBadges, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, campusBoards, anamFoodStalls, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, anamParkedFleet, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx];
