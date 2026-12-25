@@ -1,6 +1,7 @@
 export {
   ALLOWANCE_TARGET_WON,
   BELL_RADIUS_M,
+  CLOCK_RADIUS_M,
   CODEX_CATEGORIES,
   CODEX_COUNT,
   CODEX_EARNED_KEY,
@@ -11,6 +12,7 @@ export {
   codexKey,
   DEEP_NIGHT_LEVEL,
   milestoneById,
+  NIGHT_LEVEL,
   rankIndexFor,
   WATER_RADIUS_M,
   ZONES,

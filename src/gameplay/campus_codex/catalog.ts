@@ -1,10 +1,14 @@
 import { BEOJJI_FOLLOW_AFFINITY, BEOJJI_SAVE_KEY } from '../../actors/street_life/types.ts';
 import { countTasted, STALL_COUNT, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
 import { BOARD_COUNT, countRead, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
+import { CLOCK_SITES } from '../../places/campus_clocks/sites.ts';
 import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
+import { countSeen, SEEN_KEY, seenMask, VIEW_COUNT } from '../../places/campus_viewpoints/sites.ts';
 import { SITES as WATER_SITES } from '../../places/water_craft/sites.ts';
 import { MAX_KMH, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } from '../anam_speed_traps/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../campus_jobs/catalog.ts';
+import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../campus_quiz/catalog.ts';
+import { RIDES_KEY, ridesOf } from '../campus_shuttle_travel/catalog.ts';
 import {
   npcRoleAffinityKey,
   REGULAR_THRESHOLD,
@@ -15,7 +19,7 @@ import { ATM_WITHDRAWALS_KEY, PRINTED_REPORT_KEY, VENDING_DRINKS_KEY } from '../
 import { MONUMENTS_FOUND_KEY } from '../world_interactions/monuments.ts';
 
 /**
- * Catalog of '고대 생활 도감': 44 milestones in 5 categories and the 7 student titles.
+ * Catalog of '고대 생활 도감': 52 milestones in 5 categories and the 8 student titles.
  * Zone centres follow CAMPUS_DISTRICTS (src/ui/radar.ts), the campus_animals habitats, the campus_ambience anchors and the sites of the
  * fountain, the 4.18 tower and the science campus. tests/gameplay/campus_codex.test.ts measures them against public/data/world.json.
  * Ids are part of the saved game: entries may be added, but an id never changes or goes away.
@@ -80,7 +84,7 @@ export interface CodexMilestone {
   readonly rule: CodexRule;
 }
 
-export const CODEX_COUNT = 44;
+export const CODEX_COUNT = 52;
 export const CODEX_PREFIX = 'codex.';
 export const codexKey = (id: string): string => CODEX_PREFIX + id;
 
@@ -97,6 +101,8 @@ export const BELL_RADIUS_M = 120;
 export const ALLOWANCE_TARGET_WON = 30_000;
 /** A waterfall or pond counts as visited within this distance from the middle of its outline, metres. */
 export const WATER_RADIUS_M = 22;
+/** A post clock of campus_clocks counts as visited within this distance, metres. */
+export const CLOCK_RADIUS_M = 18;
 
 const zone = (x: number, z: number, r: number): CodexZone => ({ x, z, r });
 
@@ -138,6 +144,8 @@ export const ZONES = {
   /** 고려대학교 육생비오톱, the one with water in it. */
   ecoPond: [waterZone('802936071')],
   nightWalk: [...chamsari, ...democracyPlaza],
+  /** Every post clock of campus_clocks. */
+  campusClocks: CLOCK_SITES.map((c) => zone(c.x, c.z, CLOCK_RADIUS_M)),
 } as const satisfies Record<string, readonly CodexZone[]>;
 
 const photos: readonly CodexSource[] = [
@@ -148,6 +156,9 @@ const photos: readonly CodexSource[] = [
 // The masks and records are read as their own modules read them, so a damaged value counts here as it does there.
 const boardsRead: readonly CodexSource[] = [{ from: 'saved', count: (p) => countRead(readMask(p[READ_KEY])) }];
 const stallsTasted: readonly CodexSource[] = [{ from: 'saved', count: (p) => countTasted(tastedMask(p[TASTED_KEY])) }];
+const shuttleRides: readonly CodexSource[] = [{ from: 'saved', count: (p) => ridesOf(p[RIDES_KEY]) }];
+const viewsSeen: readonly CodexSource[] = [{ from: 'saved', count: (p) => countSeen(seenMask(p[SEEN_KEY])) }];
+const quizSolved: readonly CodexSource[] = [{ from: 'saved', count: (p) => countSolved(solvedMask(p[SOLVED_KEY])) }];
 /** Stars of all speed cameras together. A record is kept in tenths of a km/h. */
 const speedStars: readonly CodexSource[] = [{
   from: 'saved',
@@ -158,7 +169,7 @@ const speedStars: readonly CodexSource[] = [{
 }];
 
 export const CODEX_MILESTONES: readonly CodexMilestone[] = [
-  // ---- 캠퍼스 탐방 (12)
+  // ---- 캠퍼스 탐방 (14)
   { id: 'visit_main_gate', category: 'explore', title: '정문 첫 발도장', hint: '고려대 정문 앞에 서 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.mainGate } },
   { id: 'visit_central_plaza', category: 'explore', title: '중앙광장 한복판', hint: '정문을 지나 중앙광장 잔디까지 걸어 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.centralPlaza } },
   { id: 'visit_main_hall', category: 'explore', title: '본관 돌계단 아래', hint: '중앙광장 끝, 석조 본관 앞에 가 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.mainHall } },
@@ -171,6 +182,8 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'monument_418', category: 'explore', title: '4.18 기념탑 참배', hint: '민주광장 어귀의 4.18 기념탑 앞에 서 보세요.', rewardWon: 700, rule: { kind: 'zone', zones: ZONES.monument418 } },
   { id: 'campus_waterfall', category: 'explore', title: '캠퍼스 인공폭포 발견', hint: '경영대학 옆이나 자연계 캠퍼스 검은벽의 인공폭포 가까이 가 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.waterfalls } },
   { id: 'eco_pond', category: 'explore', title: '육생비오톱 산책', hint: 'SK미래관 곁 육생비오톱 연못가를 걸어 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.ecoPond } },
+  { id: 'viewpoint_first', category: 'explore', title: '캠퍼스 첫 조망', hint: '캠퍼스 전망 포인트에서 E로 풍경을 감상해 보세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: viewsSeen } },
+  { id: 'viewpoint_all', category: 'explore', title: '안암 5대 전망 완주', hint: '캠퍼스 전망 포인트 ' + VIEW_COUNT + '곳의 풍경을 모두 감상하세요.', rewardWon: 3000, rule: { kind: 'count', target: VIEW_COUNT, sources: viewsSeen } },
 
   // ---- 고대 동물 친구 (4)
   { id: 'friend_beojji', category: 'animal', title: '버찌의 간택', hint: '중앙광장 고양이 버찌와 친해져 친밀도 ' + BEOJJI_FOLLOW_AFFINITY + '을 채우세요.', rewardWon: 1500, rule: { kind: 'count', target: BEOJJI_FOLLOW_AFFINITY, sources: [{ from: 'key', key: BEOJJI_SAVE_KEY }] } },
@@ -178,7 +191,7 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'meet_squirrel', category: 'animal', title: '다람쥐와 눈 맞추기', hint: '걸어서 다람쥐길 다람쥐들의 보금자리 가까이 가 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.squirrelHomes, onFoot: true } },
   { id: 'meet_pigeons', category: 'animal', title: '비둘기 광장 탐방', hint: '중앙광장이나 본관 잔디의 비둘기 떼 곁을 걸어 보세요.', rewardWon: 500, rule: { kind: 'zone', zones: ZONES.pigeonFlocks, onFoot: true } },
 
-  // ---- 안암 미식 & 생활 (11)
+  // ---- 안암 미식 & 생활 (13)
   { id: 'vending_drink', category: 'life', title: '자판기 한 캔', hint: '캠퍼스 자판기에서 음료를 뽑으세요.', rewardWon: 500, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: VENDING_DRINKS_KEY }] } },
   { id: 'print_report', category: 'life', title: '마감 3분 전 출력', hint: '무인출력기에서 과제 리포트를 출력하세요.', rewardWon: 700, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: PRINTED_REPORT_KEY }] } },
   { id: 'atm_cash', category: 'life', title: 'ATM 비상금', hint: '교내 ATM에서 오늘의 비상금을 인출하세요.', rewardWon: 500, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: ATM_WITHDRAWALS_KEY }] } },
@@ -200,8 +213,10 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'study_focus', category: 'life', title: '시험기간 초집중', hint: '중앙도서관이나 LG-POSCO경영관 앞 라운지에서 집중 공부를 마치세요.', rewardWon: 700, rule: { kind: 'count', target: 1, sources: [{ from: 'key', key: STUDY_KEY }] } },
   { id: 'board_first', category: 'life', title: '고대 대자보 첫 열람', hint: '캠퍼스 게시판 앞에서 E로 대자보를 읽어 보세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: boardsRead } },
   { id: 'board_all', category: 'life', title: '안암 소식통', hint: '고대 게시판 ' + BOARD_COUNT + '곳의 대자보를 모두 읽으세요.', rewardWon: 2000, rule: { kind: 'count', target: BOARD_COUNT, sources: boardsRead } },
+  { id: 'shuttle_first', category: 'life', title: '고대 순환 셔틀 첫 탑승', hint: '셔틀 정류장에서 E로 고대 순환 셔틀을 타 보세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: shuttleRides } },
+  { id: 'shuttle_commuter', category: 'life', title: '셔틀 단골 통학러', hint: '고대 순환 셔틀을 다섯 번 타세요.', rewardWon: 2000, rule: { kind: 'count', target: 5, sources: shuttleRides } },
 
-  // ---- 포토 & 활동 (10)
+  // ---- 포토 & 활동 (13)
   { id: 'photo_first', category: 'photo', title: '안암 12경 첫 스탬프', hint: '안암 12경 가운데 한 곳을 촬영하세요.', rewardWon: 500, rule: { kind: 'count', target: 1, sources: photos } },
   { id: 'photo_six', category: 'photo', title: '안암 6경 수집', hint: '안암 12경 가운데 여섯 곳을 촬영하세요.', rewardWon: 1500, rule: { kind: 'count', target: 6, sources: photos } },
   { id: 'photo_all', category: 'photo', title: '안암 12경 완주', hint: '안암 12경을 모두 촬영하세요.', rewardWon: 2000, rule: { kind: 'count', target: 12, sources: photos } },
@@ -212,8 +227,11 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'press_veteran', category: 'photo', title: '안암 특종 제조기', hint: '고대신문 기사를 세 번 송고하세요.', rewardWon: 2000, rule: { kind: 'count', target: 3, sources: [{ from: 'key', key: PRESS_KEY }] } },
   { id: 'speed_first', category: 'photo', title: '스피드 단속 첫 별점', hint: '안암 스피드 단속 구간 한 곳을 빠르게 지나 별을 하나 받으세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: speedStars } },
   { id: 'speed_legend', category: 'photo', title: '안암의 전설 드라이버', hint: '스피드 단속 ' + SPEED_TRAPS.length + '곳에서 별 ' + TOTAL_STARS + '개를 모두 받으세요.', rewardWon: 3000, rule: { kind: 'count', target: TOTAL_STARS, sources: speedStars } },
+  { id: 'quiz_first', category: 'photo', title: '고대 상식 첫 정답', hint: '캠퍼스 바닥의 물음표 표식에서 E로 고대 상식 퀴즈를 풀어 한 문항을 맞히세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: quizSolved } },
+  { id: 'quiz_half', category: 'photo', title: '안암 상식 절반 돌파', hint: '고대 상식 퀴즈에서 서로 다른 열 문항을 맞히세요.', rewardWon: 2000, rule: { kind: 'count', target: 10, sources: quizSolved } },
+  { id: 'quiz_all', category: 'photo', title: '고대 상식 20문항 완독', hint: '고대 상식 퀴즈 ' + QUESTION_COUNT + '문항을 모두 맞히세요.', rewardWon: 4000, rule: { kind: 'count', target: QUESTION_COUNT, sources: quizSolved } },
 
-  // ---- 밤과 계절 (7)
+  // ---- 밤과 계절 (8)
   { id: 'night_chamsari', category: 'night', title: '밤의 참살이길', hint: '해가 진 뒤 참살이길을 걸어 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.chamsari, onFoot: true, night: NIGHT_LEVEL } },
   { id: 'main_hall_bell', category: 'night', title: '본관 정각 종소리', hint: '정각에 본관 가까이에서 종소리를 들어 보세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: [{ from: 'signal', signal: 'bellsHeard' }] } },
   { id: 'rain_campus', category: 'night', title: '빗속 캠퍼스 산책', hint: '비 오는 날 캠퍼스를 걸어 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.campus, onFoot: true, rain: true } },
@@ -221,6 +239,7 @@ export const CODEX_MILESTONES: readonly CodexMilestone[] = [
   { id: 'anam_night_owl', category: 'night', title: '안암의 밤을 걷다', hint: '밤이 깊어지면 참살이길이나 민주광장에 들러 보세요.', rewardWon: 1000, rule: { kind: 'zone', zones: ZONES.nightWalk, night: DEEP_NIGHT_LEVEL } },
   { id: 'stall_first', category: 'night', title: '밤샘 야식 첫 한 입', hint: '안암 야식 포차에서 E로 야식을 하나 사 먹으세요.', rewardWon: 1000, rule: { kind: 'count', target: 1, sources: stallsTasted } },
   { id: 'stall_all', category: 'night', title: '안암 야식 미식가', hint: '야식 포차 ' + STALL_COUNT + '곳의 메뉴를 모두 맛보세요.', rewardWon: 2500, rule: { kind: 'count', target: STALL_COUNT, sources: stallsTasted } },
+  { id: 'campus_clock_night', category: 'night', title: '밤의 캠퍼스 시계탑', hint: '해가 진 뒤 정문, 중앙광장, 민주광장, 하나스퀘어의 시계탑 가운데 한 곳에 가 보세요.', rewardWon: 1500, rule: { kind: 'zone', zones: ZONES.campusClocks, night: NIGHT_LEVEL } },
 ];
 
 export const milestoneById = (id: string): CodexMilestone | null => CODEX_MILESTONES.find((m) => m.id === id) ?? null;
@@ -241,6 +260,7 @@ export const CODEX_RANKS: readonly CodexRank[] = [
   { title: '안암 전설 호랑이', at: 23, bonusWon: 5000 },
   { title: '안암의 전설', at: 32, bonusWon: 8000 },
   { title: '크림슨 마스터', at: 40, bonusWon: 12_000 },
+  { title: '안암 레전드', at: 48, bonusWon: 15_000 },
 ];
 
 /** Index into CODEX_RANKS for a number of unlocked milestones. */
