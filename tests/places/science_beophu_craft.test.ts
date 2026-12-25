@@ -7,6 +7,7 @@ import { planBuilding } from '../../src/city/buildings/plan.ts';
 import { planPorch } from '../../src/city/buildings/porch.ts';
 import { cityData, CityIndex } from '../../src/city/core/data.ts';
 import { beforeDoor } from '../../src/city/props/furniture.ts';
+import { pathDistance } from '../../src/city/props/ground.ts';
 import type { Services } from '../../src/contracts/loop.ts';
 import type { BuildingId, WorldQuery } from '../../src/contracts/world.ts';
 import { allInteractionPoints } from '../../src/gameplay/world_interactions/catalog.ts';
@@ -67,6 +68,7 @@ import {
   totemCell,
 } from '../../src/places/science_beophu_craft/index.ts';
 import type { CraftKind, CraftSite, ScienceBeophuCraftModule } from '../../src/places/science_beophu_craft/index.ts';
+import { TOTEM_ROWS } from '../../src/places/science_beophu_craft/placements.ts';
 import type { WorldFile } from '../../src/world/data.ts';
 import { createWorld } from '../../src/world/world.ts';
 
@@ -711,4 +713,25 @@ test('24. the totem of 아산이학관 stands beside the entrance steps and leav
   const cheek = porch.width / 2 + 0.65; // Outer face of the low walls beside the steps, see buildPorch.
   assert.ok(aside >= cheek + 1, `${totem.id} is ${(aside - cheek).toFixed(2)} m beside the steps`);
   assert.ok(driveClearance(totem) >= 2, `${totem.id} moved towards the road`);
+});
+
+test('25. none of the ten totems stands in the ground in front of any entrance', () => {
+  const ix = new CityIndex(cityData(world, []));
+  const blocks = (s: CraftSite, spare: number): boolean => footprint(s).some(([x, z]) => beforeDoor(ix, x, z, spare));
+  assert.equal(TOTEM_SITES.length, 10);
+  assert.equal(TOTEM_SITES.length, TOTEM_ROWS.length);
+  for (const s of TOTEM_SITES) assert.equal(blocks(s, 0), false, s.id + ' blocks an entrance');
+
+  // The same measurement has to find the four that did block one, or it proves nothing.
+  const surveyed = TOTEM_SITES.map((s, i): CraftSite => ({ ...s, x: TOTEM_ROWS[i]![1], z: TOTEM_ROWS[i]![2] }));
+  assert.deepEqual(surveyed.filter((s) => blocks(s, 0)).map((s) => s.id), ['totem_002', 'totem_003', 'totem_009', 'totem_010']);
+
+  for (const id of ['totem_002', 'totem_009', 'totem_010']) {
+    const s = TOTEM_SITES.find((q) => q.id === id)!;
+    const from = surveyed.find((q) => q.id === id)!;
+    assert.equal(blocks(s, 0.5), false, id + ' keeps less than half a metre to the entrance');
+    assert.ok(Math.hypot(s.x - from.x, s.z - from.z) <= 5, id + ' went too far from its door');
+    assert.ok(driveClearance(s) >= 2, id + ' moved towards the road');
+    assert.ok(PRINTS.get(id)!.every(([x, z]) => pathDistance(ix, x, z) > 0.5), id + ' stands on a footway');
+  }
 });

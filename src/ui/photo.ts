@@ -78,7 +78,12 @@ export class Photo {
   /** Gives the canvas back the way it was found. */
   #rest(): void { this.active = false; this.#view.style.filter = this.#plain; this.#aim(''); this.root.classList.remove('on'); }
   zoom(f: number): void { this.#zoom = Math.min(6, Math.max(1, this.#zoom * f)); this.#lens.textContent = `${this.#zoom.toFixed(1)}배`; }
-  take(): void { this.#want = true; }
+  /**
+   * Asks for one picture at the end of this frame. The shutter sounds in the same task: photo_challenge wraps this method, records
+   * the stamp and then ignores the next 'shutter' cue, but only for a few ticks. A cue that waits for frame() can come after them,
+   * and the same picture would be judged twice.
+   */
+  take(): void { if (this.#want) return; this.#want = true; queueMicrotask(() => { cue('shutter'); }); }
   #develop(): void { const f = FILMS[this.#film].filter; this.#view.style.filter = f === 'none' ? this.#plain : f; }
   #look(i: number): void { if (!this.active || i === this.#film) return; this.#film = i; this.#films.forEach((c, k) => { c.setAttribute('aria-pressed', String(k === i)); }); this.#develop(); cue('toggle'); }
   #toggleGrid(): void { if (!this.active) return; this.#grid = !this.#grid; this.#lines.classList.toggle('on', this.#grid); this.#gridChip.setAttribute('aria-pressed', String(this.#grid)); cue('toggle'); }
@@ -109,7 +114,7 @@ export class Photo {
       if (card) this.#postcard(g, edge, w, tall, place, at);
       else { g.font = '600 26px "Nanum Coding", monospace'; g.textAlign = 'right'; g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(15,17,20,.8)'; const t = `${place} ${at}`; g.strokeText(t, c.width - 26, c.height - 26); g.fillStyle = '#ffffff'; g.fillText(t, c.width - 26, c.height - 26); }
       c.toBlob((b) => { if (!b || this.#gone) return; this.shots.push({ url: URL.createObjectURL(b), place, at }); if (this.shots.length > KEEP) URL.revokeObjectURL(this.shots.shift()!.url); this.#count.textContent = `${this.shots.length}장`; this.#saveChip.removeAttribute('disabled'); }, 'image/jpeg', 0.9);
-      cue('shutter'); this.#flash.classList.remove('on'); void this.#flash.offsetWidth; this.#flash.classList.add('on');
+      this.#flash.classList.remove('on'); void this.#flash.offsetWidth; this.#flash.classList.add('on');
     });
   }
   /** Hairlines around the picture and the line of type below it. */

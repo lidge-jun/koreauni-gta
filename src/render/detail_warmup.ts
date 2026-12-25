@@ -1,8 +1,9 @@
 /**
  * Progressive post-title activation and shader warming for origin-rooted detail layers: the architectural details of
  * Wave 4, the plants, night lights, weather, buses, room life and small monuments of Waves 6 to 8, the road paint, roofs,
- * festival garlands, steam and leaves, and signs of Waves 9 and 10, and the shop signs, birds and fireflies, bulletin boards,
- * waterfalls and tyre smoke of Waves 11 and 12.
+ * festival garlands, steam and leaves, and signs of Waves 9 and 10, the shop signs, birds and fireflies, bulletin boards,
+ * waterfalls and tyre smoke of Waves 11 and 12, and the study terraces, night food stalls, speed cameras and parked cars of
+ * Waves 12 to 14. A name whose module is not in the game costs nothing.
  *
  * Behind the initial loading curtain (`hidden === true`) these non-core meshes stay hidden, so cold startup only compiles
  * the starting view and LG-POSCO. Once the title is open they are warmed strictly one mesh at a time, and a new one begins
@@ -59,13 +60,20 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['water_craft', always],
   // Hidden and empty until the first skid, so it is got ready in quiet frames.
   ['drift_fx', always],
+  ['campus_terraces', always],
+  ['anam_food_stalls', always],
+  ['anam_speed_traps', always],
+  ['anam_parked_fleet', always],
 ]);
 
 /**
  * Groups whose meshes make up one thing: the lamps of a bus must not drive about before its body is there, neither signal lamps nor
  * festival pennants may hang in the air without their posts, nor posters without their board, and no water falls without its stone wall.
+ * Terraces come with parasols and tables, food stalls with their awnings, and speed cameras with gate and arch. Parked cars stand on their own.
  */
-const REVEALED_TOGETHER: ReadonlySet<string> = new Set(['campus_transit', 'road_craft', 'campus_festival', 'campus_boards', 'water_craft']);
+const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
+  'campus_transit', 'road_craft', 'campus_festival', 'campus_boards', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
+]);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
 export function isDeferredDetailRoot(o: Object3D): boolean {

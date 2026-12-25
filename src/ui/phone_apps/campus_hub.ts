@@ -6,6 +6,7 @@ import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/ca
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
 import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
 import { BADGE_TOTAL } from '../../gameplay/tiger_badges/catalog.ts';
+import { BOARD_COUNT, countRead, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
 import { CHEER_KEY } from '../../places/campus_festival/cheer.ts';
 import { Cell, h } from '../dom.ts';
 import { clock } from '../format.ts';
@@ -30,6 +31,16 @@ export const PROGRESS_INTERVAL_S = 0.5;
 /** A time button stays marked for this many game minutes around its time. */
 const TIME_MARK_MIN = 15;
 
+/** SaveV1.progress key of the night food stalls in 안암. Bit n is set once the food of stall n has been tasted. */
+export const STALLS_KEY = 'stalls.tasted';
+export const STALL_COUNT = 5;
+/** Every speed camera keeps its best result, 0 to 3 stars, under a SaveV1.progress key of its own. */
+export const SPEEDTRAP_KEY_RE = /^speedtrap\./;
+export const SPEEDTRAP_STARS = 3;
+export const SPEEDTRAP_STAR_TOTAL = 18;
+
+type Saved = Readonly<Record<string, number>>;
+
 export interface CampusProgress {
   readonly codex: { readonly connected: boolean; readonly count: number; readonly total: number; readonly title: string | null };
   readonly photos: { readonly count: number; readonly total: number };
@@ -38,7 +49,35 @@ export interface CampusProgress {
   readonly records: { readonly barista: number; readonly study: number; readonly press: number; readonly cheer: number };
 }
 
+export interface CampusActivities {
+  readonly boards: { readonly count: number; readonly total: number };
+  readonly stalls: { readonly count: number; readonly total: number };
+  readonly speed: { readonly stars: number; readonly total: number };
+}
+
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** Bits set in a stored set of `size` things. Like a set of read boards, a value that no game could have written counts as nothing. */
+function countBits(v: unknown, size: number): number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= 2 ** size) return 0;
+  let n = 0;
+  for (let rest = v; rest > 0; rest >>= 1) n += rest & 1;
+  return n;
+}
+
+/** Boards, food stalls and speed cameras. All of it is in the saved game, so it does not matter whether their modules are there. */
+export function campusActivities(saved: Saved): CampusActivities {
+  let stars = 0;
+  for (const [key, v] of Object.entries(saved)) {
+    // Anything else under these keys, such as a speed, is not a number of stars.
+    if (SPEEDTRAP_KEY_RE.test(key) && Number.isInteger(v) && v > 0 && v <= SPEEDTRAP_STARS) stars += v;
+  }
+  return {
+    boards: { count: countRead(readMask(saved[READ_KEY])), total: BOARD_COUNT },
+    stalls: { count: countBits(saved[STALLS_KEY], STALL_COUNT), total: STALL_COUNT },
+    speed: { stars: Math.min(stars, SPEEDTRAP_STAR_TOTAL), total: SPEEDTRAP_STAR_TOTAL },
+  };
+}
 
 /** The dashboard only looks at other modules. One that is missing or cannot answer counts as nothing, and the tab stays usable. */
 const look = <T>(read: () => T, otherwise: T): T => {
@@ -95,12 +134,16 @@ export class CampusHub {
     if (this.#heldScale !== null && this.#s.environment.timeScale !== 0) this.#heldScale = null;
   }
 
-  progress(): CampusProgress {
-    const page = typeof window === 'undefined' ? undefined : window;
-    const saved = look<Readonly<Record<string, number>>>(() => {
+  /** Counters of the saved game, empty when there is none. Reading it parses all of it, so the tab hands one answer around. */
+  saved(): Saved {
+    return look<Saved>(() => {
       const r = this.#s.save.read();
       return r.status === 'ok' ? r.save.progress : {};
     }, {});
+  }
+
+  progress(saved = this.saved()): CampusProgress {
+    const page = typeof window === 'undefined' ? undefined : window;
     const codex = look(() => page?.__campusCodex?.snapshot() ?? null, null);
     const photos = look(() => photoChallengeOf(this.#s)?.snapshot() ?? null, null);
     const badges = look(() => {
@@ -167,6 +210,9 @@ export class CampusPanel {
   readonly #codex: Meter;
   readonly #photos = new Meter('안암 12경');
   readonly #badges: Meter;
+  readonly #boards = new Cell(h('span.pa-campus-count', null));
+  readonly #stalls = new Cell(h('span.pa-campus-count', null));
+  readonly #speed = new Cell(h('span.pa-campus-count', null));
   readonly #records = new Cell(h('p.pa-campus-note', null));
   #controls = '';
   #countLeftS = 0;
@@ -187,6 +233,8 @@ export class CampusPanel {
     this.#openCodex = button('button.pa-campus-open', openCodex, '도감 열기');
     this.#codex = new Meter('고대 생활 도감', h('div.pa-campus-line', null, this.#rank.el, this.#openCodex));
     this.#badges = new Meter('숨은 호랑이 배지', this.#hint.el);
+    /** Name and count on one line, without a bar. */
+    const line = (name: string, count: Cell): HTMLElement => h('div.pa-campus-line', null, h('h4', null, name), count.el);
 
     this.root = h('div.pa-campus', null,
       h('section', { 'aria-label': '시간과 날씨' },
@@ -197,6 +245,7 @@ export class CampusPanel {
       h('section', { 'aria-label': '고대 생활 현황' },
         h('h3', null, '고대 생활 현황'),
         this.#codex.root, this.#photos.root, this.#badges.root,
+        h('div.pa-campus-row', null, line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed)),
         h('div.pa-campus-row', null, h('h4', null, '캠퍼스 활동 기록'), this.#records.el)));
   }
 
@@ -235,13 +284,18 @@ export class CampusPanel {
 
   #drawProgress(): void {
     this.#countLeftS = PROGRESS_INTERVAL_S;
-    const { codex, photos, badges, records } = this.#hub.progress();
+    const saved = this.#hub.saved();
+    const { codex, photos, badges, records } = this.#hub.progress(saved);
+    const { boards, stalls, speed } = campusActivities(saved);
     this.#codex.set(codex.count, codex.total);
     this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
     this.#openCodex.disabled = !codex.connected;
     this.#photos.set(photos.count, photos.total);
     this.#badges.set(badges.count, badges.total);
     this.#hint.text(badges.nearestZone ? '가까운 배지: ' + badges.nearestZone + ' 방면' : badges.count >= badges.total ? '배지를 모두 찾았습니다' : '');
+    this.#boards.text(boards.count + ' / ' + boards.total);
+    this.#stalls.text(stalls.count + ' / ' + stalls.total);
+    this.#speed.text(speed.stars + ' / ' + speed.total + '★');
     this.#records.text('바리스타 ' + records.barista + '회 · 공부 ' + records.study + '회 · 학보사 ' + records.press + '회 · 응원 ' + records.cheer + '회');
   }
 }

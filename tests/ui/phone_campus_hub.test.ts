@@ -14,6 +14,8 @@ import type { GameModule, Services } from '../../src/contracts/loop.ts';
 import type { SaveV1 } from '../../src/contracts/save.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { createPhotoChallenge } from '../../src/gameplay/photo_challenge/module.ts';
+import { ALL_READ, BOARD_COUNT, READ_KEY } from '../../src/places/campus_boards/sites.ts';
+import { campusActivities, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
 import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
 import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
 import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
@@ -261,6 +263,48 @@ test('progress: a running photo challenge answers before the saved game', async 
   challenge.dispose();
 });
 
+// ---- Boards, food stalls and speed cameras
+
+const NOT_NUMBERS = [-1, -255, NaN, Infinity, -Infinity, 1.5, null, undefined, '7', {}] as unknown as number[];
+const speed = (...stars: number[]): Record<string, number> => Object.fromEntries(stars.map((n, i) => ['speedtrap.site_' + i, n]));
+
+test('activities: boards and food stalls count the bits of the saved sets', () => {
+  assert.deepEqual([READ_KEY, BOARD_COUNT, ALL_READ, STALLS_KEY], ['boards.read', 8, 255, 'stalls.tasted']);
+  assert.deepEqual(campusActivities({}), { boards: { count: 0, total: 8 }, stalls: { count: 0, total: 5 }, speed: { stars: 0, total: 18 } });
+  for (const [mask, count] of [[0, 0], [0b1, 1], [0b1000_0000, 1], [0b1010_0101, 4], [0b0111_1111, 7], [ALL_READ, 8]] as const) assert.equal(campusActivities({ 'boards.read': mask }).boards.count, count, 'boards ' + mask);
+  for (const [mask, count] of [[0, 0], [0b1, 1], [0b1_0000, 1], [0b1_0110, 3], [0b0_1111, 4], [0b1_1111, 5]] as const) assert.equal(campusActivities({ 'stalls.tasted': mask }).stalls.count, count, 'stalls ' + mask);
+});
+
+test('activities: speed cameras add up the stars of every key of theirs', () => {
+  const stars = (saved: Record<string, number>): number => campusActivities(saved).speed.stars;
+  assert.equal(stars(speed(0, 0, 0)), 0);
+  assert.equal(stars(speed(3, 1, 0, 2)), 6);
+  assert.equal(stars(speed(3, 3, 3, 3, 3, 3)), 18);
+  assert.equal(stars({ ...speed(2), 'myspeedtrap.a': 3, speedtrap: 3, speedtraps: 3, 'jobs.speedtrap.a': 3 }), 2, 'other keys are not speed cameras');
+});
+
+test('activities: values that no game could have written count as nothing and spoil nothing else', () => {
+  for (const bad of NOT_NUMBERS) {
+    const p = campusActivities({ 'boards.read': bad, 'stalls.tasted': bad, ...speed(2, bad, 1) });
+    assert.deepEqual([p.boards.count, p.stalls.count, p.speed.stars], [0, 0, 3], String(bad));
+  }
+  const over = campusActivities({ 'boards.read': ALL_READ + 1, 'stalls.tasted': 32, ...speed(4, 87, 3) });
+  assert.deepEqual([over.boards.count, over.stalls.count, over.speed.stars], [0, 0, 3], 'more bits or stars than there are');
+  assert.equal(campusActivities({ 'stalls.tasted': 2 ** 40 + 1 }).stalls.count, 0);
+  assert.equal(campusActivities(speed(3, 3, 3, 3, 3, 3, 3)).speed.stars, 18, 'never more than the total');
+});
+
+test('activities: come from the saved game, also when it is empty or cannot be read', () => {
+  const { s, store } = world(), hub = new CampusHub(s), counts = (): number[] => { const p = campusActivities(hub.saved()); return [p.boards.count, p.stalls.count, p.speed.stars]; };
+  assert.deepEqual(counts(), [0, 0, 0]);
+  store({ 'boards.read': 0b111, 'stalls.tasted': 0b11, ...speed(3, 2) });
+  assert.deepEqual(counts(), [3, 2, 5]);
+  Object.assign(s.save, { read: () => ({ status: 'corrupt' }) });
+  assert.deepEqual(counts(), [0, 0, 0]);
+  Object.assign(s.save, { read: () => { throw new Error('storage is blocked'); } });
+  assert.deepEqual(counts(), [0, 0, 0]);
+});
+
 // ---- The tab
 
 test('tab: comes fifth and leaves the four others as they were', async () => {
@@ -336,6 +380,24 @@ test('tab: shows the progress and names only the area of the nearest badge', asy
   Object.assign(badges, { count: 15, nearest: () => null });
   t.frame(1);
   assert.match(t.one('.pa-campus').textContent, /15 \/ 15.*배지를 모두 찾았습니다/);
+  t.mod.dispose();
+});
+
+test('tab: shows boards, food stalls and speed cameras on one line each and keeps up with the saved game', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const lines = (): string[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')).map((e) => e.children.map((c) => c.textContent).join(' ')).filter((l) => /^(고대 게시판|안암 야식|스피드)/.test(l));
+  assert.deepEqual(lines(), ['고대 게시판 열람 0 / 8', '안암 야식 포차 0 / 5', '스피드 단속 0 / 18★']);
+  t.store({ 'boards.read': 0b1010_0101, 'stalls.tasted': 0b1_0010, ...speed(3, 0, 2, 2), 'jobs.barista': 4 });
+  t.frame(1);
+  assert.deepEqual(lines(), ['고대 게시판 열람 4 / 8', '안암 야식 포차 2 / 5', '스피드 단속 7 / 18★']);
+  assert.ok(t.one('.pa-campus').textContent.includes('바리스타 4회 · 공부 0회'), 'the records stay');
+  t.store({ 'boards.read': ALL_READ, 'stalls.tasted': 31, ...speed(3, 3, 3, 3, 3, 3) });
+  t.frame(1);
+  assert.deepEqual(lines(), ['고대 게시판 열람 8 / 8', '안암 야식 포차 5 / 5', '스피드 단속 18 / 18★']);
+  t.store({ 'boards.read': NaN, 'stalls.tasted': -3, ...speed(NaN, -1) });
+  t.frame(1);
+  assert.deepEqual(lines(), ['고대 게시판 열람 0 / 8', '안암 야식 포차 0 / 5', '스피드 단속 0 / 18★']);
+  assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|-\d/);
   t.mod.dispose();
 });
 

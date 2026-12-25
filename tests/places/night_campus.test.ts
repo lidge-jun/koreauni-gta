@@ -22,6 +22,7 @@ import {
   orientedBoxSamplePoints,
   pointInOgeoriChamsariBox,
 } from '../../src/places/landmark_craft/clearance.ts';
+import { STONE_LANTERN_SITES } from '../../src/places/campus_monuments/sites.ts';
 import { STANDS as TRIPO_STANDS } from '../../src/places/tripo_heroes/sites.ts';
 import type { WorldFile } from '../../src/world/data.ts';
 import { writeNav } from '../../src/world/nav.ts';
@@ -46,6 +47,7 @@ import {
   sampleGroundY,
   stageLocalToWorld,
 } from '../../src/places/night_campus/index.ts';
+import { LANTERN_GLOW_HEIGHT_M } from '../../src/places/night_campus/sites.ts';
 import { FAIRY_HALO_PROFILE, STREETLAMP_HALO_PROFILE } from '../../src/places/night_campus/materials.ts';
 
 const ROOT_URL = new URL('../../', import.meta.url);
@@ -360,13 +362,27 @@ test('7. all 30 campus pedestrian streetlamp warm halos cover 정문·중앙광�
     assert.ok(axisCount >= 6, `axis ${expected} should have at least 6 halos, got ${axisCount}`);
   }
 
+  const onLantern = (s: { readonly x: number; readonly z: number }): boolean =>
+    STONE_LANTERN_SITES.some((l) => Math.hypot(l.x - s.x, l.z - s.z) < 0.5);
   for (const s of STREETLAMP_HALO_SITES) {
     assert.equal(idx.inHole(s.x, s.z, 0.2), false, `${s.id} overlaps terrain hole`);
     assert.equal(world.buildingAt(s.x, s.z), null, `${s.id} lies inside building`);
     const g = world.ground(s.x, s.z);
     assert.ok(g && Number.isFinite(g.y) && g.surface !== 'water' && g.surface !== 'indoor', `${s.id} invalid ground`);
-    assert.ok(s.height >= 3.2 && s.height <= 4.5, `${s.id} lamp halo height ${s.height}m out of pedestrian range`);
+    if (onLantern(s)) {
+      // The glow surrounds the fire-box (1.30 to 1.72 m) of a lantern that is 2.35 m tall, and stays off the ground.
+      assert.equal(s.height, LANTERN_GLOW_HEIGHT_M, `${s.id} floats ${s.height}m above ground`);
+      assert.ok(s.height > 1.3 && s.height < 1.72, `${s.id} misses the fire-box`);
+      assert.ok(s.radius >= 1.35 && s.radius <= 1.55, `${s.id} glow width ${s.radius}m does not fit a stone lantern`);
+    } else {
+      assert.ok(s.height >= 3.8 && s.height <= 4.5, `${s.id} lamp halo height ${s.height}m out of pedestrian range`);
+      assert.ok(s.radius >= 1.9 && s.radius <= 2.2, `${s.id} glow width ${s.radius}m does not fit a lamp head`);
+    }
   }
+  assert.deepEqual(STREETLAMP_HALO_SITES.filter(onLantern).map((s) => s.id), [
+    'halo_gate_03', 'halo_gate_04', 'halo_cp_01', 'halo_cp_02', 'halo_mh_02', 'halo_mh_03', 'halo_mh_04', 'halo_mh_05',
+    'halo_ic_04', 'halo_ic_05', 'halo_ic_07',
+  ]);
 });
 
 test('8. strict GPU budget: totalDrawCalls <= 6, PointLight === 0, castShadow === false, finite matrices', async () => {
@@ -705,7 +721,7 @@ test('18. halos stay small, faint and additive, so they never read as milky orbs
 
   const { materials } = sys as unknown as { materials: ReturnType<typeof createNightCampusMaterials> };
   const layers = [
-    { name: 'night_campus.streetlamp_halos', bundle: materials.streetlampHalos, profile: STREETLAMP_HALO_PROFILE, maxAlpha: 0.18, min: 1.6, max: 2.2, views: [[0, 0], [-140, -110], [-275, -120]] },
+    { name: 'night_campus.streetlamp_halos', bundle: materials.streetlampHalos, profile: STREETLAMP_HALO_PROFILE, maxAlpha: 0.18, min: 1.35, max: 2.2, views: [[0, 0], [-140, -110], [-275, -120]] },
     { name: 'night_campus.fairy_glow_halos', bundle: materials.fairyHalos, profile: FAIRY_HALO_PROFILE, maxAlpha: 0.15, min: 1.5, max: 2.0, views: [[-412, 420], [MINJU_STAGE_SITE.x, MINJU_STAGE_SITE.z]] },
   ] as const;
 

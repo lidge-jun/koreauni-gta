@@ -128,8 +128,17 @@ function science(kind: CraftKind, i: number, host: string | null, x: number, z: 
  * Totems that stand elsewhere than in TOTEM_ROWS, by id.
  * totem_003 (이과대학) stood 3 m in front of the entrance steps of 아산이학관 (26628702), within their width. It moved 3.86 m along
  * the facade, past the steps and the name stone beside them, and keeps its distance to the wall and to the road.
+ * totem_002 (정보대학), totem_009 (창의관) and totem_010 (신공학관) stood in the ground that beforeDoor() keeps free in front of
+ * the entrances of 394374373, 26628706 and 448707045. They moved 4.77 m, 4.14 m and 4.24 m along their facades, half a metre past
+ * the edge of that ground. All three went to the right as seen from outside. On the left are the slope beside 우정정보관, the
+ * footway of 창의관 and the bicycle racks of campus_terraces at 신공학관.
  */
-const TOTEM_MOVES: Readonly<Record<string, readonly [x: number, z: number]>> = { totem_003: [-757.455, 354.372] };
+const TOTEM_MOVES: Readonly<Record<string, readonly [x: number, z: number]>> = {
+  totem_002: [-480.477, 328.924],
+  totem_003: [-757.455, 354.372],
+  totem_009: [-703.265, 551.782],
+  totem_010: [-670.426, 620.103],
+};
 
 export const TOTEM_SITES: readonly CraftSite[] = TOTEM_ROWS.map(([cell, x, z, yaw], i) => {
   const site = science('totem', i, null, x, z, yaw, { cell });

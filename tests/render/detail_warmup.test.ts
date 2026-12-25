@@ -1,6 +1,7 @@
 /**
- * Wave 11-12 detail groups in the progressive warm-up: hidden behind the loading curtain, warmed one mesh at a time after the title, boards and
- * waterfalls shown whole, and tyre smoke got ready before the first skid. The groups of the earlier waves are in perf_boot_v2.test.ts.
+ * Wave 11-14 detail groups in the progressive warm-up: hidden behind the loading curtain, warmed one mesh at a time after the title, boards,
+ * waterfalls, terraces, food stalls and speed cameras shown whole, and tyre smoke got ready before the first skid. The groups of the earlier
+ * waves are in perf_boot_v2.test.ts.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -16,6 +17,8 @@ import { BOARD_SITES, MODULE_NAME as NOTICES } from '../../src/places/campus_boa
 import { CampusBoardsSystem } from '../../src/places/campus_boards/system.ts';
 import { MODULE_NAME as SKIES } from '../../src/places/campus_skies/sites.ts';
 import { CampusSkiesSystem } from '../../src/places/campus_skies/system.ts';
+import { MODULE_NAME as TERRACES, TERRACE_SITES } from '../../src/places/campus_terraces/sites.ts';
+import { CampusTerracesSystem } from '../../src/places/campus_terraces/system.ts';
 import { MODULE_NAME as DRIFT } from '../../src/places/drift_fx/config.ts';
 import { DriftFxSystem } from '../../src/places/drift_fx/system.ts';
 import { MODULE_NAME as WATER, SITES as WATER_SITES } from '../../src/places/water_craft/sites.ts';
@@ -42,6 +45,15 @@ const EARLIER = [
   'campus_arch_detail', 'landmark_craft', 'campus_flora', 'night_campus', 'weather_life', 'campus_transit', 'interior_life', 'campus_monuments',
   'road_craft', 'skyline_craft', 'campus_festival', 'campus_living_fx', 'science_beophu_craft',
 ];
+/** Waves 12 to 14. The terraces have the meshes of their system. The three others come with modules of their own, so their parts are examples. */
+const LATEST_PARTS = {
+  campus_terraces: ['study_table', 'bicycle_rack', 'bicycle', 'recycling', 'pergola'],
+  anam_food_stalls: ['cart', 'awning', 'lanterns'],
+  anam_speed_traps: ['gate', 'arch', 'camera'],
+  anam_parked_fleet: ['sedan', 'van', 'scooter'],
+} as const;
+type Latest = keyof typeof LATEST_PARTS;
+const LATEST = Object.keys(LATEST_PARTS) as Latest[], LATEST_WHOLE = ['campus_terraces', 'anam_food_stalls', 'anam_speed_traps'] as const;
 const IDLE = { hidden: false, spentMs: 1, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false };
 const COVERED = { hidden: true, spentMs: 0 };
 
@@ -50,6 +62,8 @@ function group(name: string, parent: Object3D): Group { const g = new Group(); g
 /** A stand-in for the group of a module, with a mesh for each of its parts. */
 function stage(scene: Scene, name: Name) { const root = group(name, scene); return { root, parts: PARTS[name].map((p) => mesh(name + '.' + p, root)) }; }
 const full = (name: Name): string[] => PARTS[name].map((p) => name + '.' + p);
+const fullLatest = (name: Latest): string[] => LATEST_PARTS[name].map((p) => name + '.' + p);
+function stageLatest(scene: Scene, name: Latest) { const root = group(name, scene); return { root, parts: fullLatest(name).map((n) => mesh(n, root)) }; }
 
 /** A warm-up whose shaders are ready when the test says so. frame() returns what the player sees: Shaders keeps the rehearsing mesh out of the picture. */
 function warmer() {
@@ -101,7 +115,9 @@ test('of all names that modules in src/places give themselves, exactly the regis
   }
   // landmark_craft writes its name down without a constant.
   const waiting = [...found].filter((name) => { const g = new Group(); g.name = name; return isDeferredDetailRoot(g); });
-  assert.deepEqual(waiting.sort(), [...EARLIER.filter((n) => n !== 'landmark_craft'), ...NEW].sort());
+  // Food stalls, speed cameras and parked cars were registered before their modules, so they count from the day these are there.
+  assert.ok(found.has(TERRACES));
+  assert.deepEqual(waiting.sort(), [...EARLIER.filter((n) => n !== 'landmark_craft'), ...NEW, ...LATEST.filter((n) => found.has(n))].sort());
 });
 
 for (const name of NEW) test('the real ' + name + ' puts one group at the origin, and all of its meshes wait', () => {
@@ -199,6 +215,70 @@ test('a covered picture does not count as quiet, and hidden smoke is not warmed 
   const s = services(), system = new DriftFxSystem(s), { state, frame } = warmer();
   for (let i = 0; i < DETAIL_WARMUP_QUIET * 4; i++) frame(s.scene, COVERED); assert.equal(state.begun.length, 0);
   for (let i = 0; i < DETAIL_WARMUP_QUIET; i++) frame(s.scene); assert.equal(state.begun.length, 0); frame(s.scene); assert.deepEqual(state.begun, [['drift_fx.skid_marks']]); system.dispose();
+});
+
+// ---- terraces, food stalls, speed cameras and parked cars
+
+test('the four Wave 12-14 groups wait with all of their meshes, however deep and whatever their names', () => {
+  assert.equal(TERRACES, LATEST[0]); assert.deepEqual(LATEST, ['campus_terraces', 'anam_food_stalls', 'anam_speed_traps', 'anam_parked_fleet']);
+  for (const name of LATEST) {
+    const scene = new Scene(), root = group(name, scene), parts = [mesh('any name', root), mesh('', group('holder', group('row', root)))];
+    assert.equal(isDeferredDetailRoot(root), true, name); for (const m of parts) assert.equal(isDeferredDetailMesh(root, m), true, name); assert.equal(isDeferredDetailMesh(root, root), false, name);
+    assert.deepEqual(collectDeferredDetailMeshes(scene).map((o) => o.uuid), parts.map((o) => o.uuid), name);
+  }
+});
+
+test('the Wave 12-14 groups stay hidden behind the curtain and are warmed one mesh per frame after it', () => {
+  const scene = new Scene(), parts = LATEST.flatMap((n) => stageLatest(scene, n).parts), all = parts.map((m) => m.name); mesh('wall', group('city', scene)); const { state, warmup, frame } = warmer();
+  for (let i = 0; i < DETAIL_WARMUP_QUIET * 3; i++) assert.deepEqual(frame(scene, COVERED), ['wall']);
+  assert.equal(state.begun.length, 0); assert.equal(warmup.pending, parts.length); for (const m of parts) assert.equal(m.visible, true, m.name + ' is as its owner left it');
+  const hidden = deferFarObjects(scene, { x: 0, z: 0 }, STARTUP_NEAR_RADIUS); assert.deepEqual(hidden.map((o) => o.name), all); for (const o of hidden) o.visible = true;
+  for (let i = 1; i <= parts.length; i++) { frame(scene); assert.equal(state.begun.length, i); assert.equal(state.begun.at(-1)!.length, 1); }
+  assert.deepEqual(frame(scene), [...all, 'wall']); assert.equal(warmup.pending, 0); assert.deepEqual(state.begun.flat(), all, 'each of them once');
+  // A frame without time left, or one with more urgent work, begins nothing.
+  const later = new Scene(), slow = warmer(); stageLatest(later, 'anam_food_stalls'); for (const opts of [{ ...IDLE, spentMs: DETAIL_WARMUP_BUDGET_MS }, { ...IDLE, busy: true }]) { assert.deepEqual(slow.frame(later, opts), []); assert.equal(slow.state.begun.length, 0); }
+});
+
+test('terraces, food stalls and speed cameras are never seen in halves', () => {
+  for (const name of LATEST_WHOLE) {
+    const scene = new Scene(), { parts } = stageLatest(scene, name), { state, warmup, frame } = warmer();
+    for (let i = 0; i < parts.length; i++) { assert.deepEqual(frame(scene), [], name + ' ' + i); assert.ok(parts.every((m) => !warmup.isActivated(m)), name); assert.equal(warmup.pending, parts.length); }
+    assert.deepEqual(state.begun, fullLatest(name).map((n) => [n]), 'still one at a time');
+    state.ready = false; for (let i = 0; i < 20; i++) assert.deepEqual(frame(scene), [], name);
+    state.ready = true; assert.deepEqual(frame(scene), fullLatest(name)); assert.ok(parts.every((m) => warmup.isActivated(m)), name); assert.equal(warmup.pending, 0);
+  }
+});
+
+test('every parked car appears as soon as it is warm, and no group waits for another', () => {
+  const scene = new Scene(), fleet = stageLatest(scene, 'anam_parked_fleet'), stalls = stageLatest(scene, 'anam_food_stalls'), traps = stageLatest(scene, 'anam_speed_traps'), { warmup, frame } = warmer(), cars = fullLatest('anam_parked_fleet');
+  fleet.parts.forEach((_, i) => { assert.deepEqual(frame(scene), cars.slice(0, i)); });
+  for (let i = 0; i < stalls.parts.length; i++) assert.deepEqual(frame(scene), cars);
+  for (let i = 0; i < traps.parts.length; i++) assert.deepEqual(frame(scene), [...cars, ...fullLatest('anam_food_stalls')]);
+  assert.deepEqual(frame(scene), [...cars, ...fullLatest('anam_food_stalls'), ...fullLatest('anam_speed_traps')]); assert.equal(warmup.pending, 0);
+});
+
+test('the real terraces put one group at the origin and appear at once, without waiting for props that are far away', () => {
+  const s = services(), at = TERRACE_SITES.find((q) => q.kind === 'study_table')!; s.camera.position.set(at.x, 2, at.z);
+  const system = new CampusTerracesSystem(s), { state, warmup, frame } = warmer(), root = s.scene.children.find((o) => o.name === TERRACES);
+  assert.ok(root === system.root, 'the group itself is a child of the scene'); assert.equal(root.position.lengthSq(), 0);
+  assert.deepEqual(collectDeferredDetailMeshes(s.scene).map((o) => o.name), fullLatest('campus_terraces'));
+  system.updateCulling(); const near = system.meshes.filter((m) => m.visible).map((m) => m.name); assert.ok(near.includes('campus_terraces.study_table'));
+  for (let i = 0; i < 5; i++) assert.deepEqual(frame(s.scene, COVERED), []); assert.equal(state.begun.length, 0);
+  for (let i = 0; i < near.length; i++) assert.deepEqual(frame(s.scene), []); assert.deepEqual(frame(s.scene), near); assert.deepEqual(state.begun, near.map((n) => [n]));
+  for (let i = 0; i < DETAIL_WARMUP_QUIET + 10; i++) assert.deepEqual(frame(s.scene), near); assert.equal(warmup.pending, 0, 'the props far away are ready as well');
+  system.dispose(); assert.equal(collectDeferredDetailMeshes(s.scene).length, 0);
+});
+
+test('the Wave 12-14 names take nothing along that has to be there from the start', () => {
+  const scene = new Scene(), keep = ['city', 'player', 'actors', 'traffic', 'crowd', 'lights'].map((n) => mesh(n + ' mesh', group(n, scene)));
+  keep.push(mesh('landmark_craft subway_glass', group('landmark_craft', scene)), mesh('campus_monuments.418_granite', group('campus_monuments', scene)));
+  const lg = group('posco_lib.lg_posco.lod0', scene); lg.position.set(83.3, 0, -206.8); keep.push(mesh('lg', lg));
+  const late = LATEST.flatMap((n) => stageLatest(scene, n).parts.map((m) => m.name)), { frame } = warmer(), always = keep.map((m) => m.name);
+  assert.deepEqual(collectDeferredDetailMeshes(scene).map((m) => m.name), late); assert.deepEqual(frame(scene, COVERED), always);
+  for (let i = 0; i <= late.length; i++) { const seen = frame(scene); for (const n of always) assert.ok(seen.includes(n), n); }
+  for (const name of ['campus_terrace', 'campus_terraces_2', 'food_stalls', 'anam_food_stall', 'speed_traps', 'anam_speed_trap', 'parked_fleet', 'anam_parked_fleet_2', 'anamcar', 'mission_beacons', 'world_impacts']) {
+    const g = new Group(); g.name = name; assert.equal(isDeferredDetailRoot(g), false, name); assert.equal(isDeferredDetailMesh(g, mesh('shop plaza lantern', g)), false, name);
+  }
 });
 
 // ---- everything else

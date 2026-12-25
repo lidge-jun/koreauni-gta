@@ -1,13 +1,16 @@
 /**
  * The studio of the phone camera (src/ui/photo.ts): film looks, grid, postcard, the badge of the twelve views,
- * saving, and that nothing of it stays behind on the page. Runs against a small page made of plain objects.
+ * saving, one judgement of the photo challenge per picture, and that nothing of it stays behind on the page. Runs against a small page made of plain objects.
  */
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { PerspectiveCamera } from 'three/webgpu';
 import { onCue, type Cue } from '../../src/audio/cues.ts';
+import { emptyHud } from '../../src/contracts/hud.ts';
 import type { Services } from '../../src/contracts/loop.ts';
-import type { PhotoChallengeAPI } from '../../src/gameplay/photo_challenge/index.ts';
+import { PhotoChallengeController } from '../../src/gameplay/photo_challenge/controller.ts';
+import { createPhotoChallenge, photoChallengeOf } from '../../src/gameplay/photo_challenge/index.ts';
+import type { CaptureSource, PhotoChallengeAPI } from '../../src/gameplay/photo_challenge/index.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../../src/gameplay/photo_challenge/catalog.ts';
 import { FILMS, Photo } from '../../src/ui/photo.ts';
 
@@ -92,7 +95,7 @@ function studio(progress: Record<string, number> = {}, viewFilter = '') {
   const photo = new Photo(s, view as unknown as HTMLCanvasElement, () => '고려대 정문', (on) => { changes.push(on); }), root = photo.root as unknown as El;
   const chips = root.all().filter((e) => e.classList.contains('ku-chip'));
   return {
-    photo, view, root, chips, changes, camera, environment, progress, chip: (cap: string): El => chips.find((c) => c.textContent.startsWith(cap))!, badge: root.find('ku-aim'), grid: root.find('ku-grid'),
+    s, photo, view, root, chips, changes, camera, environment, progress, chip: (cap: string): El => chips.find((c) => c.textContent.startsWith(cap))!, badge: root.find('ku-aim'), grid: root.find('ku-grid'),
     /** How often the twelve views were compared with the camera. */
     looks: (): number => looks / ANAM_12_LANDMARKS.length,
     key(code: string, more: Record<string, unknown> = {}): FakeEvent { const e = new FakeEvent('keydown', { code, repeat: false, ...more }); e.target = more.target ?? view; page.run(e); return e; },
@@ -150,3 +153,24 @@ test('an open camera takes only its own keys', () => {
 test('zoom and lens work as before', () => { const t = studio(); t.photo.lens(); assert.equal(t.camera.fov, 60); t.photo.open(); t.photo.zoom(2); t.photo.lens(); assert.ok(Math.abs(Math.tan(t.camera.fov * Math.PI / 360) - Math.tan(Math.PI / 6) / 2) < 1e-9); assert.ok(t.root.textContent.includes('2.0배')); t.photo.zoom(100); assert.ok(t.root.textContent.includes('6.0배')); page.run(new FakeEvent('wheel', { deltaY: 1 })); assert.ok(t.root.textContent.includes('5.4배')); t.photo.close(); t.photo.open(); assert.ok(t.root.textContent.includes('1.0배')); assert.deepEqual(t.changes, [true, false, true]); t.photo.dispose(); });
 test('one scoped style sheet serves every camera and leaves with the last one', () => { const sheets = (): El[] => head.all().filter((e) => e.getAttribute('id') === STYLE_ID), a = studio(), b = studio(); assert.equal(sheets().length, 1); for (const line of sheets()[0].textContent.trim().split('\n')) assert.ok(line.startsWith(':where(.finder) '), line); a.photo.dispose(); a.photo.dispose(); assert.equal(sheets().length, 1); b.photo.dispose(); assert.equal(sheets().length, 0); });
 test('dispose removes every listener', () => { const t = studio(); assert.deepEqual(page.list.map((l) => l.type).sort(), ['keydown', 'mousedown', 'wheel']); t.photo.open(); t.photo.dispose(); assert.deepEqual(page.list, []); });
+test('the shutter sounds once per picture, in the task of the press and not in the frame', async () => {
+  const t = studio(), shutters = (): number => cues.filter((c) => c === 'shutter').length; t.photo.open();
+  t.photo.take(); t.photo.take(); await Promise.resolve(); assert.equal(shutters(), 1, 'before the frame, and one picture sounds once'); t.photo.frame(); await Promise.resolve(); assert.equal(shutters(), 1, 'the frame adds none'); assert.equal(t.photo.shots.length, 1);
+  await t.shoot(); assert.equal(shutters(), 2); assert.equal(t.photo.shots.length, 2); t.photo.dispose();
+});
+test('one press is judged once by the photo challenge, however many ticks pass before the frame', async () => {
+  const t = studio(), hud = emptyHud(); hud.screen = 'playing'; hud.money = 5000;
+  Object.assign(t.s, { hud, events: { emit: () => undefined }, save: { read: () => ({ status: 'empty' }), write: () => undefined } });
+  const judged: CaptureSource[] = [], real = PhotoChallengeController.prototype.capture;
+  PhotoChallengeController.prototype.capture = function (source = 'api', override) { judged.push(source); return real.call(this, source, override); };
+  const challenge = createPhotoChallenge(t.s, { headless: true }); let tick = 0;
+  const ticks = (n: number): void => { for (let i = 0; i < n; i++) challenge.tick!.script!({ tick: ++tick } as never); };
+  try {
+    await challenge.init(); t.aim(); t.photo.open(); t.photo.take(); await Promise.resolve(); ticks(6); t.photo.frame(); await Promise.resolve(); ticks(6); t.photo.frame(); await Promise.resolve();
+    assert.deepEqual(judged, ['phone_camera']); assert.equal(t.photo.shots.length, 1); assert.equal(cues.filter((c) => c === 'shutter').length, 1); assert.equal(cues.filter((c) => c === 'stamp').length, 1);
+    const last = photoChallengeOf(t.s)!.snapshot().lastCapture!; assert.equal(last.firstTime, true); assert.equal(last.landmark?.id, 'main_gate'); assert.equal(hud.money, 5000 + last.rewardWon);
+    assert.equal(hud.toasts.length, 1, 'nothing covers the notice of the first stamp'); assert.match(hud.toasts[0].title, /기록 완료/);
+    // A second press is a second picture, and only then the challenge says that it has this view.
+    t.photo.take(); await Promise.resolve(); ticks(6); t.photo.frame(); await Promise.resolve(); assert.deepEqual(judged, ['phone_camera', 'phone_camera']); assert.match(hud.toasts.at(-1)!.title, /이미 기록됨/);
+  } finally { PhotoChallengeController.prototype.capture = real; challenge.dispose?.(); t.photo.dispose(); }
+});
