@@ -51,6 +51,8 @@ interface PhoneAppsRadioLike {
 
 /** Safely queries phone_apps radio widget or audio radioState; always returns a stable default display when unconnected. */
 export function readRadioDisplay(): RadioDisplay {
+  const fm = (globalThis as { window?: Window }).window?.__anamFmDj;
+  if (fm?.onAir) return { frequency: `FM ${fm.frequency}`, channel: fm.station, song: null, active: true };
   try {
     const win = (globalThis as { window?: { __phoneApps?: { radio?: PhoneAppsRadioLike } } }).window;
     const snap = win?.__phoneApps?.radio?.snapshot?.();

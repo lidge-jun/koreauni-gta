@@ -703,7 +703,7 @@ test('16. missionBeacons is wired into src/app/modules.ts right after anamAtmosp
     'src/app/modules.ts must import missionBeacons',
   );
   assert.ok(
-    modulesText.includes('anamAtmosphere, campusLivingFx, missionBeacons,'),
-    'src/app/modules.ts must insert missionBeacons after anamAtmosphere (and campusLivingFx) in MODULES',
+    modulesText.includes('anamAtmosphere, campusLivingFx, driftFx, missionBeacons,'),
+    'src/app/modules.ts must insert missionBeacons after anamAtmosphere (and campusLivingFx, driftFx) in MODULES',
   );
 });

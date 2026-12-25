@@ -125,7 +125,7 @@ export const createModule: ModuleFactory = (s): GameModule => {
     if (shown !== 'playing') return;
     const v = p.vehicle === null ? null : s.entities.get(p.vehicle), cam = s.camera.matrixWorld.elements, heading = Math.atan2(cam[8], cam[10]), speed = v ? Math.hypot(v.velocity.x, v.velocity.z) : 0, ride = rideOf(s, p);
     if (s.hud.route !== route) { route = s.hud.route; routeAt = 0; } if (route) routeAt = ahead(route, p.position.x, p.position.z, routeAt);
-    const r = radioState.now, station = ride.engine && r.station ? STATIONS[r.station - 1] : null, song = ride.engine ? (station ? `${station.name}${r.song ? `, ${r.song}` : ''}` : '라디오 꺼짐') : null; if (song !== lastSong) { lastSong = song; songUntil = time + 4; }
+    const r = radioState.now, station = ride.engine && r.station ? STATIONS[r.station - 1] : null, fm = window.__anamFmDj, song = ride.engine ? (fm?.onAir ? `${fm.frequency} ${fm.station}` : station ? `${station.name}${r.song ? `, ${r.song}` : ''}` : '라디오 꺼짐') : null; if (song !== lastSong) { lastSong = song; songUntil = time + 4; }
     if (time > duskAt) { duskAt = time + 2; root.classList.toggle('dusk', s.environment.night > 0.55); } hud.update(s.hud, s.environment.clockMinutes, settings.now); hud.street(street, time < songUntil ? song : null, here?.indoors ?? false); hud.ride(ride, s.input, board.unread, settings.now, dt); hud.punch.tick(dt, combo.left, s.hud.result !== null);
     radar.draw({ x: p.position.x, z: p.position.z, heading, facing: v?.yaw ?? p.yaw, speed, driving: v !== null }, s.hud, guide, Math.max(0, routeAt - 1), dt);
   };

@@ -32,6 +32,7 @@ import { createModule as humanitiesHall } from '../places/humanities_hall/module
 import { createModule as worldImpacts } from '../places/world_impacts/module.ts';
 import { createModule as anamAtmosphere } from '../places/anam_atmosphere/module.ts';
 import { createModule as campusLivingFx } from '../places/campus_living_fx/module.ts';
+import { createModule as driftFx } from '../places/drift_fx/module.ts';
 import { createModule as missionBeacons } from '../places/mission_beacons/module.ts';
 import { createModule as medice } from '../places/medice/module.ts';
 import { createModule as hospitalDistrict } from '../places/hospital_district/module.ts';
@@ -39,12 +40,14 @@ import { createModule as interiorLife } from '../places/interior_life/module.ts'
 import { createModule as audio } from '../audio/module.ts';
 import { createModule as audioPolish } from '../audio/polish/module.ts';
 import { createModule as campusAmbience } from '../audio/campus_ambience/module.ts';
+import { createModule as anamFmDj } from '../audio/anam_fm_dj/module.ts';
 import { createModule as actors } from '../actors/module.ts';
 import { createModule as streetLife } from '../actors/street_life/module.ts';
 import { createModule as campusAnimals } from '../actors/campus_animals/module.ts';
 import { createModule as gameplay } from '../gameplay/module.ts';
 import { createModule as dynamicEvents } from '../gameplay/dynamic_events/module.ts';
 import { createModule as kuActivities } from '../gameplay/ku_activities/module.ts';
+import { createModule as campusSports } from '../gameplay/campus_sports/module.ts';
 import { createModule as worldInteractions } from '../gameplay/world_interactions/module.ts';
 import { createModule as npcInteractions } from '../gameplay/npc_interactions/module.ts';
 import { createModule as photoChallenge } from '../gameplay/photo_challenge/module.ts';
@@ -56,4 +59,4 @@ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, worldInteractions, npcInteractions, photoChallenge, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, campusLivingFx, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, photoChallenge, campusCodex, campusJobs, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, campusMonuments, nightCampus, campusFestival, weatherLife, beophuDistrict, skylineCraft, campusTransit, roadCraft, humanitiesHall, hospitalDistrict, interiorLife, actors, streetLife, campusAnimals, worldImpacts, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj];
