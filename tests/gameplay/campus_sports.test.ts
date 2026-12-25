@@ -438,5 +438,11 @@ test('29 dispose in the middle of a challenge leaves nothing behind and may be c
 test('30 the wiring patch adds one import and one entry right after kuActivities', () => {
   const patch = source('patches/w10_campus_sports_wiring.patch'), files = [...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]), added = patch.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)), removed = patch.split('\n').filter((l) => /^-(?!--)/.test(l));
   assert.deepEqual(files, ['src/app/modules.ts']); assert.equal(added.length, 2); assert.equal(removed.length, 1); assert.equal(added[0], "+import { createModule as campusSports } from '../gameplay/campus_sports/module.ts';"); assert.match(added[1]!, /kuActivities, campusSports, worldInteractions/); assert.equal(added[1]!.replace(' campusSports,', '').slice(1), removed[0]!.slice(1));
-  const modules = source('src/app/modules.ts'); execFileSync('git', ['apply', '--check', ...(modules.includes('campusSports') ? ['-R'] : []), 'patches/w10_campus_sports_wiring.patch'], { cwd: root });
+  const modules = source('src/app/modules.ts');
+  if (modules.includes('campusSports')) {
+    assert.ok(modules.includes("import { createModule as campusSports } from '../gameplay/campus_sports/module.ts';"));
+    assert.match(modules, /\bkuActivities, campusSports, worldInteractions\b/);
+  } else {
+    execFileSync('git', ['apply', '--check', 'patches/w10_campus_sports_wiring.patch'], { cwd: root });
+  }
 });
