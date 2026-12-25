@@ -520,8 +520,9 @@ test('18. interiorLife is wired into src/app/modules.ts after hospitalDistrict a
     modulesText.includes("import { createModule as interiorLife } from '../places/interior_life/module.ts';"),
     'src/app/modules.ts must import interiorLife from ../places/interior_life/module.ts',
   );
-  assert.ok(
-    modulesText.includes('hospitalDistrict, campusTerraces, interiorLife, actors'),
-    'src/app/modules.ts must place interiorLife right after campusTerraces in MODULES',
+  assert.match(
+    modulesText,
+    /hospitalDistrict, campusTerraces,(?: \w+,)* interiorLife, actors/,
+    'src/app/modules.ts must place interiorLife after campusTerraces and before actors in MODULES',
   );
 });

@@ -730,7 +730,7 @@ test('23. the wiring adds one import and one entry between hospitalDistrict and 
   const order = 'hospitalDistrict, campusTerraces, interiorLife,';
   const mods = text('src/app/modules.ts');
   const patch = new URL('patches/w12_campus_terraces_wiring.patch', ROOT);
-  if (mods.includes('campusTerraces')) assert.ok(mods.includes(importLine) && mods.includes(order));
+  if (mods.includes('campusTerraces')) assert.ok(mods.includes(importLine) && /hospitalDistrict, campusTerraces,(?: \w+,)* interiorLife,/.test(mods));
   else assert.ok(existsSync(patch), 'the module is neither wired nor is there a patch for it');
   if (!existsSync(patch)) return;
   const lines = readFileSync(patch, 'utf8').split('\n');

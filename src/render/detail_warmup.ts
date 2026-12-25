@@ -88,6 +88,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['anam_v4_props_b2', always],
   ['campus_history_walk', always],
   ['campus_busking', always],
+  ['campus_sports_craft', always],
 ]);
 
 /**
@@ -98,7 +99,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
  */
 const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
   'campus_transit', 'road_craft', 'campus_festival', 'campus_boards', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
-  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers',
+  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_sports_craft',
 ]);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
