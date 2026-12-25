@@ -13,7 +13,7 @@ import {
   buildGreeting,
   speakerNameOf,
 } from './dialogue.ts';
-import { deedsOf, readDeeds } from './dialogue_campus.ts';
+import { readTalkDeeds, talkDeedsOf } from './dialogue_campus.ts';
 import { mergeProgressIntoSave } from './regular.ts';
 import {
   MAX_NPC_AFFINITY,
@@ -334,7 +334,7 @@ export class NpcTalkManager {
       affinity: this.affinityOf(role),
       recentIncident: this.hasRecentIncidentNear(pos.x, pos.z),
       // Read once for each talk. The running game is newer than its save and costs no parsing.
-      deeds: this.game ? deedsOf(this.game.g.progress) : readDeeds(this.s.save),
+      ...(this.game ? talkDeedsOf(this.game.g.progress) : readTalkDeeds(this.s.save)),
       heard: this.heard,
     };
   }

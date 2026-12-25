@@ -3,6 +3,7 @@
  *
  * deedsOf() sums up SaveV1.progress once, when a talk begins. openingOf() and storyOf() choose the words. dialogue.ts calls them only for
  * a context that carries deeds, so every older caller keeps the lines it had. Numbers and names come from the modules that own them.
+ * The words of dialogue_campus_v3.ts join in only for a context that carries deedsV3.
  */
 import type { Role } from '../../actors/npc_roles.ts';
 import type { SavePort } from '../../contracts/save.ts';
@@ -21,6 +22,7 @@ import { RIDES_KEY, ridesOf, STOPS } from '../campus_shuttle_travel/catalog.ts';
 import { ALL3_KEY, ALL3_TITLE, SPORT_SPOTS, STAIRS } from '../campus_sports/catalog.ts';
 import { EVENT_COUNT } from '../dynamic_events/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_TITLE as PHOTOGRAPHER, photoStampKey } from '../photo_challenge/catalog.ts';
+import { deedsV3Of, isLocalV3, linesV3For, NO_DEEDS_V3, praiseV3For } from './dialogue_campus_v3.ts';
 import { pickDet } from './types.ts';
 import type { CampusZone, DialogueContext, TimeBand } from './types.ts';
 
@@ -71,6 +73,18 @@ export function readDeeds(save: Pick<SavePort, 'read'>): CampusDeeds {
     const r = save.read();
     return r.status === 'ok' ? deedsOf(r.save.progress) : NO_DEEDS;
   } catch { return NO_DEEDS; }
+}
+
+/** What a talk needs to know about the player: the deeds of both sets. */
+export type TalkDeeds = Required<Pick<DialogueContext, 'deeds' | 'deedsV3'>>;
+export const talkDeedsOf = (progress: unknown): TalkDeeds => ({ deeds: deedsOf(progress), deedsV3: deedsV3Of(progress) });
+/** Both sets from a single look at a save. */
+export function readTalkDeeds(save: Pick<SavePort, 'read'>): TalkDeeds {
+  try {
+    const r = save.read();
+    if (r.status === 'ok') return talkDeedsOf(r.save.progress);
+  } catch { /* The same as no save. */ }
+  return { deeds: NO_DEEDS, deedsV3: NO_DEEDS_V3 };
 }
 
 // ---- names and numbers
@@ -298,16 +312,34 @@ function tell(here: readonly string[], always: readonly string[], heard: Set<str
   return text;
 }
 
+/** Praise that was told before: the one that was told the longest time ago. The others stay told, so many deeds do not crowd out the news. */
+function recall(known: readonly string[], heard: Set<string>): string {
+  let oldest = known[0]!;
+  for (const t of heard) if (known.includes(t)) { oldest = t; break; }
+  // A set keeps the order in which its words came in.
+  heard.delete(oldest);
+  heard.add(oldest);
+  return oldest;
+}
+
 /** News of the campus, mixed with the tips that a person always had. */
 export function storyOf(ctx: DialogueContext, tips: readonly string[], rng: () => number): string {
   const here: string[] = [], always: string[] = [];
   for (const l of linesFor(ctx)) (l.zone ?? l.bands ?? l.sky ? here : always).push(l.text);
+  if (ctx.deedsV3) for (const l of linesV3For(ctx)) (isLocalV3(l) ? here : always).push(l.text);
   return tell(here, [...always, ...tips], ctx.heard, rng);
 }
 
 /** First words of a talk: a deed that this person has not mentioned yet, or news. Null leaves them to the greeting of the hour. */
 export function openingOf(ctx: DialogueContext, rng: () => number): string | null {
   const known = RECOGNITIONS.filter((r) => r.roles.includes(ctx.role) && ctx.deeds?.has(r.deed)).map((r) => r.text);
+  if (ctx.deedsV3) {
+    known.push(...praiseV3For(ctx.role, ctx.deedsV3));
+    if (known.length > 0 && ctx.heard && known.every((t) => ctx.heard!.has(t))) {
+      if (rng() < AGAIN_SHARE) return recall(known, ctx.heard);
+      known.length = 0;
+    }
+  }
   if (known.some((t) => !ctx.heard?.has(t)) || (known.length > 0 && rng() < AGAIN_SHARE)) return tell([], known, ctx.heard, rng);
   if (rng() >= NEWS_SHARE) return null;
   const old = ctx.role === 'professor';
