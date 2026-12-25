@@ -6,10 +6,13 @@ import type { Vec3 } from '../../contracts/math.ts';
 import type { BuildingInfo } from '../../contracts/world.ts';
 import { onCue } from '../../audio/cues.ts';
 import { clock, streetName } from '../format.ts';
+import { CAMPUS_TEMPLATES, CampusLife } from './everytime_campus.ts';
+import type { CampusCue, CampusPost, CampusTopic } from './everytime_campus.ts';
 
 export type BoardCategory = '자유게시판' | '실시간 제보' | '캠퍼스 목격' | '교통·생활';
 
 export type FeedTopic =
+  | CampusTopic
   | 'crash'
   | 'hydrant'
   | 'piano'
@@ -68,10 +71,13 @@ interface PendingPost {
   place: string;
   vars: Record<string, string | number>;
   deliverAt: number;
+  /** Words chosen beforehand, with the comments that belong to them. Without it the templates take turns. */
+  script?: CampusPost;
 }
 
 interface GrowingPost {
   post: FeedPost;
+  rng: () => number;
   pendingComments: string[];
   nextCommentInS: number;
   remainingLikes: number;
@@ -81,6 +87,11 @@ interface GrowingPost {
 const MAX_POSTS = 50;
 const MIN_DELAY_S = 2.0;
 const MAX_DELAY_S = 5.0;
+/** The feed notices a deed up to LOOK_EVERY_S late. With this delay the post still arrives 2 to 5 seconds after it. */
+const CAMPUS_MAX_DELAY_S = 3.4;
+/** Posts that were written before the player opened the app, and the game minutes between them. */
+const BACKLOG = 3;
+const BACKLOG_STEP_MIN = 9;
 
 export const FEED_TEMPLATES: Readonly<Record<FeedTopic, Template>> = {
   crash: {
@@ -386,6 +397,7 @@ export const FEED_TEMPLATES: Readonly<Record<FeedTopic, Template>> = {
       '나도 한 번만 태워 주세요',
     ],
   },
+  ...CAMPUS_TEMPLATES,
 };
 
 const fillTemplate = (text: string, vars: Record<string, string | number>): string =>
@@ -450,6 +462,11 @@ export class EverytimeFeed {
 
   readonly #s: Services;
   #rng: () => number;
+  /** A stream of its own, so that campus life leaves the order of every other post as it was. */
+  #campusRng: () => number;
+  /** Null where there is no saved game to follow. */
+  readonly #campus: CampusLife | null;
+  #seeded = false;
   #off: (() => void)[] = [];
   #pending: PendingPost[] = [];
   #growing: GrowingPost[] = [];
@@ -463,6 +480,8 @@ export class EverytimeFeed {
   constructor(s: Services) {
     this.#s = s;
     this.#rng = s.random('phone_apps.everytime');
+    this.#campusRng = s.random('phone_apps.everytime.comments');
+    this.#campus = s.save ? new CampusLife(s) : null;
   }
 
   get unreadCount(): number {
@@ -477,6 +496,7 @@ export class EverytimeFeed {
 
   start(): void {
     if (this.#off.length > 0) return;
+    this.#campus?.start();
     const { events, entities } = this.#s;
     const isPlayer = (id: EntityId | null | undefined): boolean => id === entities.playerId;
 
@@ -577,7 +597,7 @@ export class EverytimeFeed {
   /** Enqueue a topic post with realistic 2-5s delay and deduplication. Returns true if accepted. */
   enqueue(
     topic: FeedTopic,
-    options: { at?: Vec3; place?: string; vars?: Record<string, string | number>; dedupeKey?: string; delayS?: number } = {},
+    options: { at?: Vec3; place?: string; vars?: Record<string, string | number>; dedupeKey?: string; delayS?: number; script?: CampusPost } = {},
   ): boolean {
     const tmpl = FEED_TEMPLATES[topic];
     const key = options.dedupeKey ?? topic;
@@ -594,6 +614,7 @@ export class EverytimeFeed {
       place,
       vars: { place, ...options.vars },
       deliverAt: this.#nowS + Math.max(0, delay),
+      script: options.script,
     });
     if (this.#pending.length > 10) this.#pending.shift();
     return true;
@@ -608,6 +629,7 @@ export class EverytimeFeed {
   tick(dt: number): void {
     if (dt <= 0) return;
     this.#nowS += dt;
+    if (this.#campus) this.#followCampus(this.#campus, dt);
 
     // 1. Deliver ready pending posts (at most one per tick to keep feeds paced cleanly).
     const readyIdx = this.#pending.findIndex((p) => p.deliverAt <= this.#nowS);
@@ -630,14 +652,14 @@ export class EverytimeFeed {
           text,
           at: clock(this.#s.environment.clockMinutes),
         });
-        g.nextCommentInS = 3.0 + this.#rng() * 5.0;
+        g.nextCommentInS = 3.0 + g.rng() * 5.0;
         changed = true;
       }
       if (g.nextLikeInS <= 0 && g.remainingLikes > 0) {
-        const add = Math.min(g.remainingLikes, 1 + Math.floor(this.#rng() * 3));
+        const add = Math.min(g.remainingLikes, 1 + Math.floor(g.rng() * 3));
         g.remainingLikes -= add;
         g.post.likes += add;
-        g.nextLikeInS = 1.4 + this.#rng() * 2.4;
+        g.nextLikeInS = 1.4 + g.rng() * 2.4;
         changed = true;
       }
     }
@@ -648,20 +670,60 @@ export class EverytimeFeed {
     }
   }
 
+  #followCampus(campus: CampusLife, dt: number): void {
+    if (!this.#seeded && campus.live) {
+      this.#seeded = true;
+      const now = this.#s.environment.clockMinutes;
+      // The nearest place is picked first and was written about last.
+      const old = Array.from({ length: BACKLOG }, (_, i) => this.#written(campus.daily(), now - (i + 1) * BACKLOG_STEP_MIN));
+      for (const post of old.reverse()) this.#insert(post);
+      this.version++;
+      this.onChange();
+    }
+    for (const cue of campus.tick(dt)) {
+      this.enqueue(cue.topic, {
+        place: cue.place, vars: cue.vars, dedupeKey: cue.key, script: cue.post,
+        delayS: MIN_DELAY_S + this.#campusRng() * (CAMPUS_MAX_DELAY_S - MIN_DELAY_S),
+      });
+    }
+  }
+
+  /** A post from before the game: already read, with its likes and answers. */
+  #written({ topic, post, place }: CampusCue, minutes: number): FeedPost {
+    return {
+      id: this.#nextPostId++, topic, board: FEED_TEMPLATES[topic].board, place: place ?? '안암동', title: post.title, body: post.body, at: clock(minutes),
+      likes: 6 + Math.floor(this.#campusRng() * 30), liked: false, read: true,
+      comments: post.comments.map((text, i) => ({ id: this.#nextCommentId++, who: `익명${i + 1}`, text, at: clock(minutes + 1 + i * 2) })),
+    };
+  }
+
+  #insert(post: FeedPost): void {
+    this.posts.unshift(post);
+    if (this.posts.length > MAX_POSTS) {
+      const removed = this.posts.pop()!;
+      this.#growing = this.#growing.filter((g) => g.post !== removed);
+    }
+  }
+
   #publish(item: PendingPost): void {
     const tmpl = FEED_TEMPLATES[item.topic];
-    const cursor = this.#variantCursor.get(item.topic) ?? Math.floor(this.#rng() * tmpl.posts.length);
-    const [rawTitle, rawBody] = tmpl.posts[cursor % tmpl.posts.length]!;
-    this.#variantCursor.set(item.topic, cursor + 1);
+    const { script } = item, rng = script ? this.#campusRng : this.#rng;
+    let rawTitle: string, rawBody: string;
+    if (script) ({ title: rawTitle, body: rawBody } = script);
+    else {
+      const cursor = this.#variantCursor.get(item.topic) ?? Math.floor(rng() * tmpl.posts.length);
+      [rawTitle, rawBody] = tmpl.posts[cursor % tmpl.posts.length]!;
+      this.#variantCursor.set(item.topic, cursor + 1);
+    }
 
     const vars = { place: item.place, ...item.vars };
-    const pool = tmpl.comments.map((c) => fillTemplate(c, vars));
+    const pool = (script ?? tmpl).comments.map((c) => fillTemplate(c, vars));
     for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(this.#rng() * (i + 1));
+      const j = Math.floor(rng() * (i + 1));
       [pool[i], pool[j]] = [pool[j]!, pool[i]!];
     }
 
-    const initialLikes = 1 + Math.floor(this.#rng() * 5);
+    const initialLikes = 1 + Math.floor(rng() * 5);
     const post: FeedPost = {
       id: this.#nextPostId++,
       topic: item.topic,
@@ -676,20 +738,18 @@ export class EverytimeFeed {
       read: false,
     };
 
-    this.posts.unshift(post);
-    if (this.posts.length > MAX_POSTS) {
-      const removed = this.posts.pop()!;
-      this.#growing = this.#growing.filter((g) => g.post !== removed);
-    }
+    this.#insert(post);
+    this.#campus?.settle();
 
-    const commentCount = Math.min(pool.length, 2 + Math.floor(this.#rng() * 3));
-    const extraLikes = 5 + Math.floor(this.#rng() ** 1.6 * 42);
+    const commentCount = Math.min(pool.length, 2 + Math.floor(rng() * 3));
+    const extraLikes = 5 + Math.floor(rng() ** 1.6 * 42);
     this.#growing.push({
       post,
+      rng,
       pendingComments: pool.slice(0, commentCount),
-      nextCommentInS: 1.8 + this.#rng() * 2.4,
+      nextCommentInS: 1.8 + rng() * 2.4,
       remainingLikes: extraLikes,
-      nextLikeInS: 1.0 + this.#rng() * 1.5,
+      nextLikeInS: 1.0 + rng() * 1.5,
     });
 
     this.version++;
@@ -748,12 +808,16 @@ export class EverytimeFeed {
     this.#recentPropCrash = null;
     this.#nowS = 0;
     this.#rng = this.#s.random('phone_apps.everytime');
+    this.#campusRng = this.#s.random('phone_apps.everytime.comments');
+    this.#seeded = false;
+    this.#campus?.reset();
     this.version++;
     this.onChange();
   }
 
   dispose(): void {
     for (const off of this.#off.splice(0)) off();
+    this.#campus?.dispose();
     this.#pending.length = 0;
     this.#growing.length = 0;
     this.#cooldownUntil.clear();

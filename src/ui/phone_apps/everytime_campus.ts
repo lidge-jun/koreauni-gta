@@ -1,0 +1,349 @@
+/**
+ * What 고대생 write about the campus. Most posts answer to something the player has just done and are found by comparing SaveV1.progress with
+ * the last look. The rest is everyday talk that follows the hour, the weather and the place. EverytimeFeed (everytime.ts) publishes all of it.
+ */
+
+import { skyOf } from '../../audio/anam_fm_dj/context.ts';
+import type { Services } from '../../contracts/loop.ts';
+import { COMPLETE_TITLE as DRIVER_TITLE, MAX_KMH, recordKey, SPEED_TRAPS, starsFor, MAX_STARS, TOTAL_STARS, TRAP_COUNT } from '../../gameplay/anam_speed_traps/catalog.ts';
+import { CODEX_COUNT, CODEX_MILESTONES, CODEX_RANK_KEY, CODEX_RANKS, codexKey, NIGHT_LEVEL } from '../../gameplay/campus_codex/catalog.ts';
+import { BARISTA_KEY, BARISTA_REASON, DRINKS, JOB_SPOTS, PRESS_KEY, PRESS_REASON, PRESS_SITES, STUDY_KEY, STUDY_REASON } from '../../gameplay/campus_jobs/catalog.ts';
+import { CATEGORY_LABELS, MILESTONES, QUESTIONS, QUIZ_SPOTS, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
+import { RIDES_KEY, ridesOf, STOPS } from '../../gameplay/campus_shuttle_travel/catalog.ts';
+import { ALL3_KEY, ALL3_TITLE, betterOf, SPORT_SPOTS, SPORTS_REASON, STAIRS } from '../../gameplay/campus_sports/catalog.ts';
+import type { SportKind } from '../../gameplay/campus_sports/catalog.ts';
+import { EVENT_COUNT } from '../../gameplay/dynamic_events/catalog.ts';
+import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_TITLE, photoStampKey } from '../../gameplay/photo_challenge/catalog.ts';
+import { LINE_SIGNS, SHELTER_COUNT, SHELTER_SITES } from '../../places/anam_bus_shelters/sites.ts';
+import { COMPLETE_TITLE as GOURMET_TITLE, STALL_COUNT, STALL_SITES, TASTED_KEY, tastedMask } from '../../places/anam_food_stalls/sites.ts';
+import { BIKE_STATIONS, BIKES_PER_STATION } from '../../places/campus_bike_stations/sites.ts';
+import { NOTICES } from '../../places/campus_boards/notices.ts';
+import { BOARD_COUNT, BOARD_SITES, COLLECTION_TITLE, READ_KEY, readMask } from '../../places/campus_boards/sites.ts';
+import { CLOCK_SITES } from '../../places/campus_clocks/sites.ts';
+import { COMPLETE_TITLE as WALKER_TITLE, SEEN_KEY, seenMask, VIEW_SITES } from '../../places/campus_viewpoints/sites.ts';
+import { SITES as WATER_SITES } from '../../places/water_craft/sites.ts';
+import type { BoardCategory } from './everytime.ts';
+
+export type CampusTopic =
+  | 'board_read' | 'food_stall' | 'speed_trap' | 'shuttle_ride' | 'viewpoint' | 'quiz_solve'
+  | 'codex_rank' | 'photo_stamp' | 'campus_job' | 'campus_sport' | 'campus_life' | 'campus_weather_night';
+
+type P2 = readonly [x: number, z: number];
+type Vars = Readonly<Record<string, string | number>>;
+
+export interface CampusPost {
+  /** The deed it answers to. For everyday talk: any, dry, day, night or rain. */
+  readonly kind: string;
+  readonly title: string; readonly body: string;
+  /** Written for this post, so that an answer always fits. */
+  readonly comments: readonly string[];
+  /** Everyday talk names its own place. */
+  readonly place?: string; readonly at?: P2;
+}
+
+/** A post that is due. Without a place the feed names the street or the building around the player. */
+export interface CampusCue {
+  readonly topic: CampusTopic; readonly post: CampusPost;
+  /** Two cues with the same key within the cooldown are one. */
+  readonly key: string;
+  readonly place?: string; readonly vars: Vars;
+}
+
+const did = (kind: string, title: string, body: string, ...comments: string[]): CampusPost => ({ kind, title, body, comments });
+const talk = (kind: 'any' | 'dry' | 'day' | 'night' | 'rain', place: string, at: P2, title: string, body: string, ...comments: string[]): CampusPost =>
+  ({ kind, title, body, comments, place, at });
+
+/** A renamed id must not leave a wrong fact behind, so it is an error. */
+function site<T extends { readonly id: string }>(list: readonly T[], id: string): T {
+  const found = list.find((q) => q.id === id);
+  if (!found) throw new Error('everytime_campus: no site ' + id);
+  return found;
+}
+const spot = (q: { readonly x: number; readonly z: number }): P2 => [q.x, q.z];
+const bike = (id: string) => site(BIKE_STATIONS, id), stall = (id: string) => site(STALL_SITES, id), shelter = (id: string): P2 => spot(site(SHELTER_SITES, id));
+const { seoul_273: BRANCH, seoul_144: TRUNK } = LINE_SIGNS;
+const GATE = site(STOPS, 'main_gate').at, LIBRARY = site(JOB_SPOTS, 'study_library').at, HALL = site(PRESS_SITES, 'main_hall').at;
+const MINJU = spot(site(BOARD_SITES, 'minju_plaza')), CHAMSARI = spot(site(BOARD_SITES, 'chamsari_plaza')), AEGINEUNG = spot(site(BOARD_SITES, 'aegineung_union'));
+const HANA_CLOCK = spot(site(CLOCK_SITES, 'hana_square')), PLAZA_CLOCK = spot(site(CLOCK_SITES, 'central_plaza'));
+
+interface Script { readonly board: BoardCategory; readonly cooldownS: number; readonly posts: readonly CampusPost[] }
+export const CAMPUS_SCRIPTS: Readonly<Record<CampusTopic, Script>> = {
+  board_read: { board: '캠퍼스 목격', cooldownS: 25, posts: [
+    did('one', '{place} 게시판 앞에서 정독하는 사람 봄', '‘{poster}’ 글을 첫 줄부터 서명까지 다 읽고 가심. 요즘 보기 드문 진심임', '쓴 사람이 보면 울겠다', '나는 맨날 제목만 읽고 지나감', '거기 글씨 작아서 서서 읽기 힘든데 대단하네'),
+    did('one', '방금 ‘{poster}’ 읽고 고개 끄덕인 분 누구', '{place} 게시판 지나가다 봤는데 표정이 거의 심사위원이었음', '표정 상상됨ㅋㅋ', '나도 그거 보고 한참 서 있었어', '게시판 정독러 은근 많더라'),
+    did('one', '{place} 게시판 아직 읽는 사람 있구나', '‘{poster}’ 붙은 거 보고 나도 옆에서 같이 읽음. 교내 게시판 {total}곳 도는 중이고 여기가 {count}번째래', '나머지는 어디 있는지 아는 사람', '종이 게시판 감성은 못 이기지'),
+    did('all', '교내 게시판 {total}곳 완독한 사람 나왔다', '마지막으로 읽은 게 {place} 게시판이래. 이제 학교 소식은 저분한테 물어보면 될 듯', '이 정도면 걸어 다니는 공지사항', '{total}곳 위치부터 공유 좀', `${COLLECTION_TITLE} 칭호 인정합니다`),
+  ] },
+  food_stall: { board: '자유게시판', cooldownS: 25, posts: [
+    did('one', '{place}에서 {menu} 먹는 사람 때문에 나도 줄 섬', '냄새에 걸음이 멈춤. 야식 포차 {total}곳 중에 {count}곳째라는데 벌써 눈빛이 다름', '{menu} 지금도 남아 있음?', '저녁 먹었는데 배고파짐 책임져', '거기 사장님 손 진짜 빠르심'),
+    did('one', '방금 {menu} 사 간 분 표정 봤음?', '{place} {label} 앞이었는데 첫입에 세상 다 가진 얼굴이었음', '그 표정 나도 안다', '과제 하다 말고 나갈 뻔', '{label} 정확히 어느 쪽에 있음?'),
+    did('one', '{menu} {price}원이면 혜자 아님?', '{place} 지나가는데 한 분이 맛있게 드시길래 바로 따라 삼', '요즘 안암 물가에 그 정도면 감사하지', '통장 잔고 보다가 이 글 보고 나감'),
+    did('all', '안암 야식 포차 {total}곳 다 돈 사람 실존', '{place}에서 {menu} 먹고 완주했다고 함. 토스트부터 컵밥까지 전부', '위장에 장학금 줘야 함', '다음은 {total}곳 하루 컷 도전 가자', `${GOURMET_TITLE} 칭호 드립니다`),
+  ] },
+  speed_trap: { board: '실시간 제보', cooldownS: 30, posts: [
+    did('record', '{place} 단속 구간 {kmh}km/h 찍혔대', '별 {stars}개라는데 지나가는 소리부터 달랐음. 보행자 보이면 꼭 줄입시다', '카메라가 더 놀랐겠다', '기록은 인정인데 신호는 지키자', '내 차는 저 속도 내면 비명 지름'),
+    did('record', '방금 {place} 지나간 차 신기록 아님?', '단속 카메라 번쩍하더니 {kmh}km/h 나옴. 별 {stars}개', '번쩍하는 거 나도 봄', '과태료 대신 별을 주는 동네'),
+    did('star3', '{place} 별 3개 뜬 거 실화?', '{kmh}km/h로 통과함. 단속 카메라 앞에서 박수 칠 뻔', '별 3개는 처음 본다', '어떤 차였는지 제보 좀', '운전 학점 A+ 드립니다'),
+    did('all', '스피드 단속 {traps}곳 별 {total}개 다 모은 사람 등장', '마지막 구간은 {place}, 기록은 {kmh}km/h. 카메라들이 이제 얼굴을 알아볼 듯', `${DRIVER_TITLE} 그 자체`, '별 {total}개면 은하수임', '이제 제발 천천히 다녀 주세요'),
+  ] },
+  shuttle_ride: { board: '교통·생활', cooldownS: 30, posts: [
+    did('one', '고대셔틀에서 방금 내린 사람 표정이 너무 편안함', '{place} 정류장이었음. 순환 정류장 {stops}곳을 다 이어 주니까 언덕 오를 일이 없네', '셔틀 타면 언덕이 평지임', '다리 아낀 만큼 공부하자', '하나스퀘어 갈 때 맨날 탐'),
+    did('one', '{place} 정류장 고대셔틀 지금 사람 많음?', '방금 한 분 여유롭게 내리시는 거 보고 나도 뛰어가는 중', '뛰면 탈 수 있음 파이팅', '자리 있었음 창가 추천'),
+    did('one', '셔틀 타면 캠퍼스가 이렇게 작았나 싶음', '방금 {place}에 내린 사람은 땀도 안 났던데. 나는 걸어와서 이미 하루 체력 다 씀', '걸어가면 그건 등산이지', '순환이라 잘못 타도 언젠가 도착함'),
+    did('regular', '고대셔틀 {count}번 탄 사람 인증 떴다', '{place} 정류장에서 기사님이 먼저 인사하심. 이 정도면 지정석 드려야 함', '기사님이랑 밥약 잡을 기세', '나보다 학교를 자주 도네', '셔틀 단골 부럽다'),
+  ] },
+  viewpoint: { board: '캠퍼스 목격', cooldownS: 25, posts: [
+    did('one', '{place} 지금 분위기 미쳤다', '방금 어떤 분 한참 서서 {towards} 쪽 바라보다 가심. 나도 옆에서 같이 멍때림', '거기서 보면 학교가 달라 보임', '시험 망한 날 가면 위로됨', '사진보다 눈으로 봐야 하는 곳'),
+    did('one', '캠퍼스 전망대 {total}곳 중에 여기가 최고 아님?', '{place} 포인트에서 한 분 감상 중이길래 따라 서 봄. {count}곳째 도는 중이라고 함', '나는 인촌기념관 언덕파', '올라갈 때 숨차는 게 유일한 단점'),
+    did('one', '공강에 {place} 보러 가는 사람 있네', '부지런하다 진짜. 나는 그 시간에 과방에서 잤는데', '과방 잠도 인정', '공강 활용 만점', '다음엔 같이 가자고 해 봐'),
+    did('all', '캠퍼스 전망대 {total}곳 다 본 사람 나옴', '마지막으로 {place}까지 보고 내려왔다는데 종아리가 남아나나', `${WALKER_TITLE} 인정`, '등산 동아리에서 모셔 가라', '{total}곳 순위 좀 알려 줘'),
+  ] },
+  quiz_solve: { board: '자유게시판', cooldownS: 30, posts: [
+    did('one', '{place} 바닥 물음표에서 퀴즈 맞힌 사람 봄', '{category} 문제였는데 고민도 안 하고 고름. 지금 {count}/{total}문항째', '전공이 고대학이신가', '나 어제 같은 자리에서 틀림', '전공 시험도 사지선다였으면'),
+    did('one', '고대 상식 퀴즈 은근 어렵지 않음?', '{place}에서 옆 사람이 {category} 문제 바로 맞히길래 자존심 상함', '나도 찍어서 맞힌 게 반임', '4년 다녔는데 모르는 거 나옴'),
+    did('one', '방금 {category} 문제 맞힌 분 과외 받습니다', '{place} 퀴즈 앞에서 10분째 서 있는 사람임. 전체 {total}문항이라는데 갈 길이 멀다', '정답 스포는 금지', '직접 맞혀야 기억에 남음'),
+    did('half', `고대 상식 퀴즈 ${MILESTONES[0]!.at}문항 넘긴 사람 떴다`, '{place}에서 {count}문항째 맞히고 바로 다음 문제 누르심', `${MILESTONES[0]!.title} 등극`, '나는 아직 세 문제인데', '새내기 때 이런 거 배웠나'),
+    did('all', '고대 상식 퀴즈 {total}문항 완독자 등장', '{place}에서 마지막 문제까지 맞힘. 이제 직접 출제하셔야 할 듯', `칭호가 ‘${MILESTONES[1]!.title}’라며`, '새터 강사로 추천합니다', '걸어 다니는 학교 안내 책자'),
+  ] },
+  codex_rank: { board: '자유게시판', cooldownS: 30, posts: [
+    did('rank', '도감 칭호 ‘{rank}’ 달성한 사람 봄', '고대 생활 도감 {total}종 중에 {count}종 채웠다고 함. 학교를 제대로 즐기는 중', `나는 아직 ${CODEX_RANKS[0]!.title}인데`, '졸업 요건보다 진도가 빠름', '어떤 칸이 제일 어려웠는지 궁금'),
+    did('rank', '방금 ‘{rank}’ 단 분 지나감', '{place}에서 마주쳤는데 도감 {count}/{total}이래. 걸음걸이부터 다르더라', '칭호 달면 자세도 펴지나 봄', '나도 오늘 한 칸 채우러 간다'),
+    did('legend', '도감 최고 칭호 ‘{rank}’ 실물 영접함', '{total}종 중에 {count}종이라니. {place}에 계시던데 다들 인사드려라', '전설은 진짜 있었구나', '사인 받으러 지금 출발', '이분 학번이 어떻게 되심?'),
+  ] },
+  photo_stamp: { board: '캠퍼스 목격', cooldownS: 25, posts: [
+    did('one', '{place} 찍는 사람 구도에 진심이더라', '안암 {total}경 스탬프 모으는 중이라고 함. 지금 {count}장째', '수평 맞추는 데만 5분 걸렸을 듯', '완성되면 에타에 올려 줘', '{total}경 지도 있는 사람?'),
+    did('one', '방금 {place} 제대로 건진 분 계심', '셔터 소리 듣고 봤는데 화면이 엽서였음. 스탬프도 바로 찍힘', '폰 기종 뭔지 궁금', '배경화면으로 쓰게 공유 부탁', '나는 찍으면 손가락 나옴'),
+    did('all', '안암 {total}경 완주한 사람 사진첩 보고 싶다', '마지막 스탬프는 {place}. 이 정도면 전시회 열어야 됨', `${PHOTO_COMPLETE_TITLE} 인정`, '홍보 책자에 실어 주세요', '전시회 하면 1등으로 감'),
+  ] },
+  campus_job: { board: '자유게시판', cooldownS: 30, posts: [
+    did('barista', '{place}에서 주문받던 분 손이 안 보임', '밀린 주문 다 쳐내고 방금 퇴근하심. 이미 점장님 포스', '아아 맛있게 나오는 집임', '시급 올려 드려야 한다', '나는 첫날에 컵 세 개 깼는데'),
+    did('barista', '카페 알바 방금 마감 친 분 고생하셨어요', `{place} 앞에서 앞치마 벗고 기지개 켜시는 거 봄. ${site(DRINKS, 'tiger_latte').name} 맛있었습니다`, '그 라떼 줄무늬 진짜임?', '퇴근길 발걸음이 제일 가벼움'),
+    did('study', '{place} 지금 집중력 무슨 일', '옆자리 분 휴대폰 뒤집어 놓고 한 번도 안 봄. 나는 벌써 에타 켰는데', '에타 켠 시점에서 이미 졌음', '그 자리 앉으면 A+ 나옴?', '자극받고 나도 책 폈다'),
+    did('study', '시험기간 집중 모드 켠 사람 봄', '{place}에서 집중 공부 끝내고 일어나는데 눈에서 빛이 났음', '나는 눈에서 눈물 나는데', '그 집중력 반만 나눠 주세요'),
+    did('press', '고대신문 새 기사 방금 송고됐대', '{place} 취재하던 분 타자 소리가 장난 아니었음. 1면 기대 중', '1면에 내 인터뷰 실리나', '마감 맞춘 것부터 대단함', '편집장님 오늘은 웃으시겠다'),
+    did('press', '{place}에서 취재하던 기자분 누구?', '수첩 들고 질문하더니 바로 기사 넘기심. 고대신문 챙겨 봐야겠다', '학보사 지원하고 싶어짐', '제목이 제일 궁금함'),
+  ] },
+  campus_sport: { board: '캠퍼스 목격', cooldownS: 30, posts: [
+    did('hoops', '{place}에서 자유투 {record} 넣은 사람 누구임', '공 떠날 때 이미 들어갈 줄 알았음. 고연전 명단에 올려야 함', '손목 스냅이 남달랐음', '우리 과 농구부로 와 주세요', '나는 림도 못 맞히는데'),
+    did('sprint', '{place} {record} 기록 실화냐', '{sport} 뛰는 거 봤는데 바람 소리가 들렸음', '9시 수업 늦었을 때 내 속도', '육상부에서 스카우트 온다', '무릎 안녕하신가'),
+    did('stairs', '{place}에서 {record} 밟고 웃는 사람 봄', `{sport} ${STAIRS.durationS}초 동안 쉬지도 않더라. 나는 보기만 해도 숨참`, '애기능 계단은 원래 눈물의 계단', '내일 근육통 예약'),
+    did('again', '{place}에서 {sport} 또 하는 사람 발견', '한 번 하고 끝낼 줄 알았는데 다시 자세 잡음. 이 꾸준함 배우고 싶다', '꾸준한 사람이 결국 이김', '운동 메이트 구하시는 건가'),
+    did('all3', '농구, 스프린트, 계단까지 다 깬 사람 나왔다', '캠퍼스 운동 {total}종 전부 완료라고 함. 마지막은 {place}', `${ALL3_TITLE} 칭호 받을 만함`, '나는 계단 한 층에 하루 체력 다 씀', '체육대회 때 우리 과로 전과해 주세요'),
+  ] },
+  campus_life: { board: '교통·생활', cooldownS: 60, posts: [
+    talk('any', '정문', spot(bike('main_gate')), `정문 따릉이 ${bike('main_gate').number} 지금 몇 대 남음?`, `안암역까지 걸어가긴 애매해서 타려고 함. 대여소 ${BIKE_STATIONS.length}곳 중에 여기가 제일 인기인 듯`, `방금 지나왔는데 ${BIKES_PER_STATION}대 있었음`, '안장 높이 꼭 맞추고 타', '내리막에서 브레이크 미리 잡아'),
+    talk('dry', '하나스퀘어', spot(bike('hana_square')), '하나스퀘어에서 안암역까지 따릉이 타 본 사람', `${bike('hana_square').number}에서 빌려서 ${bike('anam_station').number}에 반납하면 되는 거지? 걷는 것보다 훨씬 나을 듯`, '내려가는 건 순식간임', '올라올 때는 책임 못 짐'),
+    talk('any', '안암역', shelter('anam_station'), `안암역 승차대에서 ${TRUNK.number}번 기다리는 사람 봤다`, `거기는 ${BRANCH.number}번 ${BRANCH.kind}이랑 고대셔틀 타는 곳임. ${TRUNK.number}번 ${TRUNK.kind}은 안암오거리로 가야 함`, '나 1학년 때 저기서 20분 기다림', '누가 가서 알려 주고 와라'),
+    talk('any', '고려대역', shelter('korea_univ_station'), `스마트 승차대 ${SHELTER_COUNT}기 중에 고려대역이 제일 한산함`, `${BRANCH.number}번만 서서 그런지 줄이 짧음. 앉아서 기다리기 딱 좋다`, '꿀자리 공개하면 어떡함', '거기 벤치 은근 편함'),
+    talk('dry', '중앙광장', PLAZA_CLOCK, '정각에 시계탑 소리 들으면 마음이 급해짐', `정문, 중앙광장, 민주광장, 하나스퀘어까지 고대 시계탑 ${CLOCK_SITES.length}기가 정각마다 차임을 울림`, '차임 울리면 이미 지각임', '하나스퀘어 시계 보고 뛰는 사람 많음'),
+    talk('any', '검은벽 인공폭포', spot(site(WATER_SITES, '786081237')), '검은벽 인공폭포 앞에서 멍때리는 중', '실험 망하고 나왔는데 물소리 들으니까 좀 낫다', '실험은 원래 망하면서 배우는 거', '물멍 명소 인정', '여름에 거기 지나가면 시원함'),
+    talk('dry', '육생비오톱', spot(site(WATER_SITES, '802936071')), '육생비오톱에 수련 떠 있는 거 봤어?', 'SK미래관 옆 연못인데 수업 가는 길에 잠깐 서서 봄. 학교에 이런 데가 있었네', '4학년인데 처음 알았다', '조용해서 산책 코스로 최고'),
+    talk('any', '중앙도서관', LIBRARY, '중도 앞인데 자리 잡기 실패함', '열람실 만석이라 라운지로 밀려남. 다들 왜 이렇게 열심히 해', '학기 내내 시험기간인 학교', '일찍 온 사람이 이기는 곳'),
+    talk('day', '민주광장', MINJU, '민주광장 게시판 앞에 사람 모여 있던데', `새 대자보 붙은 듯. 교내 게시판 ${BOARD_COUNT}곳 중에 여기가 제일 북적임`, `${NOTICES[0]!.poster} 글이었음`, '점심 먹고 보러 가야지'),
+    talk('day', '참살이길', CHAMSARI, '참살이길에서 뭐 먹지', '세 바퀴째 도는 중인데 결정을 못 하겠음. 추천 좀', '처음 본 집이 정답임', '그냥 줄 제일 긴 데로 가'),
+    talk('any', '법후', site(STOPS, 'law_back').at, '법후에서 정문까지 셔틀이 빠름 걷는 게 빠름?', `고대셔틀 순환 정류장 ${STOPS.length}곳이라 한 번에 가긴 하는데 운동 삼아 걸을까 고민 중`, '지각이면 셔틀, 시간 남으면 산책', '언덕 한번 쳐다보고 결정해'),
+    talk('dry', '본관', HALL, '캠퍼스에서 무슨 일이 자꾸 생김', `도토리 서리범 잡는 거 봤고 단체 졸업사진도 찍어 줌. 돌발 상황이 ${EVENT_COUNT}종은 된다던데`, '나는 버찌 따라가다 수업 놓침', '이 학교는 심심할 틈이 없음'),
+    talk('day', '중앙광장', PLAZA_CLOCK, '중앙광장 잔디에 돗자리 편 사람 부럽다', '바람 좋은데 나만 지하 열람실로 내려가는 중', '나와서 10분만 누워', '지하에도 바깥공기 배달해 주세요'),
+  ] },
+  campus_weather_night: { board: '자유게시판', cooldownS: 60, posts: [
+    talk('rain', '정문', GATE, '지금 비 오는데 우산 없는 사람 나야 나', '정문에서 본관까지 뛰면 몇 분 걸림? 과잠이 우산이 될 수 있나', '과잠은 젖으면 더 무거움', '승차대 지붕 밑에서 잠깐 피해'),
+    talk('rain', '애기능 동산', AEGINEUNG, '비 오는 애기능 동산 고양이 걱정됨', '나무 밑에 웅크리고 있던데 우산이라도 씌워 주고 싶다', '아까 누가 우산 씌워 주고 있었음', '젖은 고양이 보면 마음이 약해짐', '애기능 고양이는 우리가 지킨다'),
+    talk('rain', '안암역', spot(stall('tent_anam_station')), '비 오는 날 포차 국물은 반칙임', '안암역 앞 주황 포장마차 비닐에 김 서린 거 보고 그냥 들어감', '어묵 국물 무한 리필이래', '빗소리 들으면서 우동 먹으면 끝', '나 지금 우산 들고 출발함'),
+    talk('rain', '본관', HALL, '비 오는 본관 돌벽 색 진해진 거 봤어?', '우산 쓰고 지나가다 한 장 찍음. 오늘은 흐린 게 더 예쁘네', '비 오는 날 본관 분위기는 못 이김', '물웅덩이에 비친 것도 찍어 줘'),
+    talk('night', '법후', spot(stall('bunsik_beophu')), '이 시간에 야식 포차 불 켜진 거 보면 못 참음', `토스트, 붕어빵, 우동, 떡볶이, 컵밥. ${STALL_COUNT}곳 중에 어디부터 갈까`, '법후 떡볶이 먹고 애기능 컵밥으로 마무리', '살은 내일의 내가 뺀다'),
+    talk('night', '민주광장', MINJU, '민주광장에서 응원 연습하는 소리 들림', '밤인데도 다들 목이 안 쉼. 창문 열고 같이 따라 부르는 중', '입실렌티 벌써 준비하나', '박자 틀린 사람 나임', '내일 목소리 안 나올 듯'),
+    talk('night', '하나스퀘어', HANA_CLOCK, '밤에 시계탑 불 들어온 거 예쁘다', '하나스퀘어 지나가는데 시계판이 은은하게 빛남. 덕분에 지금 몇 시인지 알고 절망함', '막차 시간 알려 주는 고마운 탑', '정각이면 차임까지 울림'),
+    talk('night', '중앙도서관', LIBRARY, '중도에서 나왔더니 캠퍼스가 너무 조용함', '가로등만 켜져 있고 발소리밖에 안 들림. 이 시간 산책도 나쁘지 않네', '다람쥐도 자는 시간임', '조심히 들어가'),
+    talk('night', '안암오거리', shelter('anam_ogeori'), `밤에 ${BRANCH.number}번이랑 ${TRUNK.number}번 헷갈리면 큰일 남`, `초록색이 ${BRANCH.kind} ${BRANCH.number}번, 파란색이 ${TRUNK.kind} ${TRUNK.number}번임. 졸린 눈으로 타지 말고 번호 꼭 보자`, '졸다가 종암까지 간 사람 여기 있음', '번호 안 보이면 색이라도 보자'),
+    talk('night', '참살이길', CHAMSARI, '참살이길 야간 버스킹 듣다가 과제 잊음', '한 곡만 듣고 가려고 했는데 벌써 앵콜까지 들음', '앵콜은 못 참지', '과제는 새벽의 나에게 맡긴다'),
+  ] },
+};
+export const CAMPUS_TOPICS = Object.keys(CAMPUS_SCRIPTS) as CampusTopic[];
+
+const templateOf = ({ board, cooldownS, posts }: Script) => ({ board, cooldownS, posts: posts.map((p) => [p.title, p.body] as const), comments: posts.flatMap((p) => p.comments) });
+/** The same words in the shape of FEED_TEMPLATES. */
+export const CAMPUS_TEMPLATES = Object.fromEntries(CAMPUS_TOPICS.map((t) => [t, templateOf(CAMPUS_SCRIPTS[t])])) as Record<CampusTopic, ReturnType<typeof templateOf>>;
+
+const DAILY = (['campus_life', 'campus_weather_night'] as const).flatMap((topic) => CAMPUS_SCRIPTS[topic].posts.map((post) => ({ topic, post })));
+
+type JobId = 'barista' | 'study' | 'press';
+const JOBS: readonly (readonly [kind: JobId, key: string, reason: string])[] = [['barista', BARISTA_KEY, BARISTA_REASON], ['study', STUDY_KEY, STUDY_REASON], ['press', PRESS_KEY, PRESS_REASON]];
+const RECORD: Readonly<Record<SportKind, (v: number) => string>> = { hoops: (v) => v + '골', sprint: (v) => v.toFixed(1) + '초', stairs: (v) => v + '계단' };
+
+/** Everything in a save that the feed talks about. Sets are bits, as in the save. */
+interface Marks {
+  readonly boards: number; readonly stalls: number; readonly views: number; readonly quiz: number; readonly photos: number;
+  readonly rides: number; readonly rank: number; readonly codex: number; readonly all3: number;
+  /** Tenths of a km/h. */ readonly speed: readonly number[]; readonly jobs: readonly number[]; readonly sports: readonly number[];
+}
+
+/** Reads anything. A value that no game could have written counts as nothing done. */
+function marksOf(p: Readonly<Record<string, unknown>>): Marks {
+  const num = (key: string): number => { const v = p[key]; return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0; };
+  return {
+    boards: readMask(p[READ_KEY]), stalls: tastedMask(p[TASTED_KEY]), views: seenMask(p[SEEN_KEY]), quiz: solvedMask(p[SOLVED_KEY]),
+    photos: ANAM_12_LANDMARKS.reduce((mask, l) => (num(photoStampKey(l.id)) > 0 ? mask | (1 << l.index) : mask), 0),
+    rides: ridesOf(num(RIDES_KEY)), rank: Math.min(CODEX_RANKS.length - 1, Math.floor(num(CODEX_RANK_KEY))),
+    codex: CODEX_MILESTONES.filter((m) => num(codexKey(m.id)) > 0).length, all3: num(ALL3_KEY),
+    speed: SPEED_TRAPS.map((t) => Math.min(MAX_KMH * 10, Math.round(num(recordKey(t.id))))),
+    jobs: JOBS.map(([, key]) => num(key)), sports: SPORT_SPOTS.map((q) => num(q.progressKey)),
+  };
+}
+const NOTHING = marksOf({});
+
+/** The most that was ever seen. A value that breaks for a moment and comes back is no news. */
+function union(a: Marks, b: Marks): Marks {
+  const { max } = Math, most = (x: readonly number[], y: readonly number[]): number[] => x.map((v, i) => max(v, y[i]!));
+  return {
+    boards: a.boards | b.boards, stalls: a.stalls | b.stalls, views: a.views | b.views, quiz: a.quiz | b.quiz, photos: a.photos | b.photos,
+    rides: max(a.rides, b.rides), rank: max(a.rank, b.rank), codex: max(a.codex, b.codex), all3: max(a.all3, b.all3), speed: most(a.speed, b.speed), jobs: most(a.jobs, b.jobs),
+    sports: a.sports.map((v, i) => (b.sports[i]! > 0 ? betterOf(SPORT_SPOTS[i]!.kind, v, b.sports[i]!) : v)),
+  };
+}
+
+/** Shortest time between two looks at the save, which parses all of it, and the time without any sign that something was done. */
+export const LOOK_EVERY_S = 1.5, IDLE_LOOK_S = 10;
+/** How long a sign keeps the feed looking. */
+const AWAKE_S = 6;
+/** Time between two everyday posts, and the least time between one of them and any other post before it. */
+export const DAILY_MIN_S = 95, DAILY_MAX_S = 145, QUIET_S = 20;
+/** A longer step than JUMP_M within one tick is a ride with the shuttle, metres. */
+const JUMP_M = 12, TRAP_NEAR_M = 60;
+
+export class CampusLife {
+  readonly #s: Services;
+  #rng: () => number = () => 0; #off: (() => void) | null = null;
+  /** Null until a save could be read. */
+  #known: Marks | null = null;
+  #nowS = 0; #lookedS = 0; #awakeUntilS = -1; #dailyInS = 0;
+  readonly #paid = new Set<string>(); readonly #turn = new Map<string, number>(); readonly #said = new Map<CampusPost, number>();
+  #at: P2 | null = null;
+
+  constructor(s: Services) { this.#s = s; }
+  /** Old deeds are no news, so the save as it is now is only the starting point. */
+  start(): void {
+    this.#off ??= this.#s.events.on('money.changed', (e) => {
+      if (JOBS.some((j) => j[2] === e.reason) || e.reason.startsWith(SPORTS_REASON)) this.#paid.add(e.reason);
+      this.#awakeUntilS = this.#nowS + AWAKE_S;
+    });
+    this.reset();
+  }
+
+  reset(): void {
+    this.#rng = this.#s.random('phone_apps.everytime.campus');
+    this.#nowS = this.#lookedS = 0; this.#awakeUntilS = -1; this.#at = null;
+    for (const list of [this.#paid, this.#turn, this.#said]) list.clear();
+    this.#dailyInS = this.#pause();
+    this.#known = this.#off ? this.#read() : null;
+  }
+
+  dispose(): void {
+    this.#off?.();
+    this.#off = this.#known = null;
+    this.#paid.clear();
+  }
+
+  /** The player is in the game, behind the title and outside the pause menu. */
+  get live(): boolean { const { screen } = this.#s.hud; return this.#off !== null && screen !== 'title' && screen !== 'paused'; }
+
+  /** Every post of the feed, whatever it is about, holds the next everyday one back. */
+  settle(): void { this.#dailyInS = Math.max(this.#dailyInS, QUIET_S); }
+
+  tick(dt: number): CampusCue[] {
+    this.#nowS += dt;
+    if (!this.live) return [];
+    if (this.#sign()) this.#awakeUntilS = this.#nowS + AWAKE_S;
+    const cues = this.#nowS - this.#lookedS >= (this.#nowS <= this.#awakeUntilS ? LOOK_EVERY_S : IDLE_LOOK_S) ? this.#look() : [];
+    this.#dailyInS -= dt;
+    if (this.#dailyInS <= 0) { this.#dailyInS = this.#pause(); cues.push(this.daily()); }
+    return cues;
+  }
+
+  /** What is said least comes first, then the weather of the moment, then the place nearest to the player. */
+  daily(): CampusCue {
+    const { environment: env } = this.#s, rain = skyOf(env.weather, env.rain) === 'rain', dark = env.night >= NIGHT_LEVEL, me = this.#me();
+    const fits = (kind: string): boolean => kind === 'any' || (kind === 'rain' ? rain : !rain && (kind === 'dry' || (kind === 'night') === dark));
+    const said = (p: CampusPost): number => this.#said.get(p) ?? 0, far = (p: CampusPost): number => (me ? Math.hypot(p.at![0] - me[0], p.at![1] - me[1]) : 0);
+    const { topic, post } = DAILY.filter((d) => fits(d.post.kind)).sort((a, b) => said(a.post) - said(b.post) || Number(a.topic === 'campus_life') - Number(b.topic === 'campus_life') || far(a.post) - far(b.post))[0]!;
+    this.#said.set(post, said(post) + 1);
+    return { topic, post, key: topic, place: post.place, vars: {} };
+  }
+
+  #pause(): number { return DAILY_MIN_S + this.#rng() * (DAILY_MAX_S - DAILY_MIN_S); }
+  #me(): P2 | null { const { entities } = this.#s, p = entities.get(entities.playerId)?.position; return p ? [p.x, p.z] : null; }
+
+  /** Signs that cost nothing to see, besides 'money.changed'. Boards and views answer E, a ride moves the player, and a record needs a trap. */
+  #sign(): boolean {
+    const { entities, input } = this.#s, last = this.#at, me = this.#at = this.#me();
+    if (input?.pressed('interact')) return true;
+    if (!me) return false;
+    const near = (p: P2, r: number): boolean => Math.hypot(me[0] - p[0], me[1] - p[1]) <= r;
+    return (last !== null && !near(last, JUMP_M)) || ((entities.get(entities.playerId)?.vehicle ?? null) !== null && SPEED_TRAPS.some((t) => near(t.at, TRAP_NEAR_M)));
+  }
+
+  /** Null for a save that is broken or out of reach. */
+  #read(): Marks | null {
+    try {
+      const r = this.#s.save.read();
+      if (r.status === 'empty') return NOTHING;
+      const progress: unknown = r.status === 'ok' ? r.save.progress : null;
+      return typeof progress === 'object' && progress !== null ? marksOf(progress as Record<string, unknown>) : null;
+    } catch { return null; }
+  }
+
+  #look(): CampusCue[] {
+    this.#lookedS = this.#nowS;
+    const read = this.#read(), paid = new Set(this.#paid);
+    this.#paid.clear();
+    // An empty save is a new game: everything can be done for the first time again.
+    const before = read === NOTHING ? NOTHING : this.#known ?? read ?? NOTHING, now = read ? union(before, read) : before;
+    if (read) this.#known = now;
+    return this.#deeds(before, now, paid);
+  }
+
+  /** At most one post for each topic. The greatest deed wins. */
+  #deeds(before: Marks, now: Marks, paid: ReadonlySet<string>): CampusCue[] {
+    const cues: CampusCue[] = [], me = this.#me();
+    const say = (topic: CampusTopic, kind: string, key: string, place: string | undefined, vars: Vars): void => {
+      const posts = CAMPUS_SCRIPTS[topic].posts.filter((p) => p.kind === kind), slot = topic + ':' + kind, turn = this.#turn.get(slot) ?? 0;
+      this.#turn.set(slot, turn + 1);
+      cues.push({ topic, post: posts[turn % posts.length]!, key: topic + ':' + key, place, vars });
+    };
+    const near = <T extends { readonly at: P2 }>(list: readonly T[]): T =>
+      me ? list.reduce((a, b) => (Math.hypot(b.at[0] - me[0], b.at[1] - me[1]) < Math.hypot(a.at[0] - me[0], a.at[1] - me[1]) ? b : a)) : list[0]!;
+    /** One more of a set, or the whole set. */
+    const collect = <T extends { readonly id: string; readonly index: number }>(topic: CampusTopic, set: 'boards' | 'stalls' | 'views' | 'quiz' | 'photos', list: readonly T[], place: (q: T) => string, vars: (q: T) => Vars = () => ({})): void => {
+      const has = (mask: number, q: T): boolean => (mask & (1 << q.index)) !== 0, fresh = list.filter((q) => has(now[set], q) && !has(before[set], q)).at(-1);
+      if (!fresh) return;
+      const count = list.filter((q) => has(now[set], q)).length, was = list.filter((q) => has(before[set], q)).length, half = MILESTONES[0]!.at;
+      const kind = count === list.length ? 'all' : topic === 'quiz_solve' && was < half && count >= half ? 'half' : 'one';
+      say(topic, kind, kind !== 'one' ? kind : topic === 'quiz_solve' ? 'one' : fresh.id, place(fresh), { count, total: list.length, ...vars(fresh) });
+    };
+
+    collect('board_read', 'boards', BOARD_SITES, (q) => q.label, (q) => ({ poster: NOTICES[q.index]!.poster }));
+    collect('food_stall', 'stalls', STALL_SITES, (q) => q.place, (q) => ({ menu: q.menu, label: q.label, price: q.priceWon.toLocaleString('ko-KR') }));
+    collect('viewpoint', 'views', VIEW_SITES, (q) => q.name, (q) => ({ towards: q.towards }));
+    collect('photo_stamp', 'photos', ANAM_12_LANDMARKS, (l) => l.shortName);
+    collect('quiz_solve', 'quiz', QUESTIONS, () => near(QUIZ_SPOTS).label, (q) => ({ category: CATEGORY_LABELS[q.category] }));
+
+    const stars = (m: Marks, i: number): number => starsFor(SPEED_TRAPS[i]!, m.speed[i]!), sum = (m: Marks): number => SPEED_TRAPS.reduce((n, _, i) => n + stars(m, i), 0);
+    const passed = SPEED_TRAPS.findLastIndex((_, i) => now.speed[i]! > before.speed[i]! && stars(now, i) > 0);
+    if (passed >= 0) {
+      const trap = SPEED_TRAPS[passed]!, got = stars(now, passed);
+      const kind = sum(now) === TOTAL_STARS && sum(before) < TOTAL_STARS ? 'all' : got === MAX_STARS && stars(before, passed) < MAX_STARS ? 'star3' : 'record';
+      say('speed_trap', kind, kind + ':' + trap.id, trap.name, { kmh: (now.speed[passed]! / 10).toFixed(1), stars: got, total: TOTAL_STARS, traps: TRAP_COUNT });
+    }
+    if (now.rides > before.rides) say('shuttle_ride', now.rides >= 5 ? 'regular' : 'one', 'ride', near(STOPS).short, { count: now.rides, stops: STOPS.length });
+    if (now.rank > before.rank) say('codex_rank', now.rank === CODEX_RANKS.length - 1 ? 'legend' : 'rank', String(now.rank), undefined, { rank: CODEX_RANKS[now.rank]!.title, count: now.codex, total: CODEX_COUNT });
+
+    const job = JOBS.findLast(([, , reason], i) => now.jobs[i]! > before.jobs[i]! || paid.has(reason))?.[0];
+    if (job) say('campus_job', job, job, job === 'press' ? near(PRESS_SITES).name : near(JOB_SPOTS.filter((q) => q.kind === job)).label, {});
+    const better = SPORT_SPOTS.findLastIndex((_, i) => now.sports[i] !== before.sports[i]), again = SPORT_SPOTS.findLastIndex((q) => paid.has(SPORTS_REASON + q.kind));
+    const sport = SPORT_SPOTS[better >= 0 ? better : again];
+    if (sport) {
+      const kind = now.all3 > before.all3 ? 'all3' : better >= 0 ? sport.kind : 'again';
+      say('campus_sport', kind, kind === 'all3' ? kind : sport.kind, sport.place, { sport: sport.title, record: better >= 0 ? RECORD[sport.kind](now.sports[better]!) : '', total: SPORT_SPOTS.length });
+    }
+    return cues;
+  }
+}
