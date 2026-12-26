@@ -77,6 +77,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['campus_shuttle_travel.rings', always],
   ['campus_running_club.rings', always],
   ['anam_delivery_express', always],
+  ['anam_taxi_dispatch', always],
   ['campus_hidden_tigers', always],
   ['campus_lost_and_found', always],
   ['anam_subway_craft', always],

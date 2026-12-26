@@ -1101,7 +1101,7 @@ test('42. wiring: the patch adds one import and one entry between anamDeliveryEx
   assert.equal(added[0], "import { createModule as campusHiddenTigers } from '../gameplay/campus_hidden_tigers/module.ts';");
   assert.equal(added[1], removed[0]!.replace(' anamDeliveryExpress, city, ', ' anamDeliveryExpress, campusHiddenTigers, city, '));
   assert.notEqual(added[1], removed[0]);
-  if (modules.includes(added[0]!)) assert.match(modules, /^export const MODULES.*anamDeliveryExpress, campusHiddenTigers, /m);
+  if (modules.includes(added[0]!)) assert.match(modules, /^export const MODULES.*anamDeliveryExpress, (?:\w+, )*campusHiddenTigers, /m);
   else {
     assert.ok(modules.includes(removed[0]!), 'the patch no longer fits src/app/modules.ts');
     execFileSync('git', ['apply', '--check', 'patches/w24_campus_hidden_tigers_wiring.patch'], { cwd: root });
