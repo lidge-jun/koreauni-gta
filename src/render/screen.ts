@@ -9,8 +9,8 @@ type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 
 /** What the pipeline lets see-through materials read: this frame's depth and the finished picture of the frame before. */
 const noDepth = new DepthTexture(1, 1), noColour = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), depth = texture(noDepth), colour = texture(noColour), on = uniform(0), before = uniform(new Matrix4()), next = new Matrix4(), /** shifts the sampling pattern each frame, so the temporal pass can average it */ phase = uniform(0);
 export function setScreen(d: Texture | null, c: Texture | null): void { /* without the mirror nothing may hold on to pictures of a pipeline that is gone */ depth.value = (d && c ? d : noDepth) as never; colour.value = d && c ? c : noColour; const v = d && c ? 1 : 0; if (on.value !== v) { on.value = v; refreshAll(); } }
-/** Call once per drawn frame, before drawing. */
-export function trackCamera(camera: PerspectiveCamera): void { phase.value = (phase.value + 1) % 32; camera.updateMatrixWorld(); before.value.copy(next); next.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); }
+/** Call once per drawn frame, before drawing. A window without a size has no shape either, and what the camera makes of that is no number: the last good view stays. */
+export function trackCamera(camera: PerspectiveCamera): void { phase.value = (phase.value + 1) % 32; camera.updateMatrixWorld(); if (!Number.isFinite(camera.projectionMatrix.determinant())) return; before.value.copy(next); next.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); }
 
 const STEPS = 14, LENGTH = 26;
 /** Mirror image on clear glass: marches this pixel's reflected ray through the depth picture. normal and result in view and linear space; alpha is 1 where the ray met something. */

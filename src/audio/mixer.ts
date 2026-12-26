@@ -1,3 +1,4 @@
+import { safeClamp, safeTimeConstant } from './polish/safe_param.ts';
 import { echo, muffle, SPACES } from './rooms.ts';
 import type { Space } from './rooms.ts';
 
@@ -35,22 +36,66 @@ export class Mixer {
     const outside = (n: 'effects' | 'ambience'): { tone: BiquadFilterNode; gain: GainNode } => { const tone = ctx.createBiquadFilter(), gain = ctx.createGain(); tone.type = 'lowpass'; tone.Q.value = 0.4; tone.frequency.value = 20000; tone.connect(gain).connect(this.bus[n].input); return { tone, gain }; };
     this.#outside = { effects: outside('effects'), ambience: outside('ambience') }; this.#room = ctx.createGain(); this.#room.connect(this.bus.effects.input);
   }
+  /** Three cameras face down their negative Z axis. Reject the whole frame
+   * before writing any listener parameters if a transform is incomplete. */
+  listen(cam: readonly number[]): void {
+    for (let i = 4; i < 15; i++) if (!Number.isFinite(Math.fround(cam[i]))) return;
+    const l = this.ctx.listener;
+    if (l.positionX) {
+      l.positionX.value = cam[12]; l.positionY.value = cam[13]; l.positionZ.value = cam[14];
+      l.forwardX.value = -cam[8]; l.forwardY.value = -cam[9]; l.forwardZ.value = -cam[10];
+      l.upX.value = cam[4]; l.upY.value = cam[5]; l.upZ.value = cam[6];
+    } else {
+      l.setPosition(cam[12], cam[13], cam[14]);
+      l.setOrientation(-cam[8], -cam[9], -cam[10], cam[4], cam[5], cam[6]);
+    }
+  }
   /** Where a sound goes in. outdoors: it comes from the street, or from another building. */
   out(bus: BusName, outdoors: boolean): AudioNode { return outdoors && (bus === 'effects' || bus === 'ambience') ? this.#outside[bus].tone : bus === 'effects' ? this.#room : this.bus[bus].input; }
   /** Closes the walls around the player, 0..1, within about half a second. */
-  shelter(shut: number): void { if (Math.abs(shut - this.#shut) < 0.01 && (shut !== 0 || this.#shut === 0)) return; this.#shut = shut; const { hz, gain } = muffle(shut), t = this.ctx.currentTime; for (const o of Object.values(this.#outside)) { o.tone.frequency.setTargetAtTime(hz, t, 0.16); o.gain.gain.setTargetAtTime(gain, t, 0.2); } }
+  shelter(shut: number): void {
+    shut = safeClamp(shut, 0, 1, this.#shut);
+    if (shut === this.#shut || (shut > 0 && shut < 1 && Math.abs(shut - this.#shut) < 0.01)) return;
+    this.#shut = shut;
+    const { hz, gain } = muffle(shut), t = this.ctx.currentTime;
+    for (const o of Object.values(this.#outside)) {
+      o.tone.frequency.setTargetAtTime(hz, t, 0.16);
+      o.gain.gain.setTargetAtTime(gain, t, 0.2);
+    }
+  }
   #echo(space: Space, l: Float32Array<ArrayBuffer>, r: Float32Array<ArrayBuffer>): AudioBuffer { const b = this.ctx.createBuffer(2, l.length, this.ctx.sampleRate); b.copyToChannel(l, 0); b.copyToChannel(r, 1); this.#echoes.set(space, b); return b; }
   /** Makes the echoes before a room needs them, with a pause after each channel, so that no frame has to wait at a door. */
   async prepare(rest: () => Promise<void> = () => new Promise((r) => { setTimeout(r, 12); })): Promise<void> { for (const k of Object.keys(SPACES) as Space[]) { if (this.#echoes.has(k)) continue; const l = echo(k, this.ctx.sampleRate, false); await rest(); const r = echo(k, this.ctx.sampleRate, true); await rest(); if (!this.#echoes.has(k)) this.#echo(k, l, r); } }
   /** Echo of the room, or null outdoors. wet: 0..1 */
   space(space: Space | null, wet: number): void {
+    wet = space ? safeClamp(wet, 0, 1) : 0;
     if (space === this.#space && wet === this.#wet) return; const t = this.ctx.currentTime; if (this.#space !== null && this.#space !== space) this.#spaces.get(this.#space)!.gain.setTargetAtTime(0, t, 0.25); this.#space = space; this.#wet = wet; if (space === null) return;
     let send = this.#spaces.get(space); if (!send) { const conv = this.ctx.createConvolver(); conv.buffer = this.#echoes.get(space) ?? this.#echo(space, echo(space, this.ctx.sampleRate, false), echo(space, this.ctx.sampleRate, true)); send = this.ctx.createGain(); send.gain.value = 0; this.#room.connect(send).connect(conv).connect(this.bus.effects.input); this.#spaces.set(space, send); }
     send.gain.setTargetAtTime(wet, t, 0.2);
   }
-  volume(name: BusName | 'master', v: number): void { const g = (name === 'master' ? this.master : this.bus[name].level).gain; g.setTargetAtTime(v * v, this.ctx.currentTime, 0.03); }
+  volume(name: BusName | 'master', v: number, initial = false): void {
+    const g = (name === 'master' ? this.master : this.bus[name].level).gain;
+    const level = safeClamp(v, 0, 1) ** 2, t = this.ctx.currentTime;
+    // Nothing to fade from before the first source starts, even after a long decode.
+    if (initial || t === 0) g.value = level;
+    else g.setTargetAtTime(level, t, 0.03);
+  }
   /** Music and street step back for a moment, so that a hit is heard without being louder. depth: 0..1 */
-  hit(depth: number, holdS = 0.09): void { const t = this.ctx.currentTime; for (const n of ['music', 'radio', 'ambience'] as const) { const g = this.bus[n].dip.gain; g.cancelScheduledValues(t); g.setTargetAtTime(1 - depth, t, 0.012); g.setTargetAtTime(1, t + holdS, 0.16); } }
+  hit(depth: number, holdS = 0.09): void {
+    const t = this.ctx.currentTime, target = 1 - safeClamp(depth, 0, 1);
+    const release = t + safeClamp(holdS, 0.001, 60, 0.09);
+    for (const n of ['music', 'radio', 'ambience'] as const) {
+      const g = this.bus[n].dip.gain;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(target, t, 0.012);
+      g.setTargetAtTime(1, release, 0.16);
+    }
+  }
   /** Lowers a bus while something more important is heard. */
-  duck(name: BusName, to: number, seconds: number): void { if (this.#ducks.get(name) === to) return; this.#ducks.set(name, to); this.bus[name].duck.gain.setTargetAtTime(to, this.ctx.currentTime, seconds / 3); }
+  duck(name: BusName, to: number, seconds: number): void {
+    to = safeClamp(to, 0, 1, 1);
+    if (this.#ducks.get(name) === to) return;
+    this.#ducks.set(name, to);
+    this.bus[name].duck.gain.setTargetAtTime(to, this.ctx.currentTime, safeTimeConstant(seconds / 3));
+  }
 }

@@ -15,6 +15,8 @@ export interface PoseData { /** local */ readonly r: Float32Array; /** local off
 export const createPose = (rig: Rig): PoseData => ({ r: new Float32Array(rig.names.length * 4), hip: new Float32Array(3), wr: new Float32Array(rig.names.length * 4), wt: new Float32Array(rig.names.length * 3) });
 
 type A = Float32Array | number[];
+const EPS = 1e-8;
+const finite = (v: number, fallback = 0): number => Number.isFinite(v) ? v : fallback;
 export function qmul(o: A, i: number, a: A, j: number, b: A, k: number): void {
   const ax = a[j]!, ay = a[j + 1]!, az = a[j + 2]!, aw = a[j + 3]!, bx = b[k]!, by = b[k + 1]!, bz = b[k + 2]!, bw = b[k + 3]!;
   o[i] = aw * bx + ax * bw + ay * bz - az * by; o[i + 1] = aw * by - ax * bz + ay * bw + az * bx; o[i + 2] = aw * bz + ax * by - ay * bx + az * bw; o[i + 3] = aw * bw - ax * bx - ay * by - az * bz;
@@ -36,8 +38,10 @@ function nlerp(o: Float32Array, i: number, a: Float32Array, j: number, b: Float3
 }
 /** Frame position of a clip: phase 0..1 for loops, clamped 0..1 otherwise. */
 export function framesAt(c: Clip, phase: number, out: { a: number; b: number; t: number }): void {
-  if (c.loop) { const f = (phase - Math.floor(phase)) * c.frames, a = Math.min(c.frames - 1, Math.floor(f)); out.a = a; out.b = (a + 1) % c.frames; out.t = f - a; }
-  else { const f = Math.min(1, Math.max(0, phase)) * (c.frames - 1), a = Math.min(c.frames - 2, Math.floor(f)); out.a = Math.max(0, a); out.b = Math.min(c.frames - 1, a + 1); out.t = f - a; }
+  if (c.frames <= 1) { out.a = out.b = 0; out.t = 0; return; }
+  const at = finite(phase);
+  if (c.loop) { const f = (at - Math.floor(at)) * c.frames, a = Math.min(c.frames - 1, Math.floor(f)); out.a = a; out.b = (a + 1) % c.frames; out.t = f - a; }
+  else { const f = Math.min(1, Math.max(0, at)) * (c.frames - 1), a = Math.min(c.frames - 2, Math.floor(f)); out.a = Math.max(0, a); out.b = Math.min(c.frames - 1, a + 1); out.t = f - a; }
 }
 const at = { a: 0, b: 0, t: 0 };
 /** Blends a clip into the pose. weight 1 replaces it. mask: weight per bone, or null for all. */
@@ -59,14 +63,15 @@ export function forwardKinematics(rig: Rig, p: PoseData, from = 0, to = rig.name
   const { r, wr, wt } = p, { parent, restT } = rig;
   for (let b = from; b < to; b++) {
     const q = parent[b]!, x = b === HIP ? p.hip[0]! : restT[b * 3]!, y = b === HIP ? p.hip[1]! : restT[b * 3 + 1]!, z = b === HIP ? p.hip[2]! : restT[b * 3 + 2]!;
-    if (q < 0) { wr[b * 4] = r[b * 4]!; wr[b * 4 + 1] = r[b * 4 + 1]!; wr[b * 4 + 2] = r[b * 4 + 2]!; wr[b * 4 + 3] = r[b * 4 + 3]!; wt[b * 3] = x; wt[b * 3 + 1] = y; wt[b * 3 + 2] = z; continue; }
+    if (q < 0) { wr[b * 4] = r[b * 4]!; wr[b * 4 + 1] = r[b * 4 + 1]!; wr[b * 4 + 2] = r[b * 4 + 2]!; wr[b * 4 + 3] = r[b * 4 + 3]!; wt[b * 3] = finite(x); wt[b * 3 + 1] = finite(y); wt[b * 3 + 2] = finite(z); continue; }
     qmul(wr, b * 4, wr, q * 4, r, b * 4); qrot(wt, b * 3, wr, q * 4, x, y, z, wt[q * 3]!, wt[q * 3 + 1]!, wt[q * 3 + 2]!);
   }
 }
 /** Turns a bone about a model-space axis and carries its subtree along. The axis has unit length. */
 export function turnBone(rig: Rig, p: PoseData, b: number, x: number, y: number, z: number, angle: number): void {
-  if (angle === 0) return;
-  const s = Math.sin(angle / 2); T4[0] = x * s; T4[1] = y * s; T4[2] = z * s; T4[3] = Math.cos(angle / 2); applyWorld(rig, p, b, T4);
+  if (!Number.isFinite(angle) || Math.abs(angle) < EPS) return;
+  const l2 = x * x + y * y + z * z; if (!(l2 > EPS) || !Number.isFinite(l2)) return;
+  const inv = Math.abs(l2 - 1) < 1e-4 ? 1 : 1 / Math.sqrt(l2), s = Math.sin(angle / 2) * inv; T4[0] = x * s; T4[1] = y * s; T4[2] = z * s; T4[3] = Math.cos(angle / 2); applyWorld(rig, p, b, T4);
 }
 const T4 = new Float32Array(4), Q1 = new Float32Array(4), Q2 = new Float32Array(4);
 function applyWorld(rig: Rig, p: PoseData, b: number, q: Float32Array): void {
@@ -81,22 +86,34 @@ export function setWorld(rig: Rig, p: PoseData, b: number, q: A, weight = 1): vo
   forwardKinematics(rig, p, b, rig.end[b]!);
 }
 function arc(o: Float32Array, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
-  const la = Math.hypot(ax, ay, az) || 1, lb = Math.hypot(bx, by, bz) || 1, d = (ax * bx + ay * by + az * bz) / (la * lb); let x = (ay * bz - az * by) / (la * lb), y = (az * bx - ax * bz) / (la * lb), z = (ax * by - ay * bx) / (la * lb), w = 1 + d;
-  if (w < 1e-5) { x = -az; y = 0; z = ax; w = 0; if (x * x + z * z < 1e-8) x = 1; }
-  const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); o[0] = x * l; o[1] = y * l; o[2] = z * l; o[3] = w * l;
+  const la = Math.hypot(finite(ax), finite(ay), finite(az)), lb = Math.hypot(finite(bx), finite(by), finite(bz));
+  if (!(la > EPS) || !(lb > EPS) || !Number.isFinite(la + lb)) { o[0] = 0; o[1] = 0; o[2] = 0; o[3] = 1; return; }
+  const axn = ax / la, ayn = ay / la, azn = az / la, bxn = bx / lb, byn = by / lb, bzn = bz / lb, d = Math.min(1, Math.max(-1, axn * bxn + ayn * byn + azn * bzn)); let x = ayn * bzn - azn * byn, y = azn * bxn - axn * bzn, z = axn * byn - ayn * bxn, w = 1 + d;
+  if (w < 1e-5) {
+    if (Math.abs(axn) <= Math.abs(ayn) && Math.abs(axn) <= Math.abs(azn)) { x = 0; y = -azn; z = ayn; } else if (Math.abs(ayn) <= Math.abs(azn)) { x = -azn; y = 0; z = axn; } else { x = -ayn; y = axn; z = 0; }
+    w = 0;
+  }
+  const l = Math.hypot(x, y, z, w); if (!(l > EPS) || !Number.isFinite(l)) { o[0] = 0; o[1] = 0; o[2] = 0; o[3] = 1; return; }
+  const s = 1 / l; o[0] = x * s; o[1] = y * s; o[2] = z * s; o[3] = w * s;
 }
 /**
  * Bends a limb so that its end reaches a model-space point. The middle joint stays on the side of (hx, hy, hz).
  * weight blends the target with where the end is now.
  */
 export function reach(rig: Rig, p: PoseData, upper: number, middle: number, tip: number, x: number, y: number, z: number, hx: number, hy: number, hz: number, weight = 1): void {
-  if (weight <= 0) return;
+  if (weight <= 0 || upper < 0 || middle < 0 || tip < 0 || upper >= rig.names.length || middle >= rig.names.length || tip >= rig.names.length) return;
   const w = p.wt, ax = w[upper * 3]!, ay = w[upper * 3 + 1]!, az = w[upper * 3 + 2]!, mx = w[middle * 3]!, my = w[middle * 3 + 1]!, mz = w[middle * 3 + 2]!, ex = w[tip * 3]!, ey = w[tip * 3 + 1]!, ez = w[tip * 3 + 2]!;
-  const tx = ex + (x - ex) * weight, ty = ey + (y - ey) * weight, tz = ez + (z - ez) * weight, l1 = Math.hypot(mx - ax, my - ay, mz - az), l2 = Math.hypot(ex - mx, ey - my, ez - mz);
-  let dx = tx - ax, dy = ty - ay, dz = tz - az; const far = Math.hypot(dx, dy, dz) || 1e-6, d = Math.min((l1 + l2) * 0.9995, Math.max(Math.abs(l1 - l2) * 1.01 + 1e-4, far)); dx /= far; dy /= far; dz /= far;
-  const k = hx * dx + hy * dy + hz * dz; let ox = hx - dx * k, oy = hy - dy * k, oz = hz - dz * k; const ol = Math.hypot(ox, oy, oz);
-  if (ol < 1e-4) { ox = 0; oy = -dz; oz = dy; } else { ox /= ol; oy /= ol; oz /= ol; }
-  const c = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), s = Math.sqrt(1 - c * c);
+  const amount = Math.min(1, Math.max(0, finite(weight))), tx = ex + (finite(x, ex) - ex) * amount, ty = ey + (finite(y, ey) - ey) * amount, tz = ez + (finite(z, ez) - ez) * amount, l1 = Math.hypot(mx - ax, my - ay, mz - az), l2 = Math.hypot(ex - mx, ey - my, ez - mz), total = l1 + l2;
+  if (!(l1 > EPS) || !(l2 > EPS) || !(total > EPS) || !Number.isFinite(total)) return;
+  let dx = tx - ax, dy = ty - ay, dz = tz - az, far = Math.hypot(dx, dy, dz);
+  if (!(far > EPS) || !Number.isFinite(far)) { dx = ex - ax; dy = ey - ay; dz = ez - az; far = Math.hypot(dx, dy, dz); }
+  if (!(far > EPS) || !Number.isFinite(far)) { dx = 0; dy = 0; dz = 1; far = 1; }
+  dx /= far; dy /= far; dz /= far;
+  const low = Math.min(total * 0.9995, Math.abs(l1 - l2) + 1e-4), d = Math.min(total * 0.9995, Math.max(low, far));
+  const k = finite(hx) * dx + finite(hy) * dy + finite(hz) * dz; let ox = finite(hx) - dx * k, oy = finite(hy) - dy * k, oz = finite(hz) - dz * k, ol = Math.hypot(ox, oy, oz);
+  if (!(ol > EPS) || !Number.isFinite(ol)) { if (Math.abs(dx) <= Math.abs(dy) && Math.abs(dx) <= Math.abs(dz)) { ox = 0; oy = -dz; oz = dy; } else if (Math.abs(dy) <= Math.abs(dz)) { ox = -dz; oy = 0; oz = dx; } else { ox = -dy; oy = dx; oz = 0; } ol = Math.hypot(ox, oy, oz); }
+  if (!(ol > EPS)) return; ox /= ol; oy /= ol; oz /= ol;
+  const c = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), s = Math.sqrt(Math.max(0, 1 - c * c));
   arc(Q2, mx - ax, my - ay, mz - az, dx * c + ox * s, dy * c + oy * s, dz * c + oz * s); applyWorld(rig, p, upper, Q2);
   const nx = w[middle * 3]!, ny = w[middle * 3 + 1]!, nz = w[middle * 3 + 2]!;
   arc(Q2, w[tip * 3]! - nx, w[tip * 3 + 1]! - ny, w[tip * 3 + 2]! - nz, ax + dx * d - nx, ay + dy * d - ny, az + dz * d - nz); applyWorld(rig, p, middle, Q2);

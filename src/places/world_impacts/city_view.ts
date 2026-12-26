@@ -1,7 +1,7 @@
 /**
  * What this module changes in the picture of the city. Trees and lamp posts are instances under the object 'city' (src/city/props/instances.ts): their
  * lists aPlace (x, y, z, turn) and aLook (size, colour) are written anew when the view changes, so an instance is hidden by setting its size to 0 after
- * every such write. Things inside chunk meshes need the hook of patches/e3_city_hook.patch.
+ * every such write. Chunk meshes read cityCleared in src/city/materials.ts.
  */
 import { Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector4 } from 'three/webgpu';
 import type { BufferAttribute, BufferGeometry, Material, Object3D, Scene } from 'three/webgpu';
@@ -20,11 +20,11 @@ interface Hidden { x: number; z: number; tree: boolean; /** what it had before i
 const NEAR = 0.02;
 
 export class CityView {
-  private readonly scene: Scene; private readonly root = new Group(); private readonly hidden: Hidden[] = []; private readonly dark: { x: number; z: number; /** seconds of flicker left, Infinity while it is broken */ s: number }[] = []; private readonly bright = new WeakMap<LampRecord, number>(); private readonly cleared: PropSpot[] = []; private readonly spare: Copy[] = [];
+  private readonly scene: Scene; private readonly root = new Group(); private readonly hidden: Hidden[] = []; private readonly dark: { spot: PropSpot; /** seconds of flicker left, Infinity while it is broken */ s: number }[] = []; private readonly bright = new WeakMap<LampRecord, number>(); private readonly cleared: PropSpot[] = []; private readonly spare: Copy[] = [];
   constructor(scene: Scene) { this.scene = scene; this.root.name = 'world_impacts swaying'; scene.add(this.root); }
   private get city(): Object3D | undefined { return this.scene.getObjectByName('city'); }
   private get hook(): Cleared | undefined { return this.scene.userData.cityCleared as Cleared | undefined; }
-  get canClear(): boolean { return this.hook !== undefined; }
+  get canClear(): boolean { const h = this.hook; return !!h && this.cleared.length < h.places.length; }
 
   // ---- things that are gone
 
@@ -35,20 +35,37 @@ export class CityView {
   unclear(t: PropSpot): void {
     const i = this.hidden.findIndex((h) => !h.tree && h.x === t.x && h.z === t.z); if (i >= 0) { this.show(this.hidden[i]!); this.hidden.splice(i, 1); }
     const k = this.cleared.indexOf(t); if (k >= 0) { this.cleared.splice(k, 1); this.writeCleared(); }
-    if (KINDS[t.kind].lamp) { const d = this.dark.findIndex((q) => q.x === t.x && q.z === t.z && q.s === Infinity); if (d >= 0) this.dark.splice(d, 1); this.lamps(t.x, t.z, 1); }
+    if (KINDS[t.kind].lamp) { const d = this.dark.findIndex((q) => q.spot === t); if (d >= 0) this.dark.splice(d, 1); this.lamps(t, 1); }
   }
-  /** The latest places come first when there are more than the shader has room for. */
+  /** Each broken chunk prop keeps its shader slot until restoration. Never evict an occupied slot. */
   private writeCleared(): void { const h = this.hook; if (!h) return; const n = Math.min(h.places.length, this.cleared.length); for (let i = 0; i < n; i++) { const t = this.cleared[this.cleared.length - 1 - i]!; h.places[i]!.set(t.x, t.z, HOLDS[t.kind]!, t.y + 0.04); } h.count.value = n; }
 
   // ---- lamps
 
-  private lamps(x: number, z: number, share: number): void {
-    const city = this.city; if (!city) return;
-    for (const g of city.children) { const list = g.userData.lamps as LampRecord[] | undefined; if (list) for (const l of list) { if (l.kind !== 'street' || Math.abs(l.x - x) > 2.6 || Math.abs(l.z - z) > 2.6) continue; let full = this.bright.get(l); if (full === undefined) this.bright.set(l, full = l.intensity); l.intensity = full * share; } }
+  /** Match the actual light, not every street light in a square around the foot.
+   * See buildStreet and buildCampusLamp. The surveyed 0.8-scale posts have no light record. */
+  private lamps(t: PropSpot, share: number): void {
+    const city = this.city; if (!city || t.scale !== 1) return;
+    const campus = t.kind === 'campusLamp', out = campus ? 0.2 : 1.9;
+    const x = t.x - Math.sin(t.yaw) * out, z = t.z - Math.cos(t.yaw) * out, y = t.y + (campus ? 4.75 : 7.6);
+    for (const g of city.children) {
+      const list = g.userData.lamps as LampRecord[] | undefined;
+      if (list) for (const l of list) {
+        if (l.kind !== 'street' || Math.abs(l.x - x) > NEAR || Math.abs(l.z - z) > NEAR || Math.abs(l.y - y) > NEAR) continue;
+        let full = this.bright.get(l);
+        if (full === undefined) this.bright.set(l, full = l.intensity);
+        l.intensity = full * share;
+      }
+    }
   }
-  /** The lamp of a broken post goes out. src/render/lamps.ts reads the same record every frame. */
-  darken(x: number, z: number): void { this.dark.push({ x, z, s: Infinity }); this.lamps(x, z, 0); }
-  flicker(x: number, z: number): void { if (!this.dark.some((d) => d.x === x && d.z === z)) this.dark.push({ x, z, s: 0.7 }); }
+  darken(spot: PropSpot): void {
+    const d = this.dark.find((q) => q.spot === spot);
+    if (d) d.s = Infinity; else this.dark.push({ spot, s: Infinity });
+    this.lamps(spot, 0);
+  }
+  flicker(spot: PropSpot): void {
+    if (!this.dark.some((d) => d.spot === spot)) this.dark.push({ spot, s: 0.7 });
+  }
 
   // ---- instances
 
@@ -97,9 +114,13 @@ export class CityView {
     }
     // Meshes of one tree share their list, so it is cleared only after all of them have been read.
     for (let i = 0; i < this.zero.length; i += 2) CityView.size(this.zero[i] as BufferAttribute, this.zero[i + 1] as number, 0); this.zero.length = 0;
-    for (let i = this.dark.length - 1; i >= 0; i--) { const d = this.dark[i]!; if (d.s === Infinity) { this.lamps(d.x, d.z, 0); continue; } d.s -= dt; if (d.s <= 0) { this.lamps(d.x, d.z, 1); this.dark.splice(i, 1); } else this.lamps(d.x, d.z, Math.sin(d.s * 47) * Math.sin(d.s * 21) > 0 ? 1 : 0.12); }
+    for (let i = this.dark.length - 1; i >= 0; i--) { const d = this.dark[i]!; if (d.s === Infinity) { this.lamps(d.spot, 0); continue; } d.s -= dt; if (d.s <= 0) { this.lamps(d.spot, 1); this.dark.splice(i, 1); } else this.lamps(d.spot, Math.sin(d.s * 47) * Math.sin(d.s * 21) > 0 ? 1 : 0.12); }
   }
   private readonly zero: (BufferAttribute | number)[] = [];
-  reset(): void { for (const h of [...this.hidden]) if (h.copy) this.still(h); }
-  dispose(): void { this.reset(); for (const h of this.hidden) this.show(h); for (const d of this.dark) this.lamps(d.x, d.z, 1); this.hidden.length = this.dark.length = this.cleared.length = 0; this.writeCleared(); this.root.removeFromParent(); for (const c of this.spare) for (const m of c.meshes.values()) m.geometry.dispose(); this.spare.length = 0; }
+  reset(): void {
+    for (const h of [...this.hidden]) if (h.copy) this.still(h);
+    for (const d of this.dark) this.lamps(d.spot, 1);
+    this.dark.length = 0; this.cleared.length = 0; this.writeCleared();
+  }
+  dispose(): void { this.reset(); for (const h of this.hidden) this.show(h); this.hidden.length = 0; this.root.removeFromParent(); for (const c of this.spare) for (const m of c.meshes.values()) m.geometry.dispose(); this.spare.length = 0; }
 }

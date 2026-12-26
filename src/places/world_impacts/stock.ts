@@ -21,7 +21,7 @@ const M = 'metalPainted', P = 'plaster', SIGN = 'sign';
 export type ShapeName = Exclude<PropKind, 'pole' | 'mast'> | 'stump' | 'flange';
 export const SHAPES: readonly ShapeName[] = ['lampPost', 'campusLamp', 'bollard', 'litterBin', ...OWN_KINDS, 'stump', 'flange'];
 /** Pictures in a sheet of four by four squares. The last one is plain white. */
-const CELLS = ['speed', 'parking', 'children', 'slow', 'menuA', 'menuB', 'menuC', 'hydrant'] as const;
+const CELLS = ['speed', 'parking', 'children', 'slow', 'menuA', 'menuB', 'menuC', 'hydrant', 'parcel'] as const;
 const cell = (n: number): UvRect => { const x = n % 4, y = Math.floor(n / 4), e = 0.004; return [x / 4 + e, (y + 1) / 4 - e, (x + 1) / 4 - e, y / 4 + e]; }, WHITE: UvRect = [15.5 / 16 , 15.5 / 16, 15.5 / 16, 15.5 / 16];
 const picture = (name: (typeof CELLS)[number]): UvRect => cell(CELLS.indexOf(name));
 
@@ -35,6 +35,12 @@ function paint(): Texture {
   on('slow', () => { disc(181, '#c8202a'); disc(100, '#fff'); line('천천히', 116, 66, '#1d4fa0'); line('SLOW', 176, 40, '#1d4fa0'); });
   const board = (n: 'menuA' | 'menuB' | 'menuC', bg: string, head: string, ink: string, lines: readonly string[]): void => on(n, () => { g.fillStyle = bg; g.fillRect(0, 0, 256, 256); line(head, 40, 44, ink); g.fillStyle = ink; g.fillRect(28, 68, 200, 3); lines.forEach((t, i) => line(t, 102 + i * 42, 30, '#f4f1ea')); });
   board('menuA', '#20302a', '오늘의 메뉴', '#ffd34d', ['제육볶음 8.0', '김치찌개 7.5', '돈까스 9.0', '공기밥 무료']); board('menuB', '#3a1d18', '커피 할인', '#ff9f6b', ['아메리카노 2.0', '카페라떼 3.0', '학생증 -10%', '테이크아웃']); board('menuC', '#1c2440', '안암 포차', '#8fd0ff', ['파전 + 막걸리', '어묵탕 12.0', '단체 환영', '새벽 2시까지']);
+  on('parcel', () => {
+    g.fillStyle = '#fff3dc'; g.fillRect(0, 0, 256, 256); line('안암 직배송', 48, 40, '#283233');
+    line('↑  취급주의  ↑', 116, 35, '#a32f21');
+    g.fillStyle = '#302c29';
+    for (let i = 22; i < 230; i += 7) g.fillRect(i, 166, 2 + (i * 13) % 5, 61);
+  });
   on('hydrant', () => { g.fillStyle = '#b81d1d'; g.fillRect(0, 0, 256, 256); line('소화전', 128, 84, '#fff'); });
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t;
 }
@@ -51,6 +57,37 @@ function build(name: ShapeName): GeoData[] {
     case 'cone': streetItem(o, g, { kind: 'cone', flag: 'assumed', u: 0, out: 0 }, r); break; case 'trashBin': streetItem(o, g, { kind: 'bin', flag: 'assumed', u: 0, out: 0 }, r); break;
     case 'roadSign': {
       b.lathe(M, 0, 0, 0, [[0.032, 0], [0.032, 2.62], [0, 2.64]], 10, steel); b.lathe(M, 0, 0, 0, [[0.09, 0], [0.09, 0.015], [0.04, 0.03]], 10, steel); b.disc(SIGN, [0, 2.32, -0.045], [0, 0, -1], 0.3, 28, { tint: [1, 1, 1], grime: 0 }, picture('speed')); b.disc(M, [0, 2.32, -0.038], [0, 0, 1], 0.3, 28, steel); for (const v of [2.2, 2.44]) b.box(M, g, -0.05, 0.05, v - 0.02, v + 0.02, -0.03, 0.04, steel); break; }
+    case 'deliveryBox': {
+      const oak = { tint: rgb(0xa86b39), grime: 0.23 }, pine = { tint: rgb(0xd6a367), grime: 0.16 };
+      b.box('wood', g, -0.26, 0.26, 0.02, 0.37, -0.18, 0.18, oak);
+      for (const side of [-1, 1]) {
+        const u = side * 0.265, w = side * 0.193;
+        for (let row = 0; row < 3; row++) {
+          const v = 0.01 + row * 0.13;
+          b.box('wood', g, -0.26, 0.26, v, v + 0.118, w - 0.012, w + 0.012, row === 1 ? oak : pine);
+        }
+        b.box('wood', g, u - 0.024, u + 0.024, 0, 0.4, -0.21, 0.21, pine);
+        b.box(M, g, u * 0.73 - 0.012, u * 0.73 + 0.012, 0, 0.4, -0.21, 0.21, steel);
+      }
+      for (let i = 0; i < 4; i++) b.box('wood', g, -0.24, 0.24, 0.37, 0.397, i * 0.1 - 0.2, i * 0.1 - 0.106, pine);
+      b.face(SIGN, g, -0.103, 0.095, 0.103, 0.301, 0.208, { tint: [1, 1, 1], grime: 0, uv: picture('parcel') });
+      break;
+    }
+    case 'planterPot': {
+      const clay = { tint: rgb(0xbb5e39), grime: 0.17 }, lip = { tint: rgb(0xec9863), grime: 0.1 };
+      b.lathe(P, 0, 0, 0, [[0.135, 0], [0.15, 0.018], [0.212, 0.31], [0.22, 0.32]], 16, clay);
+      b.lathe(P, 0, 0, 0, [[0.217, 0.30], [0.238, 0.31], [0.24, 0.36], [0.23, 0.375], [0.205, 0.375], [0.2, 0.325]], 16, lip);
+      b.lathe(P, 0, 0, 0, [[0.21, 0.33], [0, 0.335]], 16, { tint: rgb(0x473427) });
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.4, h = 0.44 + r() * 0.19, leaf = { tint: rgb(i % 2 ? 0x55783a : 0x83a447) };
+        const x = Math.sin(a), z = Math.cos(a), d = 0.17 + r() * 0.075;
+        const base: V3 = [0, 0.33, 0], tip: V3 = [d * x, h, d * z];
+        const left: V3 = [0.12 * x - 0.052 * z, h - 0.055, 0.12 * z + 0.052 * x];
+        const right: V3 = [0.12 * x + 0.052 * z, h - 0.055, 0.12 * z - 0.052 * x];
+        b.quad(P, base, left, tip, right, leaf); b.quad(P, base, right, tip, left, leaf);
+      }
+      break;
+    }
     case 'aBoard': {
       const W = 0.56, H = 1.02, wood = { tint: rgb(0x7a5230), grime: 0.2 }; for (const k of [1, -1]) { const w = (v: number): number => k * (0.23 - v * 0.19), q = (u: number, v: number, d: number): V3 => at(g, u, v, w(v) + k * d); b.quad(SIGN, q(-k * W / 2, 0.12, 0.014), q(k * W / 2, 0.12, 0.014), q(k * W / 2, H - 0.04, 0.014), q(-k * W / 2, H - 0.04, 0.014), { uv: picture('menuA'), tint: [1, 1, 1], grime: 0 }); b.quad(P, q(k * W / 2, 0.12, -0.006), q(-k * W / 2, 0.12, -0.006), q(-k * W / 2, H - 0.04, -0.006), q(k * W / 2, H - 0.04, -0.006), wood); for (const u of [-W / 2 - 0.02, W / 2 + 0.02]) b.tube('wood', [q(u, 0, 0), q(u, H, 0)], 0.02, 6, wood, true); for (const v of [0.1, H - 0.02]) b.tube('wood', [q(-W / 2, v, 0), q(W / 2, v, 0)], 0.017, 5, wood); } break; }
     case 'chair': {
@@ -84,7 +121,10 @@ export function shapeOf(name: ShapeName, dead = KINDS[name as PropKind]?.lamp !=
 
 const CHAIRS = [0x2a5f9e, 0xc23b2c, 0xf0efe9, 0x2f7a4a], BINS = [0xffffff, 0xd9e2ee, 0xf2e6d2];
 /** Road signs and menu boards share one shape; the picture moves with the instance. */
-const PICTURES: Partial<Record<ShapeName, readonly (typeof CELLS)[number][]>> = { roadSign: ['speed', 'parking', 'children', 'slow'], aBoard: ['menuA', 'menuB', 'menuC'] };
+const PICTURES: Partial<Record<ShapeName, UvRect[]>> = {
+  roadSign: [picture('speed'), picture('parking'), picture('children'), picture('slow')],
+  aBoard: [picture('menuA'), picture('menuB'), picture('menuC')],
+};
 
 export class Stock {
   readonly root = new Group(); readonly meshes: Readonly<Record<ShapeName, InstancedMesh>>;
@@ -98,7 +138,7 @@ export class Stock {
     })) as unknown as Record<ShapeName, InstancedMesh>;
   }
   private dress(mesh: InstancedMesh, i: number, n: ShapeName, seed: number): void {
-    const list = PICTURES[n]; if (list) { const [u, , , v] = picture(list[Math.floor(seed * 0.999 * list.length)]!), [u0, , , v0] = picture(list[0]!), a = mesh.geometry.getAttribute('aPicture') as BufferAttribute; a.setXY(i, u - u0, v - v0); a.needsUpdate = true; }
+    const list = PICTURES[n]; if (list) { const [u, , , v] = list[Math.floor(seed * 0.999 * list.length)]!, [u0, , , v0] = list[0]!, a = mesh.geometry.getAttribute('aPicture') as BufferAttribute; a.setXY(i, u - u0, v - v0); a.needsUpdate = true; }
     mesh.setColorAt(i, n === 'chair' ? this.paint.setHex(CHAIRS[Math.floor(seed * 3.999)]!) : n === 'trashBin' ? this.paint.setHex(BINS[Math.floor(seed * 2.999)]!) : this.paint.setRGB(1, 1, 1)); mesh.instanceColor!.needsUpdate = true;
   }
   private readonly stand = (t: Thing): void => {

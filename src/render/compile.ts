@@ -44,6 +44,12 @@ export async function startUp(shaders: Pick<Shaders, 'requested' | 'waiting' | '
   while (drawn < rounds) { const before = shaders.requested; draw(); drawn++; if (drawn >= 2 && shaders.requested === before && shaders.waiting === 0) break; if (drawn < rounds) await pause(); }
   await shaders.settled(); return drawn;
 }
+/** Time in ms without a single answer from the driver after which nobody waits for it any longer. A first start may take minutes, but shaders go on arriving meanwhile. */
+export const SILENT = 30_000;
+/** Frames after which something counts as ready although the driver never answered for it, about a minute. What is still missing is then compiled on the spot. */
+export const GIVEN_UP = 3600;
+/** Whether something ends within so many ms. */
+const within = (end: Promise<unknown>, ms: number): Promise<boolean> => new Promise((done) => { const t = setTimeout(() => { done(false); }, ms); void end.then(() => { clearTimeout(t); done(true); }); });
 /** Frames without a sight of the thing after which its half-written shader is dropped. The furthest shadow map is drawn every fourth frame. */
 const PATIENT = 8;
 /** Shaders compiled on the spot in one frame at most. The rest of what is missing waits for the next frame, so the picture cannot stand still for long. */
@@ -87,7 +93,7 @@ export interface Rehearsal { /** true once nothing of them is missing any more *
  * 18 s for the first start on a Mac. Here the driver compiles beside the running game. three.js leaves out what is not ready yet.
  */
 export class Shaders {
-  private readonly open = new Set<Promise<void>>(); private readonly inside: Inside; private readonly stands = new Map<Object3D, Stand>(); private readonly since = new WeakMap<object, number>(); private readonly held = new Map<Object3D, { from: number; needs: Set<object>; first: boolean }>(); /** something that goes first was put off, in this frame and in the one before */ private hungry = false; /** the shader being asked for belongs to something that goes first */ private leads = false; private starved = false; private late = 0; private readonly aside = new WeakSet<object>(); private readonly kept = new WeakMap<Material, { sources: Map<unknown, Written>; made: Set<Made> }>(); /** new shaders in this frame */ private fresh = 0; private frames = 0; private now = 0; private spent = 0; private job: { o: Drawn; b: Source; steps: Generator<void>; at: number } | null = null;
+  private readonly open = new Set<Promise<void>>(); private readonly inside: Inside; private readonly stands = new Map<Object3D, Stand>(); private readonly since = new WeakMap<object, number>(); private readonly held = new Map<Object3D, { from: number; needs: Set<object>; first: boolean; /** rehearsals it takes part in */ users: number }>(); /** shaders the driver has answered for */ private answers = 0; /** something that goes first was put off, in this frame and in the one before */ private hungry = false; /** the shader being asked for belongs to something that goes first */ private leads = false; private starved = false; private late = 0; private readonly aside = new WeakSet<object>(); private readonly kept = new WeakMap<Material, { sources: Map<unknown, Written>; made: Set<Made> }>(); /** new shaders in this frame */ private fresh = 0; private frames = 0; private now = 0; private spent = 0; private job: { o: Drawn; b: Source; steps: Generator<void>; at: number } | null = null;
   /** what one frame may spend on first draws, see FIRST_DRAWS_MS */ budget = Infinity; /** new shaders in one frame at most, see NEW_AT_ONCE */ atOnce = NEW_AT_ONCE; /** first draws that were put off in the last frame */ waiting = 0; /** first draws that were put off to a later frame so far */ putOff = 0; /** longest time in ms that first draws took in one frame since the budget was set */ longest = 0;
   /** shaders asked for since the start */ requested = 0; /** what was compiled while the picture waited, and how many frames before it had been asked for */ readonly hurried: string[] = [];
   /** needed: things that must not be missing for a moment. They are compiled on the spot if they are to be seen before they are ready. */
@@ -95,7 +101,7 @@ export class Shaders {
     const inside = this.inside = renderer as unknown as Inside, b = inside.backend, create = b.createRenderPipeline.bind(b), p = inside._pipelines, isReady = p.isReady.bind(p); known.set(renderer, this); if (b.device) queue(b.device, AT_ONCE, () => this.leads);
     b.createRenderPipeline = (o, promises) => {
       this.requested++; if (promises) { create(o, promises); return; }
-      const mine: Promise<void>[] = []; this.since.set(o.pipeline, this.frames); this.leads = this.held.get(o.object)?.first === true; create(o, mine); this.leads = false; for (const wait of mine) { this.open.add(wait); void wait.finally(() => { this.open.delete(wait); }); }
+      const mine: Promise<void>[] = []; this.since.set(o.pipeline, this.frames); this.leads = this.held.get(o.object)?.first === true; create(o, mine); this.leads = false; for (const wait of mine) { const end = (): void => { this.answers++; this.open.delete(wait); }; this.open.add(wait); wait.then(end, end); }
     };
     this.share(inside);
     // three.js asks this for every single draw.
@@ -160,22 +166,25 @@ export class Shaders {
   }
   /** Gets meshes ready in every pass without drawing them. Call end() when they may be seen. first: everything else waits while these need the time of a frame. */
   rehearse(meshes: readonly Object3D[], first = false): Rehearsal {
-    for (const m of meshes) this.held.set(m, { from: this.frames, needs: new Set(), first });
+    for (const m of meshes) { const h = this.held.get(m); if (h) { h.users++; h.from = this.frames; h.first ||= first; } else this.held.set(m, { from: this.frames, needs: new Set(), first, users: 1 }); } let over = false;
     return {
-      ready: () => meshes.every((m) => { const h = this.held.get(m); if (!h) return true; if (this.frames - h.from < WARM_FRAMES) return false; for (const p of h.needs) { const d = this.inside.backend.get(p); if (!d.pipeline && d.error !== true) return false; } return true; }),
-      end: () => { for (const m of meshes) this.held.delete(m); },
+      ready: () => over || meshes.every((m) => { const h = this.held.get(m); if (!h) return true; const waited = this.frames - h.from; if (waited < WARM_FRAMES) return false; if (waited > GIVEN_UP) return true; for (const p of h.needs) { const d = this.inside.backend.get(p); if (!d.pipeline && d.error !== true) return false; } return true; }),
+      end: () => { if (over) return; over = true; for (const m of meshes) { const h = this.held.get(m); if (h && --h.users === 0) this.held.delete(m); } },
     };
   }
   /** shaders being compiled */ get pending(): number { return this.open.size; }
-  /** Resolves when everything asked for up to now is compiled. */
-  async settled(): Promise<void> { await Promise.all([...this.open]); }
+  /** Resolves when everything asked for up to now is compiled, or when the driver has fallen silent. What it still owes then no longer counts as pending. */
+  async settled(): Promise<void> {
+    const mine = [...this.open]; if (!mine.length) return; const all = Promise.allSettled(mine);
+    for (let before = -1; before !== this.answers;) { before = this.answers; if (await within(all, SILENT)) return; } for (const p of mine) this.open.delete(p);
+  }
   /** Call after each drawn frame. */
   drawn(): void {
     this.frames++; this.now = 0; this.fresh = 0; this.starved = this.hungry; this.hungry = false; this.waiting = this.late; this.late = 0; this.longest = Math.max(this.longest, this.spent); this.spent = 0;
     for (const [mesh, s] of this.stands) {
-      if (this.frames - s.from < WARM_FRAMES) continue; const all = [...s.needs].map((p) => this.inside.backend.get(p)), failed = all.some((d) => d.error === true);
+      const waited = this.frames - s.from; if (waited < WARM_FRAMES) continue; let failed = waited > GIVEN_UP, missing = false; for (const p of s.needs) { const d = this.inside.backend.get(p); if (d.error === true) failed = true; else if (!d.pipeline) missing = true; }
       // Nothing noted: it was never drawn, for instance because its street has been unloaded meanwhile.
-      if (all.length && !failed && !all.every((d) => d.pipeline)) continue; this.stands.delete(mesh); mesh.removeFromParent(); s.done(all.length > 0 && !failed);
+      if (missing && !failed) continue; this.stands.delete(mesh); mesh.removeFromParent(); s.done(s.needs.size > 0 && !failed);
     }
   }
   /** Compiles what a mesh will need with another material, in every pass, before it wears it. False when that failed or could not be tried. */

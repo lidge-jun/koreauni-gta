@@ -20,6 +20,20 @@ export const RECIPES = {
   clang: { seconds: 1.5, peak: 0.85, make: (sr) => { const n = noise(45), f = low(3200, sr), a = bar(212, 0.55), b = bar(331, 0.3), c = slide(120, 55, 30); return (t) => a(t) * 0.5 + b(t) * 0.3 + f(n()) * fall(t, 0.012) * 1.4 + c(t) * fall(t, 0.08) * 0.8; } },
   /** A bulb bursts and the wires arc. */
   zap: { seconds: 0.95, peak: 0.8, make: (sr) => { const n = noise(46), m = noise(47), f = band(sr, 0.3), gate = low(60, sr); return (t) => { const x = n(), glass = [3100, 4270, 5630].reduce((y, hz, i) => y + Math.sin(TAU * hz * t) * fall(t - i * 0.02, 0.05), 0) * 0.3, arc = (gate(m()) > 0.02 ? 1 : 0.1) * fall(t, 0.28) * Math.sign(Math.sin(TAU * 120 * t)); return f(x, 4200) * fall(t, 0.02) * 2 + glass + f(x, 2600) * arc * 0.9; }; } },
+  /** A brittle strike followed by smaller fragments hitting at different times. */
+  shatter: { seconds: 1.15, peak: 0.88, make: (sr) => {
+    const n = noise(61), hiss = band(sr, 0.46);
+    const delays = [0, 0.013, 0.031, 0.082, 0.15, 0.21, 0.32, 0.39, 0.52, 0.69];
+    return (t) => {
+      let y = hiss(n(), 3900) * fall(t, 0.025);
+      for (let i = 0; i < delays.length; i++) {
+        const u = t - delays[i]!; if (u < 0) break;
+        const a = TAU * (1260 + i * 913 % 2700) * u;
+        y += (Math.sin(a) + 0.52 * Math.sin(1.73 * a)) * fall(u, 0.083 - 0.005 * i) / (1 + 0.25 * i);
+      }
+      return y;
+    };
+  } },
   plastic: { seconds: 0.35, peak: 0.75, make: (sr) => { const n = noise(48), f = band(sr, 0.22), a = slide(310, 170, 40); return (t) => a(t) * fall(t, 0.035) * 0.8 + f(n(), 780) * fall(t, 0.03) * 1.1 + f(n(), 1200) * fall(t - 0.09, 0.015) * 0.4; } },
   knock: { seconds: 0.4, peak: 0.8, make: (sr) => { const n = noise(49), f = band(sr, 0.12); return (t) => { const x = n(); return f(x, 520) * (fall(t, 0.02) + 0.6 * fall(t - 0.12, 0.018)) * 1.5; }; } },
   cans: { seconds: 1.1, peak: 0.65, make: () => { const at = [0.02, 0.09, 0.17, 0.21, 0.34, 0.45, 0.58, 0.79], bars = at.map((_, i) => bar(900 + (i * 367) % 700, 0.05)); return (t) => at.reduce((y, d, i) => y + (t < d ? 0 : bars[i]!(t - d) * (1 - i * 0.09)), 0); } },
@@ -52,8 +66,8 @@ export class Sounds {
     this.asked[name]++; const { ctx, out } = this, b = this.made.get(name); if (!ctx || !out || !b || this.live >= VOICES) return; const t = ctx.currentTime; if (t - (this.last.get(name) ?? -9) < PAUSE_S) return; this.last.set(name, t);
     const n = ctx.createBufferSource(), g = ctx.createGain(), p = this.panner(ctx, x, y, z, 7); n.buffer = b; n.playbackRate.value = rate * (0.95 + (this.asked[name] * 0.37 % 1) * 0.1); g.gain.value = gain; n.connect(g).connect(p).connect(out); this.live++; n.onended = () => { this.live--; p.disconnect(); }; n.start();
   }
-  water(x: number, y: number, z: number): WaterVoice {
-    this.asked.jet++; const { ctx, out } = this, b = this.made.get('jet'); if (!ctx || !out || !b) return SILENT; const n = ctx.createBufferSource(), g = ctx.createGain(), p = this.panner(ctx, x, y + 1.5, z, 5); n.buffer = b; n.loop = true; g.gain.value = 0; n.connect(g).connect(p).connect(out); n.start();
+  water(x: number, y: number, z: number, retry = false): WaterVoice | null {
+    if (!retry) this.asked.jet++; const { ctx, out } = this, b = this.made.get('jet'); if (!ctx || !out || !b) return null; const n = ctx.createBufferSource(), g = ctx.createGain(), p = this.panner(ctx, x, y + 1.5, z, 5); n.buffer = b; n.loop = true; g.gain.value = 0; n.connect(g).connect(p).connect(out); n.start();
     return { level: (k) => { g.gain.setTargetAtTime(k * 0.8, ctx.currentTime, 0.12); }, stop: () => { n.stop(); p.disconnect(); } };
   }
   /** The ear is the camera. */
@@ -63,4 +77,3 @@ export class Sounds {
   }
   dispose(): void { if (typeof document !== 'undefined') { for (const e of ['pointerdown', 'keydown'] as const) removeEventListener(e, this.wake, true); document.removeEventListener('visibilitychange', this.hide); } if (this.ctx) void this.ctx.close(); this.ctx = this.out = null; this.made.clear(); }
 }
-const SILENT: WaterVoice = { stop() {}, level() {} };

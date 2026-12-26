@@ -2,17 +2,23 @@ import { Vector2 } from 'three/webgpu';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { array, uniform, vec2, vec4, vertexIndex } from 'three/tsl';
 
+type Asked = (to: Vector2) => Vector2;
+/** For the answers made here: the one of the renderer behind them. */
+const behind = new WeakMap<Asked, () => Asked>();
 interface Sized { updateBefore(frame: { renderer: WebGPURenderer }): unknown }
 /**
  * Some effects of three.js always work at the size of the canvas, also when the picture they serve is smaller. This makes one work at a
- * share of it. The effect asks for the size once at the start of its turn, and only that answer changes: effects it calls get the real size.
+ * share of it, and at least at one pixel. The effect asks for the size once at the start of its turn, and only that answer changes: effects it calls
+ * get the real size.
  */
 export function sized<N extends object>(node: N, share: () => number): N {
-  const n = node as unknown as Sized, own = n.updateBefore.bind(n);
+  const n = node as unknown as Sized, own = n.updateBefore.bind(n); let r: { getDrawingBufferSize: Asked }, real: Asked;
+  // Made once: this runs for a dozen effects in every frame.
+  const once: Asked = (to) => { r.getDrawingBufferSize = real; const size = real.call(r, to).multiplyScalar(share()).floor(); return size.set(Math.max(1, size.x), Math.max(1, size.y)); };
+  behind.set(once, () => real);
   n.updateBefore = (frame) => {
-    const r = frame.renderer as unknown as { getDrawingBufferSize?: (to: Vector2) => Vector2 };
-    r.getDrawingBufferSize = (to) => { delete r.getDrawingBufferSize; return r.getDrawingBufferSize!(to).multiplyScalar(share()).floor(); };
-    try { return own(frame); } finally { delete r.getDrawingBufferSize; }
+    r = frame.renderer; /* the answer for an effect that has called this one and has not asked yet */ const was = r.getDrawingBufferSize; real = behind.get(was)?.() ?? was; r.getDrawingBufferSize = once;
+    try { return own(frame); } finally { r.getDrawingBufferSize = was; }
   };
   return node;
 }

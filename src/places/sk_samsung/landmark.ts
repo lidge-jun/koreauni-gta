@@ -58,7 +58,17 @@ export function createLandmark(s: Services, mats: Materials, site: LandmarkSite)
   };
   return {
     place, site,
-    async addCollision(): Promise<void> { const c = readCollision(await s.assets.load<ArrayBuffer>(name + '.collision')); s.physics.addStatic(name, { shape: 'trimesh', ...c }, { x: site.origin[0]!, y: up, z: site.origin[2]! }, site.yaw, 'stone'); },
+    async addCollision(): Promise<void> {
+      const c = readCollision(await s.assets.load<ArrayBuffer>(name + '.collision'));
+      s.physics.addStatic(name, { shape: 'trimesh', ...c }, { x: site.origin[0]!, y: up, z: site.origin[2]! }, site.yaw, 'stone');
+      // The deployed SK Future collision ends at step_6. Keep its front door on a real floor instead of leaving a 1.46 m gap before the anchor.
+      const landing = site.floors.find((f) => f.id === 'door_landing');
+      if (landing) {
+        const xs = landing.ring.map((p) => p[0]!), zs = landing.ring.map((p) => p[1]!);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), [x, z] = toGame(site, (x0 + x1) / 2, (z0 + z1) / 2);
+        s.physics.addStatic(name, { shape: 'box', half: { x: (x1 - x0) / 2, y: 0.06, z: (z1 - z0) / 2 } }, { x, y: landing.y + up - 0.06, z }, site.yaw, 'stone');
+      }
+    },
     update(x: number, z: number): void {
       for (const [n, p] of parts) if (p.failed) { const e = p.failed; p.failed = null; throw new Error(name + '.' + n + ' did not load', { cause: e }); }
       const d = distanceTo(site, x, z); level = pickLevel(level, d);

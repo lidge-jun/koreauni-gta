@@ -1,0 +1,503 @@
+diff --git a/src/actors/campus_animals/behaviors.ts b/src/actors/campus_animals/behaviors.ts
+index 2786fb8..79b25a6 100644
+--- a/src/actors/campus_animals/behaviors.ts
++++ b/src/actors/campus_animals/behaviors.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../hero_interactions/types.ts';
+ import { EntityKind } from '../../contracts/entity.ts';
+ import type { EntityId } from '../../contracts/entity.ts';
+ import type { Services } from '../../contracts/loop.ts';
+@@ -321,6 +322,7 @@ export class CampusAnimalsSim {
+     dog.state = 'petted';
+     dog.pettedS = 2.6;
+     dog.petCount += 1;
++    interactionsOf(this.s)?.play('inspectPickup', dog.x, dog.z, 'pet');
+     dog.interactCooldownS = this.dogCooldownS;
+     dog.speed = 0;
+     dog.wagRate = 12.5;
+diff --git a/src/actors/hero.ts b/src/actors/hero.ts
+index 30d701e..27e7a30 100644
+--- a/src/actors/hero.ts
++++ b/src/actors/hero.ts
+@@ -12,7 +12,8 @@ import type { Services } from '../contracts/loop.ts';
+ import type { CharacterController, VehicleController } from '../contracts/physics.ts';
+ import { wrap } from './agents.ts';
+ import type { Visual } from './agents.ts';
+-import { HeroMoves } from './hero_moves.ts';
++import { HeroMoves, heroAction } from './hero_moves.ts';
++import { HeroInteractions } from './hero_interactions/index.ts';
+ import type { Beat } from './hero_moves.ts';
+ import { SEATS, bonesOf } from './moves.ts';
+ import type { MoveSet } from './moves.ts';
+@@ -40,6 +41,7 @@ export class Hero {
+   private readonly beat: Beat = { speed: 0, phase: 0, time: 0, ahead: 0, side: 0, turn: 0, rise: 0, airS: 0, sink: 0, look: 0, lookUp: 0, tired: 0, feel: null, steer: 0, skid: 0, slide: 0, crouch: 0 };
+   private state: State = 'foot'; private since = 9; private still = 1; private sinkV = 0; private fallS = 0; private tumble = 0; private tucked = 0; private shoveS = -1; private shoutS = 0; private staggerS = -1; private stopped = 1; private wasAir = false; private landed = 0; private stepPhase = 0; private doorS = 0; private ride: Visual | null = null; private readonly at = new Vector3(); private readonly p = new Vector3(); private readonly last = new Vector3(); private yaw = 0; private readonly off: (() => void)[];
+   private calm = 0;
++  private readonly interactions: HeroInteractions;
+   /** How far the lids are closed, 0 to 1. */
+   get shut(): number { return this.closed; }
+   private closed = 0;
+@@ -54,8 +56,12 @@ export class Hero {
+     model.traverse((o) => { if (o instanceof Mesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material as MeshStandardMaterial; if (fit) { const worn = studentMaterial(o, m); o.material = worn.material; this.lids.push(worn.lids); } else if (pictures) o.material = heroMaterial(o, m.name, pictures); else if (m.alphaTest > 0) m.alphaTest = 0.4; const at = o.morphTargetDictionary?.blink, on = o.morphTargetInfluences; if (at !== undefined && on) this.lids.push((shut) => { on[at] = shut; }); } });
+     const found = new Map<string, Bone>(); model.traverse((o) => { if (o instanceof SkinnedMesh) for (const b of o.skeleton.bones) found.set(b.name, b); });
+     const find = (n: string): Bone => { const b = found.get(n); if (!b) throw new Error('the player has no bone ' + n); return b; }; this.joints = fit ? fit.joints(find) : directJoints(set.rig, find); this.pose.r.set(set.rig.restR);
++    this.interactions = new HeroInteractions(s, set, this.root);
+     const mine = (id: EntityId): boolean => id === s.entities.playerId;
+-    this.off = [s.events.on('entity.damaged', (e) => { if (mine(e.target) && e.amount > 0) this.staggerS = 0; }), s.events.on('vehicle.entered', (e) => { if (mine(e.actor)) this.doorS = 0.9; }), s.events.on('vehicle.exited', (e) => { if (mine(e.actor)) this.doorS = 0.7; })];
++    this.off = [
++      s.events.on('place.entered', e => this.interactions.passage(e.placeId)),
++      s.events.on('place.left', e => this.interactions.passage(e.placeId)),
++      s.events.on('entity.damaged', (e) => { if (mine(e.target) && e.amount > 0) this.staggerS = 0; }), s.events.on('vehicle.entered', (e) => { if (mine(e.actor)) this.doorS = 0.9; }), s.events.on('vehicle.exited', (e) => { if (mine(e.actor)) this.doorS = 0.7; })];
+   }
+
+   /** Footsteps are game events, so they are counted per tick and not per picture. */
+@@ -111,6 +117,9 @@ export class Hero {
+     if (w < 1) for (let j = 0; j < 3; j++) pose.hip[j] = from.hip[j]! + (pose.hip[j]! - from.hip[j]!) * w;
+     // Getting in and out is a short path of the whole body, with a small hop onto two wheels.
+     if (w < 1 && (rv || this.doorS > 0) && this.fromAt.distanceTo(at) < 4) { const hop = Math.sin(w * Math.PI) * (state === 'bike' || state === 'mount' ? 0.16 : 0.03); at.lerpVectors(this.fromAt, at, w); at.y += hop; yaw = this.fromYaw + wrap(yaw - this.fromYaw) * w; pitch *= w; roll *= w; }
++    const blocked = this.staggerS >= 0 || this.shoveS >= 0 || this.shoutS > 0 || heroAction.move !== 'none' || heroAction.guard > 0.1 ||
++      this.beat.skid + this.beat.slide + this.beat.crouch > 0.1 || this.beat.airS > 0 || this.s.input.pressed('jump');
++    yaw = this.interactions.apply(pose, at, yaw, dt, v.speed, state, t, blocked);
+     root.position.copy(at); root.rotation.set(-pitch + this.tumbleAngle(state), yaw + Math.PI, -roll); if (state === 'down' && this.tucked > 0.01) this.pivot(at); this.last.copy(at); this.yaw = yaw;
+     this.joints.write(pose);
+   }
+@@ -128,6 +137,6 @@ export class Hero {
+     const { root, tucked: a } = this, y = this.pose.wt[HIP * 3 + 1]! - 0.03; this.p.set(0, y, 0.14 * a).applyQuaternion(root.quaternion); root.position.set(at.x - this.p.x, at.y + y + (TUCK_R + this.moves.up - y) * a - this.p.y, at.z - this.p.z);
+   }
+   private tumbleAngle(state: State): number { return state === 'down' ? this.tumble : 0; }
+-  reset(): void { this.state = 'foot'; this.since = 9; this.beat.skid = this.beat.slide = this.beat.crouch = 0; this.beat.sink = 0; this.sinkV = 0; this.shoveS = -1; this.staggerS = -1; this.shoutS = 0; this.ride = null; }
+-  dispose(): void { for (const f of this.off) f(); this.root.removeFromParent(); }
++  reset(): void { this.interactions.reset(); this.state = 'foot'; this.since = 9; this.beat.skid = this.beat.slide = this.beat.crouch = 0; this.beat.sink = 0; this.sinkV = 0; this.shoveS = -1; this.staggerS = -1; this.shoutS = 0; this.ride = null; }
++  dispose(): void { this.interactions.dispose(); for (const f of this.off) f(); this.root.removeFromParent(); }
+ }
+diff --git a/src/actors/street_life/beojji.ts b/src/actors/street_life/beojji.ts
+index ee49f21..0658fc9 100644
+--- a/src/actors/street_life/beojji.ts
++++ b/src/actors/street_life/beojji.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../hero_interactions/types.ts';
+ import { EntityKind } from '../../contracts/entity.ts';
+ import type { EntityId, EntityState } from '../../contracts/entity.ts';
+ import type { Services } from '../../contracts/loop.ts';
+@@ -286,6 +287,8 @@ export class BeojjiCompanion {
+     if (this.id === null || !this.s.entities.get(this.id) || this.interactCooldownS > 0 || this.mode === 'evade') {
+       return { performed: false, action: chosen, affinity: this.affinity, leveledUp: false };
+     }
++    const at = this.s.entities.get(this.id)!.position;
++    interactionsOf(this.s)?.play('inspectPickup', at.x, at.z, 'pet');
+     const prev = this.affinity;
+     if (this.affinity < BEOJJI_MAX_AFFINITY) {
+       this.affinity += 1;
+diff --git a/src/gameplay/campus_jobs/jobs.ts b/src/gameplay/campus_jobs/jobs.ts
+index d551e5c..2ff80a0 100644
+--- a/src/gameplay/campus_jobs/jobs.ts
++++ b/src/gameplay/campus_jobs/jobs.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { campusAnimalsOf } from '../../actors/campus_animals/module.ts';
+ import { DOG_INTERACT_RADIUS_M } from '../../actors/campus_animals/types.ts';
+ import { cue } from '../../audio/cues.ts';
+@@ -420,6 +421,7 @@ export class CampusJobs {
+   file(method: PressMethod, site = this.#fileable()): boolean {
+     const g = this.#game;
+     if (!g || !site || site !== this.assignment) return false;
++    if (method === 'interview') interactionsOf(this.#s)?.play('talk', site.at[0], site.at[1]);
+     g.g.progress[PRESS_SITE_KEY] = 0;
+     this.#lastSite = site;
+     this.#interview = null;
+diff --git a/src/gameplay/campus_lost_and_found/module.ts b/src/gameplay/campus_lost_and_found/module.ts
+index a2e4b1e..f0c3118 100644
+--- a/src/gameplay/campus_lost_and_found/module.ts
++++ b/src/gameplay/campus_lost_and_found/module.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import type { FrameCtx, GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+ import { wrapOffers } from '../anam_delivery_express/guards.ts';
+ import type { Offers } from '../anam_delivery_express/guards.ts';
+@@ -128,6 +129,7 @@ export class LostFoundController {
+     if (!game || index < 0 || this.#near(PICK_RADIUS_M, this.mask) !== index || lostFoundBlockOf(this.#s, game) !== null) return null;
+     const item = LOST_ITEMS[index]!, mask = this.mask | (1 << index), count = countOf(mask);
+     game.g.progress[FOUND_KEY] = mask;
++    interactionsOf(this.#s)?.play('inspectPickup', item.x, item.z);
+     const paid = this.#pay(game, item.reward, FIND_REASON), bonus = mask === ALL_FOUND ? this.#pay(game, COMPLETE_WON, COMPLETE_REASON) : 0;
+     game.save();
+     game.voice.toast(item.name + ' 주인 찾기 완료 (' + count + '/' + ITEM_TOTAL + ')', item.ownerReply + ' 사례금 ' + won(paid), 'good', FIND_TOAST_S);
+diff --git a/src/gameplay/game.ts b/src/gameplay/game.ts
+index 1cbe259..50cfade 100644
+--- a/src/gameplay/game.ts
++++ b/src/gameplay/game.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../actors/hero_interactions/types.ts';
+ import { ARCHETYPES } from '../contracts/archetypes.ts';
+ import type { ArchetypeKey } from '../contracts/archetypes.ts';
+ import { EntityKind, SIM_INDEX_LIMIT, indexOf } from '../contracts/entity.ts';
+@@ -287,7 +288,7 @@ export class Game implements Kit {
+   private prompt: Services['hud']['prompt'] = null;
+   private shown: { markers: Marker[]; actions: Interactable[] } = { markers: [], actions: [] };
+   /** What E asked for. It happens one tick later: the player module reads the same key press and would leave a seat that was just taken. */
+-  private asked: (() => void) | null = null;
++  private asked: Interactable | null = null;
+   /** Seconds E has been held to give up, or null while it is not held for that. */
+   private quitS: number | null = null;
+   /** The same for taking somebody's car during a mission. */ private takeS: number | null = null;
+@@ -304,7 +305,10 @@ export class Game implements Kit {
+   }
+   private interact(dt: number): void {
+     if (this.s.input.value('interact') < 0.5) this.quitS = this.takeS = null;
+-    if (this.asked) { const f = this.asked; this.asked = null; if (this.body.me().downedS === 0) f(); }
++    if (this.asked) {
++      const a = this.asked; this.asked = null;
++      if (this.body.me().downedS === 0) { interactionsOf(this.s)?.action(a.id, a.at); a.act(); }
++    }
+     const me = this.body.me(), press = this.s.input.pressed('interact'), choice = this.missions.stage?.choice ?? this.perks.choice;
+     this.prompt = null; this.shown = this.options();
+     if (me.downedS > 0) return;
+@@ -317,7 +321,7 @@ export class Game implements Kit {
+     if (car && !theirs && car.gap <= SEAT_REACH) { this.prompt = { key: 'E', text: `${car.label} 타기` }; return; }
+     let best: Interactable | null = null, d = Infinity;
+     for (const a of this.shown.actions) { const e = gapTo(me.position, a.at); if (e < a.radius && e < d && a.text() !== null) { d = e; best = a; } }
+-    if (best) { this.prompt = { key: 'E', text: best.text()! }; if (press) this.asked = best.act; return; }
++    if (best) { this.prompt = { key: 'E', text: best.text()! }; if (press) this.asked = best; return; }
+     // A vehicle a few steps away is taken as well, when nothing else is offered here.
+     if (car && theirs) {
+       const v = this.s.entities.get(car.id)!.velocity; if (car.gap > SEAT_REACH || Math.hypot(v.x, v.z) > 4) return;
+diff --git a/src/gameplay/npc_interactions/indoor_spots.ts b/src/gameplay/npc_interactions/indoor_spots.ts
+index 6bbf9fa..0183c58 100644
+--- a/src/gameplay/npc_interactions/indoor_spots.ts
++++ b/src/gameplay/npc_interactions/indoor_spots.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { EntityKind, SIM_INDEX_LIMIT, indexOf } from '../../contracts/entity.ts';
+ import type { EntityId } from '../../contracts/entity.ts';
+ import type { Services } from '../../contracts/loop.ts';
+@@ -795,6 +796,11 @@ export class IndoorSpotsManager {
+     if (!me) return { ok: false, reason: 'no_player' };
+
+     this.restCooldownS = 0.7;
++    const motion = interactionsOf(this.s);
++    if (spot.kind === 'beophu_cafe_seat' || spot.kind === 'beophu_diner_seat') motion?.play('benchSit', spot.x, spot.z);
++    else if (spot.kind === 'bakery_book' || spot.kind === 'major_shelf') motion?.play('inspectPickup', spot.x, spot.z, 'plaque');
++    else if (spot.kind === 'hospital_kiosk' || spot.kind === 'karaoke') motion?.play('kioskUse', spot.x, spot.z);
++    else motion?.play('talk', spot.x, spot.z);
+
+     switch (spot.kind) {
+       case 'hospital_kiosk': {
+diff --git a/src/gameplay/npc_interactions/npc_talk.ts b/src/gameplay/npc_interactions/npc_talk.ts
+index ad53fc3..a488842 100644
+--- a/src/gameplay/npc_interactions/npc_talk.ts
++++ b/src/gameplay/npc_interactions/npc_talk.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { EntityKind, SIM_INDEX_LIMIT, indexOf } from '../../contracts/entity.ts';
+ import type { EntityId, EntityState } from '../../contracts/entity.ts';
+ import type { Services } from '../../contracts/loop.ts';
+@@ -370,6 +371,7 @@ export class NpcTalkManager {
+     const ctx = this.buildContextFor(npc, target.role, target.studentRank);
+     const greeting = buildGreeting(ctx, this.rng);
+     this.sessionCtx = ctx;
++    interactionsOf(this.s)?.talkTo(npc.id);
+     this.session = {
+       npcId: target.id,
+       role: target.role,
+@@ -423,6 +425,7 @@ export class NpcTalkManager {
+       }
+       const nextCtx: DialogueContext = { ...ctx, affinity: nextAff };
+       const reply = buildGreetReply(nextCtx, this.rng);
++      interactionsOf(this.s)?.play('waveGreet');
+       this.sessionCtx = nextCtx;
+       this.session = {
+         ...ses,
+@@ -593,6 +596,7 @@ export class NpcTalkManager {
+   }
+
+   close(): void {
++    interactionsOf(this.s)?.talkTo(null);
+     this.session = null;
+     this.sessionCtx = null;
+     this.pendingBorrowId = null;
+diff --git a/src/gameplay/photo_challenge/controller.ts b/src/gameplay/photo_challenge/controller.ts
+index ff32a1c..839012d 100644
+--- a/src/gameplay/photo_challenge/controller.ts
++++ b/src/gameplay/photo_challenge/controller.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { Services } from '../../contracts/loop.ts';
+ import type { SaveV1 } from '../../contracts/save.ts';
+@@ -201,6 +202,7 @@ export class PhotoChallengeController {
+    */
+   capture(source: CaptureSource = 'api', override?: FramingOverride): PhotoCaptureResult {
+     const ev = this.preview(override);
++    interactionsOf(this.#s)?.play('photoPose');
+     const match = ev.bestMatch;
+
+     if (!match) {
+diff --git a/src/gameplay/world_interactions/kiosks.ts b/src/gameplay/world_interactions/kiosks.ts
+index 2f8faed..485d17c 100644
+--- a/src/gameplay/world_interactions/kiosks.ts
++++ b/src/gameplay/world_interactions/kiosks.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import type { HudState } from '../../contracts/hud.ts';
+ import { gapTo, pick } from '../kit.ts';
+ import type { Interactable, Kit, Marker } from '../kit.ts';
+@@ -132,6 +133,7 @@ export class KioskController {
+
+   interact(spot: KioskSpot): boolean {
+     if (this.cooldownS > 0) return false;
++    interactionsOf(this.kit.s)?.play('kioskUse', spot.at[0] - Math.sin(spot.yaw) * 0.7, spot.at[1] - Math.cos(spot.yaw) * 0.7);
+     switch (spot.kind) {
+       case 'vending':
+         return this.useVending(spot);
+diff --git a/src/gameplay/world_interactions/module.ts b/src/gameplay/world_interactions/module.ts
+index 4220d0f..faa0b35 100644
+--- a/src/gameplay/world_interactions/module.ts
++++ b/src/gameplay/world_interactions/module.ts
+@@ -168,6 +168,7 @@ export function createWorldInteractions(s: Services, options: WorldInteractionsO
+       }),
+     );
+     off.push(
++      s.events.on('entity.damaged', (e) => { if (e.target === s.entities.playerId && e.amount > 0) seats.stand(true); }),
+       s.events.on('entity.downed', (e) => {
+         if (e.id === s.entities.playerId) seats.stand(true);
+       }),
+diff --git a/src/gameplay/world_interactions/monuments.ts b/src/gameplay/world_interactions/monuments.ts
+index f948994..70763b5 100644
+--- a/src/gameplay/world_interactions/monuments.ts
++++ b/src/gameplay/world_interactions/monuments.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { gapTo } from '../kit.ts';
+ import type { Interactable, Kit, Marker } from '../kit.ts';
+ import { MONUMENTS } from './catalog.ts';
+@@ -85,6 +86,7 @@ export class MonumentController {
+   inspect(spot: MonumentSpot): { firstTime: boolean; found: number; completedAll: boolean } {
+     const { kit } = this;
+     this.cooldownS = COOLDOWN_S;
++    interactionsOf(kit.s)?.play('inspectPickup', spot.at[0] - Math.sin(spot.yaw) * 0.65, spot.at[1] - Math.cos(spot.yaw) * 0.65, 'plaque');
+
+     const key = monumentKey(spot.id);
+     const firstTime = (kit.g.progress[key] ?? 0) === 0;
+diff --git a/src/gameplay/world_interactions/seats.ts b/src/gameplay/world_interactions/seats.ts
+index 5d19aff..26404bd 100644
+--- a/src/gameplay/world_interactions/seats.ts
++++ b/src/gameplay/world_interactions/seats.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import type { HudState } from '../../contracts/hud.ts';
+ import type { Vec3 } from '../../contracts/math.ts';
+ import { gapTo, pick } from '../kit.ts';
+@@ -114,6 +115,7 @@ export class SeatController {
+       e.velocity = { x: 0, y: 0, z: 0 };
+       e.tags.add('seated');
+     });
++    interactionsOf(kit.s)?.seat(seat);
+     this.synth.sitChime();
+     kit.voice.toast(seat.label, '잠시 앉아 체력과 스태미나를 회복합니다. (WASD · Space · E로 일어서기)', 'info', 4);
+     return true;
+diff --git a/src/gameplay/world_interactions/transit.ts b/src/gameplay/world_interactions/transit.ts
+index 0039a03..ba30eed 100644
+--- a/src/gameplay/world_interactions/transit.ts
++++ b/src/gameplay/world_interactions/transit.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import type { HudState } from '../../contracts/hud.ts';
+ import { gapTo, pick } from '../kit.ts';
+ import type { Interactable, Kit, Marker } from '../kit.ts';
+@@ -174,6 +175,8 @@ export class TransitController {
+
+   interact(spot: TransitSpot): boolean {
+     if (this.cooldownS > 0) return false;
++    interactionsOf(this.kit.s)?.play(spot.kind === 'photo_booth' ? 'photoPose' : 'kioskUse',
++      spot.at[0] - Math.sin(spot.yaw) * 0.85, spot.at[1] - Math.cos(spot.yaw) * 0.85, spot.kind === 'snack_stall' ? 'counter' : undefined);
+     switch (spot.kind) {
+       case 'bit':
+         this.checkBit(spot);
+diff --git a/src/places/anam_food_stalls/module.ts b/src/places/anam_food_stalls/module.ts
+index b297409..a6af4c8 100644
+--- a/src/places/anam_food_stalls/module.ts
++++ b/src/places/anam_food_stalls/module.ts
+@@ -5,6 +5,7 @@
+  * Register right after campusBoards in src/app/modules.ts, see patches/w13_anam_food_stalls_wiring.patch. The prompt depends on that
+  * place: src/gameplay writes the prompt of a tick first, and the animals, which come later, leave a prompt alone that is already there.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+ import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
+@@ -99,6 +100,7 @@ export function createAnamFoodStalls(s: Services): AnamFoodStallsModule {
+         // Who else owns the prompt also owns the key.
+         if (!game || !near || near !== offered || mine === null || s.hud.prompt !== mine || !s.input.pressed('interact')) return;
+         last = taste(game, near);
++        if (last.paid) interactionsOf(s)?.play('kioskUse', near.x, near.z, 'counter');
+         chewS = CHEW_S;
+         if (!last.paid) cue('error');
+         else cue(last.rewardWon > 0 ? 'receipt' : 'relief');
+diff --git a/src/places/campus_boards/module.ts b/src/places/campus_boards/module.ts
+index ba9ff15..81534e6 100644
+--- a/src/places/campus_boards/module.ts
++++ b/src/places/campus_boards/module.ts
+@@ -5,6 +5,7 @@
+  * Register right after campusMonuments in src/app/modules.ts, see patches/w9_campus_boards_wiring.patch. The prompt depends on that
+  * place: src/gameplay writes the prompt of a tick first, and the animals, which come later, leave a prompt alone that is already there.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+ import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
+@@ -85,6 +86,7 @@ export function createCampusBoards(s: Services, options: CampusBoardsOptions = {
+   const open = (site: BoardSite): void => {
+     if (!card || !collection) return;
+     const { count, rewardWon } = collection.read(site);
++    interactionsOf(s)?.play('kioskUse', site.x, site.z);
+     card.show(cardFor(site, { mask: collection.mask, count, rewardWon }));
+     cue('page');
+     if (rewardWon > 0) cue('receipt');
+diff --git a/src/places/campus_busking/module.ts b/src/places/campus_busking/module.ts
+index 64ac387..637d048 100644
+--- a/src/places/campus_busking/module.ts
++++ b/src/places/campus_busking/module.ts
+@@ -6,6 +6,7 @@
+  * Register right behind campusClocks, before beophuDistrict, in src/app/modules.ts (see patches/w19_campus_busking_wiring.patch). The prompt
+  * depends on that place: src/gameplay writes the prompt of a tick first, and everybody after it leaves alone what is already there.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+ import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
+@@ -187,6 +188,7 @@ export function createCampusBusking(s: Services, options: CampusBuskingOptions =
+         // Who else owns the prompt also owns the key.
+         if (!game || !near || near !== offered || restS > 0 || mine === null || s.hud.prompt !== mine || !s.input.pressed('interact')) return;
+         answer(game, near);
++        interactionsOf(s)?.play('waveGreet', near.x, near.z);
+       },
+       resolve() {
+         mine = null;
+diff --git a/src/places/campus_cat_shelters/module.ts b/src/places/campus_cat_shelters/module.ts
+index dfc07ca..603ef44 100644
+--- a/src/places/campus_cat_shelters/module.ts
++++ b/src/places/campus_cat_shelters/module.ts
+@@ -5,6 +5,7 @@
+  * Register between campusClubFair and weatherLife in src/app/modules.ts, see patches/w20_campus_cat_shelters_wiring.patch. The prompt depends
+  * on that place: src/gameplay and the places before it write the prompt of a tick first, and this module only fills what is still empty.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { OVERLAYS } from '../../actors/campus_banter/neighbours.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+@@ -117,6 +118,7 @@ export function createCampusCatShelters(s: Services, options: CampusCatSheltersO
+     // Who else owns the prompt also owns the key.
+     if (!pressed || !game || !near || mine === null || s.hud.prompt !== mine) return;
+     const result = care(game, near);
++    interactionsOf(s)?.play('inspectPickup', near.x, near.z, 'pet');
+     system.setFull(result.mask);
+     card.show(cardFor(near, result, game.g.progress.day));
+     cue('page');
+diff --git a/src/places/campus_club_fair/module.ts b/src/places/campus_club_fair/module.ts
+index 2cb4ac3..19fb7ac 100644
+--- a/src/places/campus_club_fair/module.ts
++++ b/src/places/campus_club_fair/module.ts
+@@ -6,6 +6,7 @@
+  * place: src/gameplay writes the prompt of a tick first, campus_boards and anam_food_stalls come next, and this module only fills what is
+  * still empty. The animals, which come later, leave a prompt alone that is already there.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+ import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
+@@ -108,6 +109,7 @@ export function createCampusClubFair(s: Services, options: CampusClubFairOptions
+     // Who else owns the prompt also owns the key.
+     if (!pressed || !game || !near || mine === null || s.hud.prompt !== mine) return;
+     const result = visit(game, near);
++    interactionsOf(s)?.play('waveGreet', near.x, near.z);
+     card.show(cardFor(near, result));
+     cue('page');
+     if (result.rewardWon > 0) cue('receipt');
+diff --git a/src/places/campus_history_walk/module.ts b/src/places/campus_history_walk/module.ts
+index 1e973e5..1f647b8 100644
+--- a/src/places/campus_history_walk/module.ts
++++ b/src/places/campus_history_walk/module.ts
+@@ -6,6 +6,7 @@
+  * depends on that place: src/gameplay writes the prompt of a tick first, campus_boards, anam_food_stalls and campus_club_fair come next, and
+  * this module only fills what is still empty. The animals, which come later, leave a prompt alone that is already there.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { cue } from '../../audio/cues.ts';
+ import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
+ import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
+@@ -111,6 +112,7 @@ export function createCampusHistoryWalk(s: Services, options: CampusHistoryWalkO
+     // Who else owns the prompt also owns the key.
+     if (!pressed || !game || !near || mine === null || s.hud.prompt !== mine) return;
+     const result = read(game, near);
++    interactionsOf(s)?.play('inspectPickup', near.x, near.z, 'plaque');
+     card.show(cardFor(near, result));
+     cue('page');
+     if (result.rewardWon > 0) cue('receipt');
+diff --git a/src/places/campus_viewpoints/module.ts b/src/places/campus_viewpoints/module.ts
+index a507450..f59eceb 100644
+--- a/src/places/campus_viewpoints/module.ts
++++ b/src/places/campus_viewpoints/module.ts
+@@ -6,6 +6,7 @@
+  * Register right after missionBeacons and before ui in src/app/modules.ts, see patches/w15_campus_viewpoints_wiring.patch. The prompt
+  * depends on that place: src/gameplay, the animals and the other places write the prompt of a tick first and keep it.
+  */
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import { Quaternion, Vector3 } from 'three/webgpu';
+ import type { PerspectiveCamera } from 'three/webgpu';
+ import { cue } from '../../audio/cues.ts';
+@@ -364,6 +365,7 @@ export function createCampusViewpoints(s: Services, options: CampusViewpointsOpt
+         // Who else owns the prompt also owns the key.
+         if (!game || !near || near !== offered || mine === null || s.hud.prompt !== mine || !pressed) return;
+         start(game, near);
++        interactionsOf(s)?.play('photoPose');
+       },
+       resolve() {
+         mine = null;
+diff --git a/src/ui/phone_apps/photo_mode.ts b/src/ui/phone_apps/photo_mode.ts
+index 6f22211..fbc8bc9 100644
+--- a/src/ui/phone_apps/photo_mode.ts
++++ b/src/ui/phone_apps/photo_mode.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../../actors/hero_interactions/types.ts';
+ import type { Weather } from '../../contracts/environment.ts';
+ import type { HudState } from '../../contracts/hud.ts';
+ import type { InputContext } from '../../contracts/input.ts';
+@@ -235,6 +236,7 @@ export class PhotoModeController {
+     this.gridEnabled = false;
+     this.postcardEnabled = false;
+     this.active = true;
++    interactionsOf(this.#s)?.camera(true);
+     this.#held.clear();
+
+     // Pause gameplay & freeze world clock cleanly.
+@@ -256,6 +258,7 @@ export class PhotoModeController {
+   exit(): boolean {
+     if (!this.active) return false;
+     this.active = false;
++    interactionsOf(this.#s)?.camera(false);
+     this.uiHidden = false;
+     this.gridEnabled = false;
+     this.postcardEnabled = false;
+diff --git a/src/ui/photo.ts b/src/ui/photo.ts
+index ddd20cd..78adf62 100644
+--- a/src/ui/photo.ts
++++ b/src/ui/photo.ts
+@@ -1,3 +1,4 @@
++import { interactionsOf } from '../actors/hero_interactions/types.ts';
+ import type { Services } from '../contracts/loop.ts';
+ import { cue } from '../audio/cues.ts';
+ import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
+@@ -72,11 +73,12 @@ export class Photo {
+   #chip(cap: string, name: string, act: () => void, pressed: boolean | null): HTMLElement { return h('button.ku-chip', { type: 'button', tabindex: -1, 'aria-pressed': pressed === null ? null : String(pressed), onclick: act }, h('kbd', null, cap), name); }
+   open(): void {
+     if (!this.active) { this.#plain = this.#view.style.filter; const r = this.#s.save.read(); this.#stamped = new Set(r.status === 'ok' ? ANAM_12_LANDMARKS.filter((l) => (r.save.progress[photoStampKey(l.id)] ?? 0) > 0).map((l) => l.id) : []); }
++    interactionsOf(this.#s)?.camera(true);
+     this.active = true; this.#aimAt = 0; this.#develop(); this.#zoom = 1; this.zoom(1); this.root.classList.add('on'); this.#change(true);
+   }
+   close(): void { if (!this.active) return; this.#rest(); this.#change(false); }
+   /** Gives the canvas back the way it was found. */
+-  #rest(): void { this.active = false; this.#view.style.filter = this.#plain; this.#aim(''); this.root.classList.remove('on'); }
++  #rest(): void { interactionsOf(this.#s)?.camera(false); this.active = false; this.#view.style.filter = this.#plain; this.#aim(''); this.root.classList.remove('on'); }
+   zoom(f: number): void { this.#zoom = Math.min(6, Math.max(1, this.#zoom * f)); this.#lens.textContent = `${this.#zoom.toFixed(1)}배`; }
+   /**
+    * Asks for one picture at the end of this frame. The shutter sounds in the same task: photo_challenge wraps this method, records

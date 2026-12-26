@@ -253,6 +253,8 @@ export class RunController {
   #unfreeze(): void {
     if (!this.#held) return;
     this.#held = false;
+    // begin() of a mission lets go of the player and gives it a stage. Whatever holds the player after that belongs to the mission.
+    if (this.game.missions.stage !== null) return;
     if (this.#s.entities.get(this.#s.entities.playerId)) this.game.body.unfreeze();
   }
 

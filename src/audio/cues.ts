@@ -2,7 +2,11 @@
 export type Cue = 'move' | 'select' | 'back' | 'open' | 'toggle' | 'stamp' | 'receipt' | 'buzz' | 'error' | 'shutter' | 'tick' | 'money' | 'credit' | 'offer' | 'press' | 'miss' | 'punch' | 'alarm' | 'relief' | 'snap' | 'post' | 'pay' | 'cat' | 'coffee' | 'page' | 'piano';
 const cues = new Set<(c: Cue, step: number) => void>();
 /** step: 0 for the plain sound, more for a bigger one: length of a combo, level of a warning, size of a sum, number of a piano piece. */
-export const cue = (c: Cue, step = 0): void => { for (const f of cues) f(c, step); };
+export const cue = (c: Cue, step = 0): void => {
+  // Cash has three sizes. Some rewards supply the amount in won instead of a size.
+  const n = Number.isFinite(step) ? Math.max(0, Math.floor(step)) : 0;
+  for (const f of cues) f(c, c === 'money' ? Math.min(2, n) : n);
+};
 export const onCue = (f: (c: Cue, step: number) => void): (() => void) => { cues.add(f); return () => { cues.delete(f); }; };
 
 export type StationId = 1 | 2 | 3;

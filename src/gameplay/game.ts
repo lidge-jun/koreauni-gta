@@ -1,3 +1,4 @@
+import { interactionsOf } from '../actors/hero_interactions/types.ts';
 import { ARCHETYPES } from '../contracts/archetypes.ts';
 import type { ArchetypeKey } from '../contracts/archetypes.ts';
 import { EntityKind, SIM_INDEX_LIMIT, indexOf } from '../contracts/entity.ts';
@@ -287,7 +288,7 @@ export class Game implements Kit {
   private prompt: Services['hud']['prompt'] = null;
   private shown: { markers: Marker[]; actions: Interactable[] } = { markers: [], actions: [] };
   /** What E asked for. It happens one tick later: the player module reads the same key press and would leave a seat that was just taken. */
-  private asked: (() => void) | null = null;
+  private asked: Interactable | null = null;
   /** Seconds E has been held to give up, or null while it is not held for that. */
   private quitS: number | null = null;
   /** The same for taking somebody's car during a mission. */ private takeS: number | null = null;
@@ -304,7 +305,10 @@ export class Game implements Kit {
   }
   private interact(dt: number): void {
     if (this.s.input.value('interact') < 0.5) this.quitS = this.takeS = null;
-    if (this.asked) { const f = this.asked; this.asked = null; if (this.body.me().downedS === 0) f(); }
+    if (this.asked) {
+      const a = this.asked; this.asked = null;
+      if (this.body.me().downedS === 0) { interactionsOf(this.s)?.action(a.id, a.at); a.act(); }
+    }
     const me = this.body.me(), press = this.s.input.pressed('interact'), choice = this.missions.stage?.choice ?? this.perks.choice;
     this.prompt = null; this.shown = this.options();
     if (me.downedS > 0) return;
@@ -317,7 +321,7 @@ export class Game implements Kit {
     if (car && !theirs && car.gap <= SEAT_REACH) { this.prompt = { key: 'E', text: `${car.label} 타기` }; return; }
     let best: Interactable | null = null, d = Infinity;
     for (const a of this.shown.actions) { const e = gapTo(me.position, a.at); if (e < a.radius && e < d && a.text() !== null) { d = e; best = a; } }
-    if (best) { this.prompt = { key: 'E', text: best.text()! }; if (press) this.asked = best.act; return; }
+    if (best) { this.prompt = { key: 'E', text: best.text()! }; if (press) this.asked = best; return; }
     // A vehicle a few steps away is taken as well, when nothing else is offered here.
     if (car && theirs) {
       const v = this.s.entities.get(car.id)!.velocity; if (car.gap > SEAT_REACH || Math.hypot(v.x, v.z) > 4) return;

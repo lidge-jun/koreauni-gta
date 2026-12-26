@@ -14,11 +14,14 @@ const PIXELS = { low: { shown: 0, drawn: 0 }, medium: { shown: 9.4, drawn: 2 }, 
 /** Below half the pixels each way the temporal pass has too little to work with. */
 const LEAST = 0.5;
 export interface Resolution { /** canvas pixels per CSS pixel */ ratio: number; /** share of the canvas that is really drawn */ scale: number }
+/** A window that is minimised has no size, and some displays do not say how dense they are. No number is not above 0 either. */
+const sure = (v: number, otherwise: number): number => (v > 0 ? v : otherwise);
 /**
  * A 4K or ultrawide display has up to eight times the pixels of a 1080p window. The canvas keeps the sharpness of the display, and the
  * picture behind it stays at a size the graphics card can draw 60 times a second. Without a temporal pass there is only one size.
  */
 export function resolutionOf(q: Readonly<QualitySettings>, width: number, height: number, display: number): Resolution {
+  width = sure(width, 1); height = sure(height, 1); display = sure(display, 1);
   if (!q.taa) return { ratio: Math.min(display, q.maxPixelRatio) * q.renderScale, scale: 1 };
   const { shown, drawn } = PIXELS[q.tier], area = Math.max(1, width * height) / 1e6, ratio = Math.min(display, Math.max(1, Math.sqrt(shown / area))), scale = Math.min(q.renderScale, Math.max(LEAST, Math.sqrt(drawn / (area * ratio * ratio)))); return { ratio, scale };
 }

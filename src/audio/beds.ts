@@ -16,7 +16,15 @@ export const BEDS: Readonly<Record<string, Bed>> = {
   /** Wind in dry leaves: gusts that come and go, and the rattle inside them. */
   bed_leaves: { seconds: 16, rms: 0.022, make: (sr) => { const n = noise(47), m = noise(53), a = low(6200, sr), b = high(1500, sr), g = low(9, sr), w = low(420, sr); return (t) => { const gust = 0.35 + 0.4 * Math.sin(TAU * t / 16) ** 2 + 0.25 * Math.sin(TAU * t * 3 / 16 + 1) ** 2, x = n(), rattle = 0.55 + Math.min(1.4, Math.abs(g(m())) * 22); return a(b(x)) * gust * gust * rattle + w(x) * gust * 0.5; }; } },
   /** A train far below: more floor than sound. */
-  bed_subway: { seconds: 6, rms: 0.05, make: (sr) => { const n = noise(59), a = low(64, sr), b = low(64, sr), c = low(170, sr); return (t) => { const x = n(), j = (t % 0.75), thud = (Math.exp(-j / 0.05) + (j > 0.16 ? Math.exp(-(j - 0.16) / 0.05) : 0)) * Math.sin(TAU * 43 * t); return b(a(x)) * 9 + c(x) * 0.25 + thud * 0.35 + 0.16 * Math.sin(TAU * 41 * t) + 0.09 * Math.sin(TAU * 58 * t); }; } },
+  bed_subway: { seconds: 6, rms: 0.05, make: (sr) => {
+    const n = noise(59), a = low(64, sr), b = low(64, sr), c = low(170, sr);
+    // Ease each wheel in separately. The carrier can be at its peak at a joint.
+    const wheel = (age: number): number => age < 0 ? 0 : Math.min(1, age / 0.004) * Math.exp(-age / 0.05);
+    return (t) => {
+      const x = n(), j = t % 0.75, thud = (wheel(j) + wheel(j - 0.16)) * Math.sin(TAU * 43 * t);
+      return b(a(x)) * 9 + c(x) * 0.25 + thud * 0.35 + 0.16 * Math.sin(TAU * 41 * t) + 0.09 * Math.sin(TAU * 58 * t);
+    };
+  } },
 };
 /** Seconds of the end that are blended into the beginning. */
 const SEAM = 0.6;

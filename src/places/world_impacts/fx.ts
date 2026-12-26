@@ -11,10 +11,12 @@ import type { ArchetypeKey } from '../../contracts/archetypes.ts';
 import { EntityKind } from '../../contracts/entity.ts';
 import type { EntityId, EntityState } from '../../contracts/entity.ts';
 import type { Services } from '../../contracts/loop.ts';
-import type { Grid, TreeSpot } from './kinds.ts';
+import type { Grid, PropKind, TreeSpot } from './kinds.ts';
+import { Pavement } from './pavement.ts';
 import { Sounds } from './sound.ts';
 import type { WaterVoice } from './sound.ts';
 
+export const SHARDS = 288;
 export const LEAVES = 480, TWIGS = 24, BITS = 36, DROPS = 1900, SPARKS = 120, PUFFS = 420;
 /** Sparks of one bulb. */ export const BULB = 25;
 /** Seconds a broken hydrant runs, its height in metres and drops per second. */ export const GUSH_S = 12, GUSH_M = 5, GUSH_RATE = 260;
@@ -22,6 +24,10 @@ export const LEAVES = 480, TWIGS = 24, BITS = 36, DROPS = 1900, SPARKS = 120, PU
 const G = 9.81, TAU = Math.PI * 2;
 /** Nothing is made farther from the camera, metres. */ const REACH = 95;
 type Rgb = readonly [number, number, number];
+const CANS: readonly Rgb[] = [[0.7, 0.05, 0.05], [0.1, 0.25, 0.6], [0.75, 0.76, 0.78], [0.08, 0.4, 0.15]];
+const PAPER: Rgb = [0.88, 0.83, 0.7], CUP: Rgb = [0.82, 0.78, 0.7], BAG: Rgb = [0.05, 0.05, 0.06];
+const HOT: Rgb = [1, 0.49, 0.1], WHITE_HOT: Rgb = [1, 0.9, 0.6], SMOKE: Rgb = [0.4, 0.4, 0.42];
+const VEHICLES = [EntityKind.Vehicle];
 const WATER: Rgb = [0.8, 0.88, 0.94], MIST: Rgb = [0.74, 0.79, 0.84], GRIT: Rgb = [0.55, 0.52, 0.47];
 
 /** A fixed number of moving points in flat arrays. The oldest makes room for the newest. */
@@ -34,12 +40,14 @@ export class Motes {
     this.age[i] = 0; this.life[i] = life; this.size[i] = size; this.grow[i] = grow; this.power[i] = power; this.floor[i] = floor; this.seed[i] = seed; return i;
   }
   /** drag: share of the speed lost per second; pull: m/s^2 downwards; bounce: share of the speed kept on the ground, 0 ends there, negative = no ground. True while anything lives. */
-  step(dt: number, drag: number, pull: number, bounce: number): boolean {
+  step(dt: number, drag: number, pull: number, bounce: number | Float32Array): boolean {
     const keep = Math.exp(-drag * dt), { p, v } = this; let any = false;
     for (let i = 0; i < this.max; i++) {
       if (this.age[i]! >= this.life[i]!) continue; any = true; const o = i * 3; this.age[i] = this.age[i]! + dt; v[o] = v[o]! * keep; v[o + 1] = v[o + 1]! * keep - pull * dt; v[o + 2] = v[o + 2]! * keep;
-      p[o] = p[o]! + v[o]! * dt; p[o + 1] = p[o + 1]! + v[o + 1]! * dt; p[o + 2] = p[o + 2]! + v[o + 2]! * dt; if (bounce < 0 || p[o + 1]! >= this.floor[i]!) continue;
-      p[o + 1] = this.floor[i]!; if (bounce === 0) { this.age[i] = this.life[i]!; continue; } v[o + 1] = Math.abs(v[o + 1]!) * bounce; v[o] = v[o]! * (0.4 + bounce); v[o + 2] = v[o + 2]! * (0.4 + bounce);
+      p[o] = p[o]! + v[o]! * dt; p[o + 1] = p[o + 1]! + v[o + 1]! * dt; p[o + 2] = p[o + 2]! + v[o + 2]! * dt; if (p[o + 1]! >= this.floor[i]!) continue;
+      const rebound = typeof bounce === 'number' ? bounce : bounce[i]!;
+      if (rebound < 0) continue;
+      p[o + 1] = this.floor[i]!; if (rebound === 0) { this.age[i] = this.life[i]!; continue; } v[o + 1] = Math.abs(v[o + 1]!) * rebound; v[o] = v[o]! * Math.min(0.96, 0.4 + rebound); v[o + 2] = v[o + 2]! * Math.min(0.96, 0.4 + rebound);
     }
     return any;
   }
@@ -113,6 +121,63 @@ export class Bits {
   clear(): void { this.motes.clear(); this.busy = false; (this.mesh.instanceMatrix.array as Float32Array).fill(0); this.mesh.visible = false; }
 }
 
+// A single draw for sharp glass, long splinters, springy plastic and the two colours of a broken pot.
+type Chip = 'glass' | 'clay' | 'wood' | 'plastic' | 'metal';
+interface Fracture { colours: readonly Rgb[]; width: number; rebound: number; count: number }
+const FRACTURES: Record<Chip, Fracture> = {
+  glass: { colours: [[0.58, 0.89, 1], [0.9, 1, 1], [0.32, 0.65, 0.82]], width: 0.53, rebound: 0.31, count: 16 },
+  clay: { colours: [[0.62, 0.16, 0.05], [0.9, 0.4, 0.17], [0.97, 0.68, 0.43]], width: 0.82, rebound: 0.24, count: 26 },
+  wood: { colours: [[0.68, 0.34, 0.12], [0.36, 0.14, 0.04], [0.9, 0.62, 0.31]], width: 0.15, rebound: 0.32, count: 15 },
+  plastic: { colours: [[0.89, 0.88, 0.82], [0.51, 0.61, 0.66]], width: 0.6, rebound: 0.57, count: 9 },
+  metal: { colours: [[0.23, 0.25, 0.29], [0.58, 0.61, 0.63]], width: 0.32, rebound: 0.4, count: 6 },
+};
+const ORANGE: Rgb = [1, 0.16, 0.016];
+export class Fragments {
+  readonly motes = new Motes(SHARDS);
+  readonly mesh: InstancedMesh;
+  private readonly rebound = new Float32Array(SHARDS);
+  private readonly width = new Float32Array(SHARDS);
+  private readonly at = new Vector3(); private readonly scale = new Vector3(); private readonly paint = new Color();
+  private readonly m = new Matrix4(); private readonly q = new Quaternion(); private readonly e = new Euler(0, 0, 0, 'YXZ');
+  private busy = false;
+  constructor(root: Group) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-0.55, 0, -0.33, 0.48, 0, -0.48, -0.12, 0, 0.61, 0.04, 0.14, -0.08]), 3));
+    g.setIndex([0, 1, 2, 1, 0, 3, 2, 1, 3, 0, 2, 3]);
+    const faces = g.toNonIndexed(); faces.computeVertexNormals(); g.dispose();
+    this.mesh = instances(root, 'fragments', faces, matte(0.31, 0.12), SHARDS, false);
+    this.mesh.count = 0;
+  }
+  add(f: Fracture, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, c: Rgb, floor: number, seed: number): void {
+    const i = this.motes.add(x, y, z, vx, vy, vz, 3 + seed * 3, size, 0, 1, c, floor, seed);
+    this.width[i] = f.width; this.rebound[i] = f.rebound; this.busy = true;
+  }
+  frame(dt: number, height: (x: number, z: number) => number): void {
+    if (!this.busy) return;
+    const { motes, mesh } = this, { age, life, p, v, rgb, seed, size, floor } = motes;
+    this.busy = motes.step(dt, 0.62, G, this.rebound);
+    let n = 0;
+    for (let i = 0; i < SHARDS; i++) {
+      if (age[i]! >= life[i]!) continue;
+      const o = i * 3, t = age[i]!, s = seed[i]!, length = size[i]! * Math.min(1, (life[i]! - t) / 0.6);
+      if (p[o + 1]! < floor[i]! + 0.5) {
+        floor[i] = height(p[o]!, p[o + 2]!) + 0.009;
+        p[o + 1] = Math.max(p[o + 1]!, floor[i]!);
+      }
+      const flight = Math.min(1, Math.max(0, (p[o + 1]! - floor[i]!) / length));
+      const turn = t * (8 + 14 * s);
+      this.q.setFromEuler(this.e.set(flight * turn, s * TAU + turn * Math.min(1, Math.abs(v[o]!) + Math.abs(v[o + 2]!)), flight * turn * 0.63));
+      this.at.set(p[o]!, p[o + 1]!, p[o + 2]!);
+      this.scale.set(length * this.width[i]!, length * 0.65, length);
+      mesh.setMatrixAt(n, this.m.compose(this.at, this.q, this.scale));
+      mesh.setColorAt(n++, this.paint.setRGB(rgb[o]!, rgb[o + 1]!, rgb[o + 2]!));
+    }
+    mesh.visible = n > 0; mesh.count = n;
+    if (n) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; }
+  }
+  clear(): void { this.motes.clear(); this.busy = this.mesh.visible = false; this.mesh.count = 0; }
+}
+
 type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
 const row = (n: string): V4 => attribute(n, 'vec4') as unknown as V4;
 const set = (v: unknown, to: unknown): void => { (v as { assign(n: unknown): void }).assign(to); };
@@ -139,23 +204,34 @@ class Cards {
       const u = s.age[i]! / s.life[i]!; if (!(u < 1)) continue; const o = n++ * 4, j = i * 3, fade = Math.min(1, u * 12) * (1 - u) ** (this.streak > 0 ? 0.6 : 1.3); a[o] = s.p[j]!; a[o + 1] = s.p[j + 1]!; a[o + 2] = s.p[j + 2]!; a[o + 3] = s.size[i]! + s.grow[i]! * (1 - (1 - u) ** 2);
       const long = Math.hypot(s.v[j]!, s.v[j + 1]!, s.v[j + 2]!) * this.streak, k = long > 0 ? Math.max(1, a[o + 3]! * 1.6 / long) * this.streak : 0; b[o] = s.v[j]! * k; b[o + 1] = s.v[j + 1]! * k; b[o + 2] = s.v[j + 2]! * k; c[o] = s.rgb[j]!; c[o + 1] = s.rgb[j + 1]!; c[o + 2] = s.rgb[j + 2]!; c[o + 3] = this.streak > 0 ? s.power[i]! * fade : Math.floor(s.seed[i]! * 60) + Math.max(0.004, Math.min(0.99, s.power[i]! * fade));
     }
-    this.geometry.instanceCount = n; this.mesh.visible = n > 0; if (n) for (const q of [this.a, this.b, this.c]) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
+    this.geometry.instanceCount = n; this.mesh.visible = n > 0; if (n) { this.upload(this.a, n); this.upload(this.b, n); this.upload(this.c, n); }
+  }
+  private upload(q: InstancedBufferAttribute, n: number): void {
+    // Three empties updateRanges on upload. The always-zero prefix can reuse the same descriptor.
+    q.clearUpdateRanges(); this.range.count = n * 4; q.updateRanges.push(this.range); q.needsUpdate = true;
+  }
+  private readonly range = { start: 0, count: 0 };
+  clear(): void {
+    this.motes.clear(); this.geometry.instanceCount = 0; this.mesh.visible = false;
   }
 }
 
 interface Gush { on: boolean; x: number; y: number; z: number; t: number; owed: number; voice: WaterVoice | null }
 interface Wake { id: EntityId; rain: number; leaf: number }
 export class Fx {
-  readonly root = new Group(); readonly leaves: LeafFall; readonly branches: Bits; readonly litterBits: readonly Bits[]; readonly sounds: Sounds; readonly gushes: readonly Gush[] = Array.from({ length: GUSHES }, () => ({ on: false, x: 0, y: 0, z: 0, t: 0, owed: 0, voice: null }));
+  readonly root = new Group(); readonly fragments = new Fragments(this.root); readonly leaves: LeafFall; readonly branches: Bits; readonly litterBits: readonly Bits[]; readonly sounds: Sounds; readonly gushes: readonly Gush[] = Array.from({ length: GUSHES }, () => ({ on: false, x: 0, y: 0, z: 0, t: 0, owed: 0, voice: null }));
   readonly drops: Cards; readonly sparks: Cards; readonly puffs: Cards;
   private readonly s: Services; private readonly trees: Grid<TreeSpot>; private readonly day = uniform(1); private readonly flash = new PointLight(0xbfd8ff, 0, 16, 1.8); private flashS = 0; private state = 0x51ce77; private clock = 0; private look = 0; private readonly ids: EntityId[] = []; private readonly wakes: Wake[] = Array.from({ length: 7 }, () => ({ id: 0 as EntityId, rain: 0, leaf: 0 }));
+  private readonly pavement: Pavement | null;
+  readonly ground = (x: number, z: number): number => this.height(x, z) + (this.pavement?.lift(x, z) ?? 0);
   private readonly height = (x: number, z: number): number => this.s.world.terrainHeight(x, z);
   /** Numbers for the picture only: the game itself must not notice how many leaves fell. */
   private readonly r = (): number => { let x = this.state; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.state = x | 0; return (x >>> 0) / 4294967296; };
-  constructor(s: Services, trees: Grid<TreeSpot>) {
+  constructor(s: Services, trees: Grid<TreeSpot>, sections?: Float32Array) {
+    this.pavement = sections ? new Pavement(sections) : null;
     this.s = s; this.trees = trees; this.root.name = 'world_impacts effects'; s.scene.add(this.root); this.sounds = new Sounds(s); this.leaves = new LeafFall(this.root, this.day);
     const stick = new CylinderGeometry(0.02, 0.045, 1.1, 5).toNonIndexed(), fork = new CylinderGeometry(0.01, 0.022, 0.55, 4).rotateZ(0.8).translate(0.2, 0.2, 0).toNonIndexed(); this.branches = new Bits(this.root, 'twigs', mergeGeometries([stick, fork]), matte(0.9), TWIGS, 0.22); stick.dispose(); fork.dispose();
-    this.litterBits = [new Bits(this.root, 'cans', new CylinderGeometry(0.033, 0.033, 0.12, 9), matte(0.35, 0.7), BITS, 0.42), new Bits(this.root, 'cups', new CylinderGeometry(0.045, 0.032, 0.12, 9, 1, true), matte(0.8), BITS, 0.3), new Bits(this.root, 'bags', new IcosahedronGeometry(0.13, 1).scale(1, 0.72, 0.9), matte(0.55), BITS, 0.12)];
+    this.litterBits = [new Bits(this.root, 'cans', new CylinderGeometry(0.033, 0.033, 0.12, 9), matte(0.35, 0.7), BITS, 0.42), new Bits(this.root, 'cups', new CylinderGeometry(0.045, 0.032, 0.12, 9, 1, true), matte(0.8), BITS, 0.3), new Bits(this.root, 'bags', new IcosahedronGeometry(0.13, 1).scale(1, 0.72, 0.9), matte(0.55), BITS, 0.12), new Bits(this.root, 'paper', new PlaneGeometry(0.12, 0.17), matte(0.9), BITS, 0.18)];
     this.drops = new Cards(this.root, 'Drops', DROPS, 0.03, false, this.day); this.sparks = new Cards(this.root, 'Sparks', SPARKS, 0.02, true, this.day); this.puffs = new Cards(this.root, 'Puffs', PUFFS, 0, false, this.day);
     // One lamp that is always there, dark most of the time: a new light would make every shader anew.
     this.flash.position.set(0, -999, 0); this.flash.name = 'world_impacts flash'; s.scene.add(this.flash);
@@ -176,15 +252,32 @@ export class Fx {
     if (!this.near(t.x, t.z)) return; const q = TREES[t.name];
     for (let i = 0; i < count; i++) { const a = this.r() * TAU, d = q.reach * t.scale * (0.3 + this.r() * 0.5); this.branches.add(t.x + Math.cos(a) * d, t.y + (q.base + 0.3 + this.r() * 1.6) * t.scale, t.z + Math.sin(a) * d, dx * 1.4 + this.spread(1.2), this.r() * 1.2, dz * 1.4 + this.spread(1.2), 9 + this.r() * 5, 0.55 + this.r() * 0.6, [0.13, 0.1, 0.075], t.y, this.r()); }
   }
+  scatter(chip: Chip, kind: PropKind, x: number, y: number, z: number, dx: number, dz: number, pace: number): void {
+    if (!this.near(x, z)) return;
+    const f = FRACTURES[chip], n = Math.round(f.count * this.share), floor = this.ground(x, z) + 0.01;
+    const power = Math.min(1, pace / 16), reach = chip === 'wood' ? 0.27 : chip === 'clay' ? 0.19 : 0.12;
+    for (let i = 0; i < n; i++) {
+      const a = (i + this.r()) * TAU / n, speed = (1.1 + this.r() * 2.8) * (0.7 + power), push = power * (1 + this.r() * 5);
+      const c = kind === 'cone' && i % 3 ? ORANGE : f.colours[i % f.colours.length]!;
+      this.fragments.add(f, x, y + this.spread(0.075), z, Math.cos(a) * speed + dx * push,
+        1.2 + this.r() * (2.4 + power * 2), Math.sin(a) * speed + dz * push, reach * (0.4 + this.r() * 0.7), c, floor, this.r());
+    }
+    if (chip === 'metal') for (let i = 0; i < n * 2; i++) {
+      const v = this.r() * 4 + 1;
+      this.sparks.motes.add(x, y, z, dx * v + this.spread(3), 0.5 + this.r() * 3, dz * v + this.spread(3),
+        0.25 + this.r() * 0.45, 0.015, -0.012, 3 + power * 4, i % 3 ? HOT : WHITE_HOT, floor, this.r());
+    }
+  }
   /** A street lamp bursts: BULB sparks, a flash and a little smoke. */
   bulb(x: number, y: number, z: number, dx: number, dz: number): void {
-    if (!this.near(x, z)) return; const g = this.height(x, z) + 0.03; for (let i = 0; i < BULB; i++) { const a = this.r() * TAU, v = 2 + this.r() * 6; this.sparks.motes.add(x, y, z, Math.cos(a) * v + dx * 2, 0.5 + this.r() * 4.5, Math.sin(a) * v + dz * 2, 0.7 + this.r() * 0.9, 0.018, -0.01, 3 + this.r() * 4, [1, 0.72 + this.r() * 0.2, 0.36 + this.r() * 0.3], g, this.r()); }
-    for (let i = 0; i < 4; i++) this.puffs.motes.add(x + this.spread(0.15), y, z + this.spread(0.15), this.spread(0.4), 0.3 + this.r() * 0.5, this.spread(0.4), 1.2 + this.r(), 0.15, 0.7, 0.28, [0.4, 0.4, 0.42], g, this.r()); this.flash.position.set(x, y - 0.2, z); this.flash.updateMatrixWorld(); this.flashS = 0.55;
+    if (!this.near(x, z)) return; const g = this.height(x, z) + 0.03; for (let i = 0; i < BULB; i++) { const a = this.r() * TAU, v = 2 + this.r() * 6; this.sparks.motes.add(x, y, z, Math.cos(a) * v + dx * 2, 0.5 + this.r() * 4.5, Math.sin(a) * v + dz * 2, 0.7 + this.r() * 0.9, 0.018, -0.01, 3 + this.r() * 4, i % 3 ? WHITE_HOT : HOT, g, this.r()); }
+    for (let i = 0; i < 4; i++) this.puffs.motes.add(x + this.spread(0.15), y, z + this.spread(0.15), this.spread(0.4), 0.3 + this.r() * 0.5, this.spread(0.4), 1.2 + this.r(), 0.15, 0.7, 0.28, SMOKE, g, this.r()); this.flash.position.set(x, y - 0.2, z); this.flash.updateMatrixWorld(); this.flashS = 0.55;
   }
   /** What was in a bin. */
   litter(x: number, y: number, z: number, dx: number, dz: number, pace: number, count: number): void {
-    if (!this.near(x, z)) return; const v = Math.min(12, pace), cans: readonly Rgb[] = [[0.7, 0.05, 0.05], [0.1, 0.25, 0.6], [0.75, 0.76, 0.78], [0.08, 0.4, 0.15]], bags: readonly Rgb[] = [[0.8, 0.8, 0.78], [0.05, 0.05, 0.06], [0.75, 0.68, 0.4]];
-    for (let i = 0; i < count; i++) { const n = i % 5 < 2 ? 0 : i % 5 < 4 ? 1 : 2, c: Rgb = n === 0 ? cans[Math.floor(this.r() * 4)]! : n === 1 ? [0.82, 0.78, 0.7] : bags[Math.floor(this.r() * 3)]!; this.litterBits[n]!.add(x + this.spread(0.15), y + 0.4 + this.r() * 0.5, z + this.spread(0.15), dx * v * (0.3 + this.r() * 0.6) + this.spread(1.8), 1.5 + this.r() * 2.5 + v * 0.12, dz * v * (0.3 + this.r() * 0.6) + this.spread(1.8), 18 + this.r() * 8, 1 + this.r() * 0.35, c, y + 0.03, this.r()); }
+    if (!this.near(x, z)) return; const v = Math.min(12, pace);
+    for (let i = 0; i < count; i++) {
+      const n = i % 4, c = n === 0 ? CANS[Math.floor(this.r() * CANS.length)]! : n === 1 ? CUP : n === 2 ? BAG : PAPER; this.litterBits[n]!.add(x + this.spread(0.15), y + 0.4 + this.r() * 0.5, z + this.spread(0.15), dx * v * (0.3 + this.r() * 0.6) + this.spread(1.8), 1.5 + this.r() * 2.5 + v * 0.12, dz * v * (0.3 + this.r() * 0.6) + this.spread(1.8), 18 + this.r() * 8, 1 + this.r() * 0.35, c, y + 0.03, this.r()); }
   }
   /** Dust along a pole that has come down. */
   dust(x: number, y: number, z: number, dx: number, dz: number, length: number, k: number): void { if (!this.near(x, z)) return; const n = Math.round((6 + 12 * k) * this.share); for (let i = 0; i < n; i++) { const f = 0.3 + 0.7 * this.r(), side = this.spread(1.6); this.puffs.motes.add(x + dx * length * f, y + 0.12, z + dz * length * f, -dz * side, 0.4 + this.r() * 0.6, dx * side, 0.7 + this.r() * 0.7, 0.2, 0.8, 0.3 * k + 0.08, this.s.environment.wetness > 0.4 ? MIST : GRIT, y, this.r()); } }
@@ -196,7 +289,7 @@ export class Fx {
   static pressure(t: number): number { return Math.min(1, t / 0.25) * Math.min(1, Math.max(0, (GUSH_S - t) / 1.5)); }
   private water(dt: number): void {
     for (const g of this.gushes) {
-      if (!g.on) continue; g.t += dt; if (g.t >= GUSH_S) { this.dry(g); continue; } const k = Fx.pressure(g.t), up = Math.sqrt(2 * G * GUSH_M * Math.max(0.03, k)); g.voice?.level(k); if (!this.near(g.x, g.z)) { g.owed = 0; continue; }
+      if (!g.on) continue; g.t += dt; if (g.t >= GUSH_S) { this.dry(g); continue; } const k = Fx.pressure(g.t), up = Math.sqrt(2 * G * GUSH_M * Math.max(0.03, k)); g.voice ??= this.sounds.water(g.x, g.y, g.z, true); g.voice?.level(k); if (!this.near(g.x, g.z)) { g.owed = 0; continue; }
       for (g.owed += dt * GUSH_RATE * this.share; g.owed >= 1; g.owed--) {
         const a = this.r() * TAU, q = this.r() * 0.75, v = up * (0.86 + this.r() * 0.14); this.drops.motes.add(g.x + this.spread(0.05), g.y + 0.12, g.z + this.spread(0.05), Math.cos(a) * q, v, Math.sin(a) * q, 2.3, 0.014 + this.r() * 0.022, 0.03, 0.75, WATER, this.height(g.x, g.z), this.r());
         if (this.r() < 0.1) this.puffs.motes.add(g.x + this.spread(0.3), g.y + 1 + this.r() * GUSH_M * 0.85 * k, g.z + this.spread(0.3), this.spread(0.5) + 0.3, this.r() * 0.6, this.spread(0.5), 0.9 + this.r() * 0.6, 0.3, 0.75, 0.2, MIST, g.y, this.r()); if (this.r() < 0.07) this.puffs.motes.add(g.x + this.spread(1.5), g.y + 0.1, g.z + this.spread(1.5), this.spread(0.8), 0.5, this.spread(0.8), 0.5, 0.12, 0.45, 0.3, WATER, g.y, this.r());
@@ -226,17 +319,17 @@ export class Fx {
     }
   }
   private wakesOf(dt: number): void {
-    const { entities } = this.s, me = entities.get(entities.playerId); if (!me) return; if ((this.look -= dt) <= 0) { this.look = 0.4; entities.query(me.position.x, me.position.z, 45, [EntityKind.Vehicle], this.ids); }
+    const { entities } = this.s, me = entities.get(entities.playerId); if (!me) return; if ((this.look -= dt) <= 0) { this.look = 0.4; entities.query(me.position.x, me.position.z, 45, VEHICLES, this.ids); }
     let n = 0; const mine = me.vehicle === null ? null : entities.get(me.vehicle); if (mine) this.wake(this.slot(n++, mine.id), mine, dt); for (let i = 0; i < this.ids.length && n < this.wakes.length; i++) { const v = entities.get(this.ids[i]!); if (v && v.id !== me.vehicle) this.wake(this.slot(n++, v.id), v, dt); }
   }
   private slot(i: number, id: EntityId): Wake { const q = this.wakes[i]!; if (q.id !== id) { q.id = id; q.rain = q.leaf = 0; } return q; }
 
   frame(frameDt: number): void {
     const dt = Math.min(0.1, frameDt); this.clock += dt; this.day.value = 1 - 0.84 * this.s.environment.night; const t = this.clock, gust = 0.35 + 0.35 * Math.sin(t * 0.5) + 0.2 * Math.sin(t * 1.3);
-    this.wakesOf(dt); this.water(dt); this.leaves.step(dt, 0.9 * gust, 0.45 * gust, this.height); this.branches.step(dt, this.height); for (const b of this.litterBits) b.step(dt, this.height); this.drops.motes.step(dt, 0.12, G, 0); this.sparks.motes.step(dt, 0.6, G, 0.38); this.puffs.motes.step(dt, 1.8, -0.2, -1);
+    this.wakesOf(dt); this.water(dt); this.leaves.step(dt, 0.9 * gust, 0.45 * gust, this.height); this.branches.step(dt, this.height); for (const b of this.litterBits) b.step(dt, this.ground); this.drops.motes.step(dt, 0.12, G, 0); this.sparks.motes.step(dt, 0.6, G, 0.38); this.puffs.motes.step(dt, 1.8, -0.2, -1);
     this.flashS = Math.max(0, this.flashS - dt); this.flash.intensity = this.flashS > 0 ? 90 * (this.flashS / 0.55) * (Math.sin(t * 90) > -0.2 ? 1 : 0.15) : 0;
-    this.leaves.draw(); this.branches.draw(); for (const b of this.litterBits) b.draw(); this.drops.draw(); this.sparks.draw(); this.puffs.draw(); this.sounds.frame();
+    this.fragments.frame(dt, this.ground); this.leaves.draw(); this.branches.draw(); for (const b of this.litterBits) b.draw(); this.drops.draw(); this.sparks.draw(); this.puffs.draw(); this.sounds.frame();
   }
-  reset(): void { for (const g of this.gushes) this.dry(g); this.leaves.clear(); this.branches.clear(); for (const b of this.litterBits) b.clear(); for (const c of [this.drops, this.sparks, this.puffs]) c.motes.clear(); this.flashS = 0; this.ids.length = 0; }
+  reset(): void { for (const g of this.gushes) this.dry(g); this.leaves.clear(); this.branches.clear(); for (const b of this.litterBits) b.clear(); this.fragments.clear(); this.drops.clear(); this.sparks.clear(); this.puffs.clear(); this.flash.intensity = this.flashS = 0; this.look = 0; this.ids.length = 0; }
   dispose(): void { this.reset(); this.sounds.dispose(); this.root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.geometry.dispose(); (m.material as MeshStandardNodeMaterial).dispose(); if (m instanceof InstancedMesh) m.dispose(); }); this.root.removeFromParent(); this.flash.removeFromParent(); this.flash.dispose(); }
 }

@@ -1,4 +1,4 @@
-import { Mesh } from 'three/webgpu';
+import { Box3, Mesh } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import type { Services } from '../../contracts/loop.ts';
 import type { PlaceDefinition } from '../../contracts/place.ts';
@@ -13,13 +13,14 @@ const PARTS = ['lod0', 'lod1', 'lod2', 'interior'] as const, LEVELS = [0, 1, 2] 
 const RETRY = 5000;
 /** Glass, light and prints throw no shadow. */
 const NO_SHADOW = new Set(['clear', 'frosted', 'lamp', 'sign', 'signLit', 'goods', 'goodsLit', 'day', 'tact']);
-interface State { wanted: boolean; turn: number; model: Object3D | null; doors: Object3D[]; failed: unknown; retryAt: number }
+interface DoorState { node: Object3D; x: number; slide: number }
+interface State { wanted: boolean; turn: number; model: Object3D | null; doors: DoorState[]; failed: unknown; retryAt: number }
 
 /** One site: its definition for the place registry, and an update that keeps the right models in the scene. pavement: ground around openings, for the station. */
 export function createLandmark(s: Services, mats: AnamMaterials, site: AnamSite, pavement: Pavement | null) {
   const name = 'anam_interiors.' + site.id, [cx, cz] = toGame(site, site.centre[0]!, site.centre[2]!);
   const parts: Record<Part, State> = { lod0: fresh(), lod1: fresh(), lod2: fresh(), interior: fresh() }, lod = (l: Level): State => parts[('lod' + l) as Part];
-  let level: Level = 2;
+  let level: Level = 2, doorOpen = 0, doorTarget = 0, roomsWanted = false;
   const free = (part: Part, o: Object3D): void => { o.traverse((c) => { if (c instanceof Mesh) c.geometry.dispose(); }); s.assets.release(name + '.' + part); mats.drop(site.id, part); };
   const fetch = async (part: Part, on: boolean): Promise<void> => {
     const p = parts[part];
@@ -42,7 +43,12 @@ export function createLandmark(s: Services, mats: AnamMaterials, site: AnamSite,
       c.matrixAutoUpdate = false;
     });
     o.position.set(site.origin[0]!, site.origin[1]!, site.origin[2]!); o.rotation.y = site.yaw; o.visible = false; o.updateMatrixWorld(true);
-    p.model = o; p.doors = doors;
+    p.model = o;
+    p.doors = doors.map((node): DoorState => {
+      const box = new Box3().setFromObject(node), width = box.max.x - box.min.x;
+      // Small glass or solid leaves slide aside. Wide glass fronts are kept in place and hand over to the room model gradually.
+      return { node, x: node.position.x, slide: width <= 8 ? 1.2 : 0 };
+    });
     s.scene.add(o);
   };
   const want = async (part: Part, on: boolean): Promise<void> => {
@@ -77,14 +83,20 @@ export function createLandmark(s: Services, mats: AnamMaterials, site: AnamSite,
       let shown: Level | null = null;
       for (const l of LEVELS) if (shown === null && l >= level && lod(l).model) shown = l;
       for (const l of LEVELS) { const m = lod(l).model; if (m) m.visible = l === shown; }
-      const open = rooms.model !== null && shown === 0;
-      if (rooms.model) rooms.model.visible = open;
-      // The closed glass fronts give way to the rooms.
-      for (const c of parts.lod0.doors) c.visible = !open;
+      roomsWanted = rooms.model !== null && shown === 0;
+      doorTarget = roomsWanted ? 1 : 0;
+      if (rooms.model) rooms.model.visible = roomsWanted && doorOpen > 0;
+      for (const d of parts.lod0.doors) d.node.visible = doorOpen < 1;
       pavement?.show(shown ?? 2);
       for (const n of PARTS) { const p = parts[n]; if (p.failed) { const e = p.failed; p.failed = null; throw new Error(name + '.' + n + ' did not load', { cause: e }); } }
     },
-    state: () => ({ level, loaded: PARTS.filter((n) => parts[n].model), shown: PARTS.filter((n) => parts[n].model?.visible) }),
+    animate(dt: number): void {
+      if (doorOpen !== doorTarget) doorOpen += Math.sign(doorTarget - doorOpen) * Math.min(Math.abs(doorTarget - doorOpen), dt / 0.55);
+      const e = doorOpen * doorOpen * (3 - 2 * doorOpen);
+      for (const d of parts.lod0.doors) { d.node.position.x = d.x + d.slide * e; d.node.visible = doorOpen < 1; }
+      if (parts.interior.model) parts.interior.model.visible = roomsWanted && doorOpen > 0;
+    },
+    state: () => ({ level, doorOpen, loaded: PARTS.filter((n) => parts[n].model), shown: PARTS.filter((n) => parts[n].model?.visible) }),
     dispose(): void { for (const n of PARTS) void want(n, false); s.physics.removeOwner(name); },
   };
 }

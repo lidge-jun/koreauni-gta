@@ -6,6 +6,7 @@
  * depends on that place: src/gameplay writes the prompt of a tick first, campus_boards, anam_food_stalls and campus_club_fair come next, and
  * this module only fills what is still empty. The animals, which come later, leave a prompt alone that is already there.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { cue } from '../../audio/cues.ts';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
 import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
@@ -111,6 +112,7 @@ export function createCampusHistoryWalk(s: Services, options: CampusHistoryWalkO
     // Who else owns the prompt also owns the key.
     if (!pressed || !game || !near || mine === null || s.hud.prompt !== mine) return;
     const result = read(game, near);
+    interactionsOf(s)?.play('inspectPickup', near.x, near.z, 'plaque');
     card.show(cardFor(near, result));
     cue('page');
     if (result.rewardWon > 0) cue('receipt');

@@ -5,6 +5,7 @@ import type { EntityId, EntityState } from '../contracts/entity.ts';
 import type { GameEvents } from '../contracts/events.ts';
 import { ARCHETYPES } from '../contracts/archetypes.ts';
 import type { ArchetypeKey } from '../contracts/archetypes.ts';
+import { isFiniteVec } from '../physics/vec.ts';
 import { athleteOf } from '../physics/character.ts';
 import type { Athlete } from '../physics/character.ts';
 import { fxOf } from './combat_fx.ts';
@@ -37,7 +38,7 @@ export const TACKLE: Strike = { move: 'tackle', hitS: 0.07, nextS: 0.6, endS: 0.
 /** The legs go away under the body: little speed, a high fall. */
 export const SWEEP: Strike = { move: 'sweep', hitS: 0, nextS: 0, endS: 0, reach: 0, cone: 0, most: 4, speed: 5, up: 3, spin: -7, downS: 1.7, stop: 3, power: 0.7, sound: 'sweep' };
 /** The old push, still used on skates. Standing it makes people stagger, at speed it knocks them over. */
-const PUSH: Strike = { ...CHAIN[0]!, move: 'none', hitS: 0, speed: 4.5, stop: 0, power: 0.3 }, CHECK: Strike = { ...PUSH, speed: 7.5, downS: 2.4, power: 0.6, sound: 'tackle' };
+const PUSH: Strike = { ...CHAIN[0]!, move: 'none', hitS: 0, speed: 4.5, stop: 0, power: 0.3 }, CHECK: Strike = { ...PUSH, speed: 7.5, up: 1.8, spin: 3, downS: 2.4, power: 0.6, sound: 'tackle' };
 /** Seconds a key press waits for its turn, seconds after a blow in which the next one still belongs to it, and seconds a tackle sweeps. */
 /** A fist that is still on its way to somebody lands up to this much later, seconds. */
 const LATE_S = 0.1;
@@ -70,9 +71,12 @@ export class Combat {
   private readonly met = new Set<EntityId>();
   /** Fastest speed of the last few ticks, m/s: the crash itself has already slowed the vehicle. */ private pace = 0;
   private readonly found: EntityId[] = [];
+  /** A second contact while rolling under the same car is part of the first impact. */
+  private lastCar: EntityId | null = null;
+  private struckAt = -Infinity;
   private readonly struck: Readonly<GameEvents['vehicle.collided']>[] = [];
   constructor(kit: Kit) { this.kit = kit; this.fx = fxOf(kit); }
-  reset(): void { this.wait = this.calmS = this.asked = this.t = this.freeze = this.windowS = this.bumpS = 0; this.airborne = this.done = this.handed = false; this.strike = null; this.chain = this.landed = 0; this.slammed = -1; this.met.clear(); this.struck.length = 0; calmAction(); this.fx.reset(); }
+  reset(): void { this.lastCar = null; this.struckAt = -Infinity; this.pace = 0; this.wait = this.calmS = this.asked = this.t = this.freeze = this.windowS = this.bumpS = 0; this.airborne = this.done = this.handed = false; this.strike = null; this.chain = this.landed = 0; this.slammed = -1; this.met.clear(); this.struck.length = 0; calmAction(); this.fx.reset(); }
 
   /** Phase 'script': remembers the key, because hand-overs from the simulation belong to 'resolve'. */
   tick(dt: number): void {
@@ -97,14 +101,17 @@ export class Combat {
 
   // ---- blows
 
-  private stop(): void { this.strike = null; this.windowS = 0; this.chain = 0; this.freeze = 0; this.met.clear(); if (heroAction.move !== 'none' || heroAction.guard > 0) { heroAction.move = 'none'; heroAction.guard = 0; } }
+  private stop(): void { this.strike = null; this.windowS = 0; this.chain = 0; this.freeze = 0; heroAction.rate = 1; this.met.clear(); if (heroAction.move !== 'none' || heroAction.guard > 0) { heroAction.move = 'none'; heroAction.guard = 0; } }
   /** The chain of blows on foot. Slides and charges sweep a box in front of the body, everything else asks once who stands there. */
   private fight(a: Athlete, me: Readonly<EntityState>, grounded: boolean, sliding: boolean): void {
     const { kit } = this, h = heroAction;
-    if (me.downedS > 0 || kit.body.stumbleS > 0) { this.asked = 0; if (this.strike || h.move === 'sweep') this.stop(); }
+    if (me.downedS > 0 || kit.body.stumbleS > 0 || a.dazedS > 0) {
+      this.asked = 0; if (this.strike || h.move === 'sweep' || this.freeze > 0 || h.guard > 0) this.stop();
+      return;
+    }
     if (this.freeze > 0) { this.freeze--; h.rate = 0; return; }
-    h.rate = 1; const busy = a.vault !== null || a.dazedS > 0 || me.downedS > 0 || kit.body.stumbleS > 0;
-    if (sliding) { if (this.strike) this.stop(); if (h.move !== 'sweep') { h.move = 'sweep'; h.t = 0; this.met.clear(); } h.t += TICK; this.plough(a, me, SWEEP); return; }
+    h.rate = 1; const busy = a.vault !== null;
+    if (sliding) { if (this.strike) this.stop(); if (h.move !== 'sweep') { h.move = 'sweep'; h.t = 0; this.landed = 0; this.met.clear(); } h.t += TICK; this.plough(a, me, SWEEP); return; }
     if (h.move === 'sweep') { h.move = 'none'; this.met.clear(); }
     const s = this.strike;
     if (s) {
@@ -163,7 +170,7 @@ export class Combat {
     kit.s.events.emit('entity.damaged', { target: id, source: me.id, amount: 0, cause: 'melee' });
     // Body checks belong to the game on the ice.
     if ([...o.tags].some((t) => t.startsWith('team:'))) return true;
-    if (s.stop > 0) blowsOf(kit).emit({ id, by: me.id, dir: { x, z }, speed, up, spin: s.spin * (this.run = -this.run), downS, hold: s.stop, power: s.power, accident: false });
+    if (s.stop > 0 || down) blowsOf(kit).emit({ id, by: me.id, dir: { x, z }, speed, up, spin: s.spin * (this.run = -this.run), downS, hold: s.stop, power: s.power, accident: false });
     kit.crime('assault', o.kind === EntityKind.Pursuer && down ? 15 : 3);
     kit.voice.quip('행인', pick(kit.content.map.lines[down ? 'shove.down' : 'shove'], kit.rng), 6); return true;
   }
@@ -171,7 +178,10 @@ export class Combat {
   private push(me: Readonly<EntityState>): void {
     this.asked = 0; this.wait = COOLDOWN_S; const { kit } = this, { entities } = kit.s, fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), s = kit.body.speed() > TACKLE_FROM ? CHECK : PUSH; let best: EntityId | null = null, near = Infinity; entities.query(me.position.x, me.position.z, s.reach, TARGETS, this.found);
     for (const id of this.found) { const o = entities.get(id)!, dx = o.position.x - me.position.x, dz = o.position.z - me.position.z, d = Math.hypot(dx, dz); if ((o.kind === EntityKind.Pickup && o.authority !== 'physics') || o.downedS > 0 || Math.abs(o.position.y - me.position.y) > 1.5 || d >= near || (d > 0.4 && (dx * fx + dz * fz) / d < s.cone)) continue; near = d; best = id; }
-    if (best !== null) { const o = entities.get(best)!; this.hit(best, { x: o.position.x - me.position.x || fx, z: o.position.z - me.position.z || fz }, s, me); }
+    if (best !== null) {
+      const o = entities.get(best)!, x = o.position.x - me.position.x, z = o.position.z - me.position.z;
+      this.hit(best, Math.hypot(x, z) > 0.01 ? { x, z } : { x: fx, z: fz }, s, me);
+    }
   }
 
   // ---- walls to run into and walls to go over
@@ -182,12 +192,14 @@ export class Combat {
       if (h.move !== 'vault') { this.stop(); h.move = 'vault'; this.handed = false; } h.u = v.t; h.handY = v.top - me.position.y; h.handZ = (v.x - me.position.x) * v.dirX + (v.z - me.position.z) * v.dirZ;
       if (!this.handed && v.t > 0.3) { this.handed = true; this.fx.hand({ x: v.x, y: v.top, z: v.z }); }
     } else if (h.move === 'vault') h.move = 'none';
-    const s = a.slam; if (this.slammed < 0) this.slammed = s?.tick ?? 0;
+    const s = a.slam;
     if (s && s.tick !== this.slammed) { this.slammed = s.tick; this.stop(); this.asked = 0; kit.body.boostS = 0; this.bumpS = 0.62; Object.assign(h, { move: 'bump', t: 0, hit: 0.05, length: 0.62, rate: 1 }); const k = clamp((s.speed - 4) / 4.5, 0.3, 1); this.fx.slam(me.position, s, k); a.jolt(s.x * 35 * k, s.z * 35 * k); if (kit.rng() < 0.6) kit.voice.quip('나', pick(WALL, kit.rng), 25); }
     if (h.move === 'bump') { this.bumpS -= TICK; h.t += TICK; if (this.bumpS <= 0 || me.downedS > 0) h.move = 'none'; }
   }
 
-  collided(e: Readonly<GameEvents['vehicle.collided']>): void { this.struck.push(e); }
+  collided(e: Readonly<GameEvents['vehicle.collided']>): void {
+    if (Number.isFinite(e.impulse) && e.impulse > 0 && isFiniteVec(e.at)) this.struck.push(e);
+  }
   private accident(e: Readonly<GameEvents['vehicle.collided']>): void {
     const { kit } = this, me = kit.body.me(), v = kit.s.entities.get(e.vehicle);
     if (!v) return;
@@ -195,16 +207,36 @@ export class Combat {
     const rink = v.archetype === 'resurfacer' && kit.s.world.ground(v.position.x, v.position.z, v.position.y + 0.5)?.surface === 'ice';
     const mine = me.vehicle === e.vehicle, other = e.other === null ? null : kit.s.entities.get(e.other);
     if (other && (other.kind === EntityKind.Ped || other.kind === EntityKind.Pursuer)) {
-      const speed = Math.hypot(v.velocity.x, v.velocity.z);
-      const away = { x: v.velocity.x || 1, z: v.velocity.z }, thrown = clamp(speed * 0.7, 3, 11); if (!kit.cast.hit(other.id, away, thrown, speed > 3 ? 3.2 : 0, mine ? me.id : null)) return;
-      if (speed > 5 && !rink) blowsOf(kit).emit({ id: other.id, by: me.id, dir: away, speed: thrown, up: clamp(speed * 0.3, 1.8, 5), spin: speed * 0.6, downS: 3.2, hold: 0, power: clamp(speed / 16, 0.4, 1), accident: true });
+      // Rapier measures relative closing speed at contact, before braking or rebound. The proxy mass matches the archetype.
+      const mass = ARCHETYPES[other.archetype as ArchetypeKey]?.massKg;
+      if (!mass || !isFiniteVec(v.velocity) || !isFiniteVec(v.position) || !Number.isFinite(v.yaw) || !isFiniteVec(other.position)) return;
+      const closing = Math.min(26, e.impulse / mass);
+      if (closing < 0.5) return;
+      const speed = Math.hypot(v.velocity.x, v.velocity.z), dx = e.at.x - v.position.x, dz = e.at.z - v.position.z;
+      const radial = Math.hypot(dx, dz);
+      // Carry a centred hit straight ahead. Deflect a glancing hit towards the outside of the bumper.
+      const ax = speed > 0.1 ? v.velocity.x / speed : -Math.sin(v.yaw), az = speed > 0.1 ? v.velocity.z / speed : -Math.cos(v.yaw);
+      const side = clamp((dz * ax - dx * az) * 0.45, -0.65, 0.65);
+      const away = radial > 0.1 && (speed < 0.1 || dx * ax + dz * az < 0)
+        ? { x: dx / radial, z: dz / radial } : { x: ax - az * side, z: az + ax * side };
+      const thrown = clamp(closing * 0.76, 0.6, 11), downS = closing > 3 ? clamp(1.05 + closing * 0.12, 1.5, 3.2) : 0;
+      if (!kit.cast.hit(other.id, away, thrown, downS, mine ? me.id : null)) return;
+      if (!rink) {
+        const power = clamp(closing / 16, 0.15, 1);
+        this.fx.collision(e.at, away, power, mine);
+        blowsOf(kit).emit({ id: other.id, by: v.id, dir: away, speed: thrown, up: downS ? clamp(closing * 0.3, 1.4, 5) : 0,
+          spin: Math.min(10, closing * 0.6) * (side < 0 ? -1 : 1), downS, hold: downS ? 2 : 0, power, accident: true });
+      }
       if (!mine || rink) return;
       kit.crime('assault', other.kind === EntityKind.Pursuer ? 15 : 8);
       kit.voice.quip('행인', pick(kit.content.map.lines['hit.car'], kit.rng), 5);
     } else if (e.other === me.id) {
       // Impulse divided by the body mass is the speed the player was thrown to.
-      const thrown = e.impulse / 70;
-      if (thrown > 2) { kit.hurt(clamp((thrown - 2) * 5, 4, 55), 'vehicle', e.vehicle); kit.body.stumble(0.6); }
+      const thrown = e.impulse / ARCHETYPES.player.massKg;
+      if (thrown <= 2 || me.vehicle !== null || me.downedS > 0 || (this.lastCar === v.id && kit.timeS - this.struckAt < 0.75)) return;
+      this.lastCar = v.id; this.struckAt = kit.timeS;
+      this.fx.collision(e.at, me.velocity, clamp(thrown / 16, 0.25, 1), true);
+      kit.hurt(clamp((thrown - 2) * 5, 4, 55), 'vehicle', e.vehicle); kit.body.stumble(0.6);
     } else if (mine && !rink) {
       // Nobody is thrown harder than the two bodies were closing in.
       const closing = this.pace + (other ? Math.hypot(other.velocity.x, other.velocity.z) : 0) + 1, jolt = Math.min(joltOf(e.impulse, v.archetype), closing);

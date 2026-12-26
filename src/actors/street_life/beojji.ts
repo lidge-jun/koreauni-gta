@@ -1,3 +1,4 @@
+import { interactionsOf } from '../hero_interactions/types.ts';
 import { EntityKind } from '../../contracts/entity.ts';
 import type { EntityId, EntityState } from '../../contracts/entity.ts';
 import type { Services } from '../../contracts/loop.ts';
@@ -286,6 +287,8 @@ export class BeojjiCompanion {
     if (this.id === null || !this.s.entities.get(this.id) || this.interactCooldownS > 0 || this.mode === 'evade') {
       return { performed: false, action: chosen, affinity: this.affinity, leveledUp: false };
     }
+    const at = this.s.entities.get(this.id)!.position;
+    interactionsOf(this.s)?.play('inspectPickup', at.x, at.z, 'pet');
     const prev = this.affinity;
     if (this.affinity < BEOJJI_MAX_AFFINITY) {
       this.affinity += 1;

@@ -6,6 +6,7 @@
  * place: src/gameplay writes the prompt of a tick first, campus_boards and anam_food_stalls come next, and this module only fills what is
  * still empty. The animals, which come later, leave a prompt alone that is already there.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { cue } from '../../audio/cues.ts';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
 import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
@@ -108,6 +109,7 @@ export function createCampusClubFair(s: Services, options: CampusClubFairOptions
     // Who else owns the prompt also owns the key.
     if (!pressed || !game || !near || mine === null || s.hud.prompt !== mine) return;
     const result = visit(game, near);
+    interactionsOf(s)?.play('waveGreet', near.x, near.z);
     card.show(cardFor(near, result));
     cue('page');
     if (result.rewardWon > 0) cue('receipt');

@@ -4,7 +4,8 @@ import { EntityKind } from '../contracts/entity.ts';
 import type { GameEvents } from '../contracts/events.ts';
 import type { Vec3 } from '../contracts/math.ts';
 import { ARCHETYPES } from '../contracts/archetypes.ts';
-import { severity, wreckable, type Wreckable } from '../physics/vehicle_damage.ts';
+import { bookOf, severity, wreckable, type Wreckable } from '../physics/vehicle_damage.ts';
+import type { Impact } from '../physics/vehicle_damage.ts';
 import { doppler, Loop, type Stage } from './voices.ts';
 
 type Kind = 'car' | 'scooter' | 'diesel' | 'electric';
@@ -90,7 +91,8 @@ export class Foundry {
   dispose(): void { if (--this.#users > 0) return; this.#gone = true; Foundry.#all.delete(this.#o); for (const k of [...this.#loops.keys()]) this.stop(k); }
 }
 /** How loud the parts of a crash are after a change of speed of so many m/s: folding metal from a bump on, glass only when panes go. */
-export const crashMix = (blow: number): { crunch: number; shatter: number; rate: number } => { const s = severity(blow); return { crunch: blow < 1.2 ? 0 : 0.24 + 0.5 * s ** 0.7, shatter: s < 0.22 ? 0 : 0.25 + 0.55 * s, rate: 1.22 - 0.42 * s }; };
+export const crashTier = (blow: number): 0 | 1 | 2 => blow < 1.2 ? 0 : blow < 6 ? 1 : 2;
+export const crashMix = (blow: number): { crunch: number; shatter: number; rate: number } => { const s = severity(blow), tier = crashTier(blow); return { crunch: tier === 0 ? 0 : 0.24 + 0.5 * s ** 0.7, shatter: tier < 2 || s < 0.22 ? 0 : 0.25 + 0.55 * s, rate: 1.22 - 0.42 * s }; };
 /** Level of howling tyres from slip 0..1, drift angle in radians and speed in m/s. */
 export const howlOf = (slip: number, drift: number, speed: number, wet: number): number => {
   if (!Number.isFinite(slip) || !Number.isFinite(drift) || !Number.isFinite(speed) || !Number.isFinite(wet) || speed < 2.5) return 0;
@@ -131,15 +133,32 @@ const REACT_S = 0.16, HORNS = 3;
 interface Angry { id: EntityId; inS: number; leftS: number; clock: number; hard: boolean; horn: Loop | null }
 /** Engines and tyres of the closest vehicles, the noise of their crashes and the horns of their drivers, and drones. */
 export class Traffic {
-  readonly #o: Stage; readonly #cars = new Map<EntityId, Other>(); readonly #ids: EntityId[] = []; #turn = 0; #wait = 0; readonly #made: Foundry; readonly #off: () => void; readonly #angry: Angry[] = []; #crashAt = -9; #loud = 0;
+  readonly #o: Stage; readonly #cars = new Map<EntityId, Other>(); readonly #ids: EntityId[] = []; readonly #seenDamage = new Map<EntityId, number>(); #turn = 0; #wait = 0; readonly #made: Foundry; readonly #off: () => void; readonly #angry: Angry[] = []; #crashAt = -9; #loud = 0;
   constructor(o: Stage) { this.#o = o; this.#made = Foundry.of(o); this.#off = o.s.events.on('vehicle.collided', (e) => { this.#crash(e); }); }
   /** Folding metal and falling glass under the recorded crash, and whoever sits in the other car leans on the horn. */
   #crash(e: Readonly<GameEvents['vehicle.collided']>): void {
-    const { s, mix, rng } = this.#o, v = s.entities.get(e.vehicle), other = e.other === null ? null : s.entities.get(e.other); if (!v || (other && other.kind !== EntityKind.Vehicle)) return; const spec = ARCHETYPES[v.archetype as ArchetypeKey] as (typeof ARCHETYPES)[ArchetypeKey] | undefined; if (!spec) return;
-    /* physics knows best how hard it was: a car that snaps back into its lane reports far too much */ const hurt = wreckable(s.physics.vehicle(e.vehicle))?.damage, last = hurt ? hurt.impact(hurt.serial) : null, blow = Math.min(e.impulse / spec.massKg, last ? Math.max(1.3, last.blow) : Infinity), me = s.entities.get(s.entities.playerId)?.vehicle ?? null, mine = me !== null && (me === e.vehicle || me === e.other), m = crashMix(blow), t = mix.ctx.currentTime;
+    const hurt = wreckable(this.#o.s.physics.vehicle(e.vehicle))?.damage ?? bookOf(this.#o.s.physics).get(e.vehicle); if (hurt) this.#seenDamage.set(e.vehicle, hurt.serial);
+    this.#hearCrash(e.vehicle, e.other, e.impulse, e.at);
+  }
+  #worldImpact(e: Readonly<EntityState>, i: Readonly<Impact>): Vec3 {
+    const s = Math.sin(e.yaw), c = Math.cos(e.yaw);
+    return { x: e.position.x + i.x * c + i.z * s, y: e.position.y + i.y, z: e.position.z + i.z * c - i.x * s };
+  }
+  #hearCrash(vehicle: EntityId, otherId: EntityId | null, impulse: number, at: Vec3): void {
+    const { s, mix, rng } = this.#o, v = s.entities.get(vehicle), other = otherId === null ? null : s.entities.get(otherId); if (!v || (other && other.kind !== EntityKind.Vehicle)) return; const spec = ARCHETYPES[v.archetype as ArchetypeKey] as (typeof ARCHETYPES)[ArchetypeKey] | undefined; if (!spec) return;
+    /* physics knows best how hard it was: a car that snaps back into its lane reports far too much */ const hurt = wreckable(s.physics.vehicle(vehicle))?.damage ?? bookOf(s.physics).get(vehicle), last = hurt ? hurt.impact(hurt.serial) : null, blow = Math.min(impulse / spec.massKg, last ? Math.max(1.3, last.blow) : Infinity), me = s.entities.get(s.entities.playerId)?.vehicle ?? null, mine = me !== null && (me === vehicle || me === otherId), m = crashMix(blow), t = mix.ctx.currentTime;
     // Both cars report the same crash. Only a clearly louder one is heard within a tenth of a second.
-    if (m.crunch > 0 && (t - this.#crashAt > 0.1 || m.crunch > this.#loud * 1.4)) { this.#crashAt = t; this.#loud = m.crunch; const heavy = Math.max(0.78, 1.06 - spec.massKg / 40000); this.#made.shot('crunch', m.crunch * (mine ? 1 : 0.85), m.rate * heavy, e.at, mine ? 10 : 7); if (m.shatter > 0) this.#made.shot('shatter', m.shatter, 0.92 + rng() * 0.2, e.at, mine ? 9 : 6, 0.03); }
+    if (m.crunch > 0 && (t - this.#crashAt > 0.1 || m.crunch > this.#loud * 1.4)) { this.#crashAt = t; this.#loud = m.crunch; const heavy = Math.max(0.78, 1.06 - spec.massKg / 40000); this.#made.shot('crunch', m.crunch * (mine ? 1 : 0.85), m.rate * heavy, at, mine ? 10 : 7); if (m.shatter > 0) this.#made.shot('shatter', m.shatter, 0.92 + rng() * 0.2, at, mine ? 9 : 6, 0.03); }
     for (const car of [other, v]) if (car && car.id !== me && blow > 1.2 && !car.tags.has('empty') && !car.tags.has('parked') && !this.#angry.some((a) => a.id === car.id) && this.#angry.length < HORNS && kindOfEngine(car.archetype)) this.#angry.push({ id: car.id, inS: REACT_S + rng() * 0.2, leftS: Math.min(2.6, 0.7 + blow * 0.18 + rng() * 0.5), clock: 0, hard: blow > 6, horn: null });
+  }
+  /** Damage recorded by proxy pairs has no event bus report. Surface its newest impact once so sound never waits for hand-over. */
+  #scanDamage(): void {
+    const { s } = this.#o, book = bookOf(s.physics);
+    for (const id of this.#ids) {
+      const d = book.get(id), seen = this.#seenDamage.get(id) ?? 0; if (!d || d.serial <= seen) continue;
+      const e = s.entities.get(id), i = d.impact(d.serial); if (e && i) this.#hearCrash(id, null, i.blow * (ARCHETYPES[e.archetype as ArchetypeKey]?.massKg ?? 1500), this.#worldImpact(e, i));
+      this.#seenDamage.set(id, d.serial);
+    }
   }
   /** One long blast after a hard blow, short angry ones after a nudge. */
   #horns(dt: number): void {
@@ -157,6 +176,7 @@ export class Traffic {
       for (const [id, v] of this.#cars) if (!keep.has(id)) { v.engine?.dispose(); v.tyres.dispose(); this.#made.stop('howl' + id); this.#cars.delete(id); }
       for (const e of list) if (!this.#cars.has(e.id)) { const kind = kindOfEngine(e.archetype), drone = kind === null, id = drone ? 'engine_drone' : kind === 'electric' ? 'engine_electric' : `engine_${kind}_${RPM[kind][2]}_on`; this.#cars.set(e.id, { kind, drone, base: kind && kind !== 'electric' ? RPM[kind][2] : 1, ...((street: boolean) => ({ engine: new Loop(this.#o, id, 'effects', { near: drone ? 7 : 5, rolloff: 1.3 }, street), tyres: new Loop(this.#o, wet > 0.4 ? 'roll_wet' : 'roll_smooth', 'effects', { near: 4, rolloff: 1.3 }, street) }))(rooms.at(e.position) === null) }); }
     }
+    this.#scanDamage();
     let k = 0; this.#turn++;
     for (const [id, v] of this.#cars) {
       const e = s.entities.get(id); if (!e) { v.engine?.dispose(); v.tyres.dispose(); this.#made.stop('howl' + id); this.#cars.delete(id); continue; } const p = e.position, key = String(id); if (k++ === this.#turn % NEAR && !rooms.now) shelter.track(key, p, id);

@@ -97,5 +97,6 @@ export const site: LandmarkSite = {
     {"id":"step_4","y":-0.8,"surface":"stairs","ring":[[-6.4,2.78],[6.4,2.78],[6.4,3.1],[-6.4,3.1]],"ceilingY":1500},
     {"id":"step_5","y":-0.96,"surface":"stairs","ring":[[-6.4,3.1],[6.4,3.1],[6.4,3.42],[-6.4,3.42]],"ceilingY":1500},
     {"id":"step_6","y":-1.12,"surface":"stairs","ring":[[-6.4,3.42],[6.4,3.42],[6.4,3.74],[-6.4,3.74]],"ceilingY":1500},
+    {"id":"door_landing","y":-1.12,"surface":"stone","ring":[[-6.4,3.74],[6.4,3.74],[6.4,5.2],[-6.4,5.2]],"ceilingY":1500},
   ],
 };

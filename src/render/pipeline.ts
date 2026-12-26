@@ -1,4 +1,4 @@
-import { AgXToneMapping, NearestFilter, RedFormat, RenderPipeline, RGBAFormat, RGFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
+import { AgXToneMapping, Matrix4, NearestFilter, RedFormat, RendererUtils, RenderPipeline, RGBAFormat, RGFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
 import type { DirectionalLight, Node, PassNode, PerspectiveCamera, Scene, TextureNode, WebGPURenderer } from 'three/webgpu';
 import { builtinAOContext, builtinIndirectDiffuseContext, builtinIndirectSpecularContext, builtinShadowContext, cameraProjectionMatrixInverse, clearcoat, clearcoatRoughness, depthToViewZ, float, Fn, getViewPosition, If, interleavedGradientNoise, luminance, metalness, mix, mrt, normalView, packNormalToOctahedral, pass, positionView, positionViewDirection, reference, renderOutput, roughness, rtt, sample, saturation, screenCoordinate, screenUV, smoothstep, uniform, unpackOctahedralToNormal, uv, vec2, vec3, vec4, velocity, velocityViewZ } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -39,8 +39,31 @@ const soft = (depth: TextureNode, camera: PerspectiveCamera, step: V2, read: (at
 const FAINT = 0.02;
 /** Size of the picture of the rain while it is dry, as a share of the canvas. */
 const SPECK = 1 / 64;
+/** Pixels of the canvas each way below which nothing is drawn. A window that is minimised has none at all, and the effects would divide by that. */
+const VISIBLE = 8;
+/** Pixels each way that the bloom begins with at least: it halves them four times. */
+const HALVED = 16;
+/** What three.js notes down in the renderer while it draws. */
+const NOTES = ['contextNode', 'lighting', '_callDepth', '_currentRenderContext', '_currentRenderObjectFunction', '_handleObjectFunction', '_currentRenderBundle', '_currentSourceMaterial'] as const;
+/**
+ * three.js puts everything back that it changed for a picture, but only when it gets to the end of it. One error in between, and every later picture
+ * had the wrong colours, a camera that is shifted a little, and all shaders made anew because it still believed to be inside of another picture.
+ */
+function mending(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, draw: () => void): () => void {
+  const r = renderer as unknown as Record<(typeof NOTES)[number], unknown> & { lighting: { _cache: unknown[] }; _nodes: { nodeFrame: { renderId: number } } }, notes: unknown[] = NOTES.map(() => null), state = {}, shape = new Matrix4(), inverse = new Matrix4();
+  return () => {
+    RendererUtils.saveRendererState(renderer, state as never); for (let i = 0; i < NOTES.length; i++) notes[i] = r[NOTES[i]!]; shape.copy(camera.projectionMatrix); inverse.copy(camera.projectionMatrixInverse);
+    const { name, overrideMaterial, background, backgroundNode, matrixWorldAutoUpdate } = scene as Scene & { backgroundNode?: Node | null }, { mask } = camera.layers, lights = r.lighting._cache.length, { nodeFrame } = r._nodes, { renderId } = nodeFrame; let whole = false;
+    try { draw(); whole = true; } finally {
+      if (!whole) {
+        for (let i = 0; i < NOTES.length; i++) (r as Record<string, unknown>)[NOTES[i]!] = notes[i]; r.lighting._cache.length = lights; nodeFrame.renderId = renderId; RendererUtils.restoreRendererState(renderer, state as never);
+        Object.assign(scene, { name, overrideMaterial, background, backgroundNode, matrixWorldAutoUpdate }); camera.layers.mask = mask; camera.projectionMatrix.copy(shape); camera.projectionMatrixInverse.copy(inverse);
+      }
+    }
+  };
+}
 export interface PipelineInputs { renderer: WebGPURenderer; scene: Scene; camera: PerspectiveCamera; rain: Rain; halo: Halo; sun: DirectionalLight; effects: Effects; /** a light with a finished shadow map, for shafts of light */ shaftLight: DirectionalLight | null }
-export interface Pipeline { render(): void; /** size of the canvas in pixels, and the share of it that is really drawn */ resize(w: number, h: number, scale: number): void; /** forgets the frames before, which may have been drawn while parts were missing */ restart(): void; dispose(): void }
+export interface Pipeline { render(): void; /** size of the canvas in pixels, and the share of it that is really drawn. Without a size it rests and keeps what it has. */ resize(w: number, h: number, scale: number): void; /** forgets the frames before, which may have been drawn while parts were missing */ restart(): void; dispose(): void }
 
 /**
  * Order: pre-pass (normal, roughness, velocity) -> ambient occlusion or bounce light -> reflections -> picture -> shafts -> temporal
@@ -105,10 +128,10 @@ export function buildPipeline({ renderer, scene, camera, rain, halo, sun, effect
   const behind = (getViewPosition(screenUV as never, (depth.sample(screenUV as never) as unknown as V4).r as never, cameraProjectionMatrixInverse as never) as unknown as V3).z as unknown as F;
   rain.material.maskNode = positionView.z.greaterThan(behind) as never; halo.build(behind); const drops = pass(rain.scene, camera, { samples: 0, depthBuffer: false } as never) as PassNode; drops.name = 'Rain'; owned.push(drops);
   // On a dry day there is nothing in this picture. Then it shrinks to a few black pixels and is left alone until something falls or glows again.
-  const wet = uniform(0), dry = (): boolean => { const any = rain.scene.children.some((o) => o.visible) ? 1 : 0, was = wet.value; if (!any && was === 0) return true; wet.value = any; drops.setResolutionScale(any ? 1 : SPECK); return false; }; wet.value = 1; resting(drops, dry);
+  const wet = uniform(0), dry = (): boolean => { let any = 0; for (const o of rain.scene.children) if (o.visible) { any = 1; break; } const was = wet.value; if (!any && was === 0) return true; wet.value = any; drops.setResolutionScale(any ? 1 : SPECK); return false; }; wet.value = 1; resting(drops, dry);
   const fall = drops.getTextureNode('output') as TextureNode, way = motion && e.motionBlur ? (motion as unknown as V4).xy.mul(vec2(0.5, -0.5)).mul(0.32) as unknown as V2 : null, seen = c as unknown as { getTextureNode?(): TextureNode };
   c = way && seen.getTextureNode ? movingSum(seen.getTextureNode(), fall, wet as unknown as F, way, canvas as unknown as V2) : c.add(vec4((fall as unknown as V4).rgb, 0)) as unknown as V4;
-  if (e.bloom) { const src = drawn(c as unknown as Node, null), b = bloom(src as never, 0.016, 0.55, 0); b.setResolutionScale(e.bloomScale); owned.push(b);
+  if (e.bloom) { const src = drawn(c as unknown as Node, null), b = bloom(src as never, 0.016, 0.55, 0); b.setResolutionScale(e.bloomScale); owned.push(b); const least = HALVED / e.bloomScale, fit = b.setSize.bind(b); b.setSize = (w, h) => fit(Math.max(least, w), Math.max(least, h));
     // A lens spreads a fixed share of all light, so nothing is added and no brightness is singled out.
     c = (src as unknown as V4).mul(0.955).add(b as unknown as V4) as unknown as V4; }
   // White balance: by night the picture is set for the street lamps, so they read warm white and the sky turns blue.
@@ -119,6 +142,7 @@ export function buildPipeline({ renderer, scene, camera, rain, halo, sun, effect
   if (e.antialias === 'fxaa') g = fxaa(drawn(g as unknown as Node, null) as never) as unknown as V4;
   if (e.sharpen > 0) g = crisp(drawn(g as unknown as Node, null), e.sharpen);
   const q = screenUV.sub(0.5); P.outputColorTransform = false; P.outputNode = vec4(g.rgb.mul(q.dot(q).mul(-0.34).add(1)).add(interleavedGradientNoise(screenCoordinate as never).sub(0.5).div(255)), 1) as never;
-  return { render: () => { setScreen(mirror ? depth.value : null, mirror ? mirror.getTextureNode().value : null); P.render(); }, resize(w, h, z) { scale = z; for (const p of scaled) p.setResolutionScale(z); size.value.set(Math.floor(w * z), Math.floor(h * z)); canvas.value.set(w, h); wet.value = 1; },
-    restart() { for (const h of histories as { _historyRenderTarget: { setSize(w: number, h: number): void } }[]) h._historyRenderTarget.setSize(1, 1); }, dispose() { for (const o of owned) o.dispose?.(); P.dispose(); } };
+  const draw = mending(renderer, scene, camera, () => { P.render(); }); let unseen = false;
+  return { render: () => { if (unseen) return; setScreen(mirror ? depth.value : null, mirror ? mirror.getTextureNode().value : null); draw(); }, resize(w, h, z) { unseen = !(w >= VISIBLE && h >= VISIBLE); if (unseen) return; scale = z; for (const p of scaled) p.setResolutionScale(z); size.value.set(Math.floor(w * z), Math.floor(h * z)); canvas.value.set(w, h); wet.value = 1; },
+    restart() { for (const h of histories as { _historyRenderTarget: { setSize(w: number, h: number): void } }[]) h._historyRenderTarget.setSize(1, 1); }, dispose() { /* the glass must not hold on to pictures that are gone */ setScreen(null, null); for (const o of owned) o.dispose?.(); P.dispose(); } };
 }

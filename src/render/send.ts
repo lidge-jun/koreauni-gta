@@ -58,7 +58,7 @@ export const PATIENT = 900;
  */
 export class Arrival<P extends Piece> {
   /** walls: ground and walls are to be seen, the rest is still missing. */ state: 'sending' | 'rehearsing' | 'walls' | 'whole' = 'sending';
-  private readonly parts: Arriving<P>; private readonly rehearse: (pieces: readonly P[], first: boolean) => Gate; private core: Gate | null = null; private fine: Gate | null = null; private frames = 0;
+  private readonly parts: Arriving<P>; private readonly rehearse: (pieces: readonly P[], first: boolean) => Gate; private core: Gate | null = null; private fine: Gate | null = null; private frames = 0; private seen: readonly P[] = [];
   constructor(parts: Arriving<P>, rehearse: (pieces: readonly P[], first: boolean) => Gate) { this.parts = parts; this.rehearse = rehearse; }
   /** Does one piece of work. False when there is nothing more to do in this frame. */
   step(renderer: Buffers): boolean {
@@ -73,12 +73,12 @@ export class Arrival<P extends Piece> {
   /** Call once per frame after step() has finished. may: false while something else has to be there first. True when more of it can be seen than before. */
   look(may = true): boolean {
     if (!may || this.state === 'sending' || this.state === 'whole') return false; this.frames++; const { core, fine } = this.parts, all = this.fine!.ready();
-    if (this.state === 'rehearsing') { if (!this.core!.ready() || !all && this.frames <= PATIENT) return false; this.core!.end(); for (const p of [...core, ...fine]) p.ready(); if (!all) { this.state = 'walls'; return true; } }
+    if (this.state === 'rehearsing') { if (!this.core!.ready() || !all && this.frames <= PATIENT) return false; this.core!.end(); for (const p of [...core, ...fine]) p.ready(); if (!all) { this.state = 'walls'; this.seen = core; return true; } }
     else if (!all) return false;
-    this.fine!.end(); this.state = 'whole'; return true;
+    this.fine!.end(); this.state = 'whole'; this.seen = [...core, ...fine]; return true;
   }
-  /** What may be drawn. */
-  get shown(): readonly P[] { return this.state === 'whole' ? [...this.parts.core, ...this.parts.fine] : this.state === 'walls' ? this.parts.core : []; }
+  /** What may be drawn. Every street is asked in every frame, so the list is made only when it changes. */
+  get shown(): readonly P[] { return this.seen; }
   /** For a street that goes before it was complete. */
   drop(renderer: Buffers | null): void { if (this.state === 'whole') return; this.core?.end(); this.fine?.end(); if (renderer) this.parts.corners.drop(renderer); }
 }

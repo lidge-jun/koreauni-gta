@@ -24,7 +24,7 @@ export const tiger: ActivityKind = {
     const beats = new MilestoneAnnouncer();
     let phase: Phase = 'track', spooks = 0, stare = 0, clock = 0, lungeS = 0, lunged = false, rideT = 0, grip = 100, airS = 0, leapS = 0;
     let buck: { side: -1 | 1; left: number } | null = null, nextBuck = 3.5, idle = 0;
-    let leaps = 0, recoveries = 0, gallopS = 0;
+    let leaps = 0, recoveries = 0, gallopS = 0, over = false;
     const den = hide(run, def.at, p.hide);
     const sway: Brain = (a, e) => {
       const m = body.me().position, dx = m.x - e.position.x, dz = m.z - e.position.z, d = Math.hypot(dx, dz) || 1;
@@ -36,7 +36,9 @@ export const tiger: ActivityKind = {
     const cat: Actor = cast.add(run.owner, 'tiger', den[0], den[1], { brain: sway, solid: false, courage: 0, tags: ['hidden', `tiger:${spotId}`] });
     cat.gaze = true;
     const tag = (t: string, on: boolean): void => { s.entities.mutate(cat.id, 'script', (e) => { if (on) e.tags.add(t); else e.tags.delete(t); }); };
+    // E is answered one tick after it was pressed. By then the activity can be over and the tiger gone.
     const mount = (): void => {
+      if (over) return;
       phase = 'ride'; stage.actions = []; tag('hidden', false); tag('bowing', false);
       cat.brain = stand; cat.face = null; cat.gaze = false; body.ride(cat.id);
       notify(run, '호랑이 탑승 성공!', `골드 기준: 매달린 힘 ${def.gold}점 이상 유지`, 'good', 3.4);
@@ -197,7 +199,7 @@ export const tiger: ActivityKind = {
         for (const m of feel.misses) { void m; grip = Math.min(100, grip + 5); }
       },
       collided(e) { if (phase === 'ride' && e.vehicle === cat.id && e.other !== null && s.entities.get(e.other)?.kind === EntityKind.Ped) { grip -= 9; quip(run, '행인', 'tiger.bump', 4); } },
-      dispose() { if (cat.owner === run.owner && body.mount?.id === cat.id) body.dismount(); },
+      dispose() { over = true; if (cat.owner === run.owner && body.mount?.id === cat.id) body.dismount(); },
     };
   },
 };

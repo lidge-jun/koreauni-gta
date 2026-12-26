@@ -1,9 +1,9 @@
 import type { Actor } from '../cast.ts';
 import { follow, toAndFro } from '../cast.ts';
-import type { Spot } from '../content.ts';
+import type { ActivityDef, Spot } from '../content.ts';
 import { clamp, gapTo, params } from '../kit.ts';
-import type { ActivityKind, Outcome } from '../kit.ts';
-import { centreOf, ComboTracker, floorOf, goal, inRing, line, MilestoneAnnouncer, notify, Pickups, quip, speak, trackOf } from './common.ts';
+import type { ActivityKind, Kit, Outcome } from '../kit.ts';
+import { centreOf, ComboTracker, goal, inRing, line, MilestoneAnnouncer, notify, Pickups, quip, speak, trackOf } from './common.ts';
 
 interface LibraryP { seats: readonly Spot[]; names: readonly string[]; rivals: number; speed: number; ghost: Spot; bagS: number }
 /** Musical chairs across the campus. Best of three; in the second round the free seat turns out to belong to a bag. */
@@ -129,29 +129,61 @@ export const clock: ActivityKind = {
         env.setClock(p.from + p.minutes); voice.say([[null, line(kit, 'clock.noon')]], true);
         return { ok: true, score: run.t, notes: rhythm.best >= 6 ? [`최고 페달 리듬 ${rhythm.best}연속`] : [] };
       },
-      dispose() { env.timeScale = 1; void hits; },
+      dispose() { env.timeScale = 1; body.unfreeze(); void hits; },
     };
   },
 };
 
 interface PoolP { ducks: number; chainS: number; drainAt: number; pull: number }
+/** Metres round the start that the rain floods. The ducks then spread as far as in a square pool of 28 metres, for which the times were set. */
+const FLOOD_M = 20, FLOOD_RAYS = 48;
+/** A pool that a place has built counts when its middle is this near to the start, metres. */
+const BUILT_M = 40;
+/** Highest step that the water still covers, height of the look-out for solid things, and the distance kept from them, metres. */
+const FLOOD_STEP_M = 0.45, KNEE_M = 0.45, CLEAR_M = 0.6;
+/** Outline of the water, and the height from which its ground is looked up; undefined is the open sky. */
+interface Basin { ring: readonly Spot[]; y: number | undefined }
+const builtPool = (kit: Kit, def: ActivityDef): Basin | null => {
+  for (const p of kit.s.places.all()) for (const f of p.floors) if (f.surface === 'water' && gapTo({ x: def.at[0], z: def.at[1] }, centreOf(f.ring)) < BUILT_M) return { ring: f.ring, y: f.y + 0.2 };
+  return null;
+};
+/** Open ground at the start, where rain can stand. */
+const openGround = (kit: Kit, [x, z]: Spot): boolean => { const { world } = kit.s, g = world.ground(x, z); return g !== null && g.surface !== 'indoor' && world.buildingAt(x, z) === null; };
+/**
+ * No place has built a pool, so the rain floods the plaza itself. The water spreads from the start in straight lines until a wall, a high step or
+ * anything solid stops it. Every spot inside can therefore be reached from the middle. People who happen to stand there do not count.
+ */
+function flood(kit: Kit, at: Spot): Basin {
+  const { world, physics } = kit.s, ring: Spot[] = [];
+  for (let i = 0; i < FLOOD_RAYS; i++) {
+    const a = (i / FLOOD_RAYS) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a); let r = 0, y = world.ground(at[0], at[1])!.y;
+    while (r < FLOOD_M) {
+      const from = { x: at[0] + dx * r, y: y + KNEE_M, z: at[1] + dz * r }, x = from.x + dx, z = from.z + dz, g = world.ground(x, z);
+      if (!g || g.surface === 'indoor' || Math.abs(g.y - y) > FLOOD_STEP_M || world.buildingAt(x, z)) break;
+      const hit = physics.raycast(from, { x: dx, y: g.y - y, z: dz }, 1 + CLEAR_M, kit.s.entities.playerId); if (hit && hit.entity === null) break;
+      r++; y = g.y;
+    }
+    ring.push([at[0] + dx * r, at[1] + dz * r]);
+  }
+  return { ring, y: undefined };
+}
 /** The joke pool that opens only in heavy rain. Collect rubber ducks before the lifeguard finds out that nobody warmed up. */
 export const pool: ActivityKind = {
   spec: { ducks: 'number', chainS: 'number', drainAt: 'number', pull: 'number' },
-  blocked(kit) { return floorOf(kit, 'water') === null ? '계단광장이 아직 말라 있습니다' : kit.s.environment.wetness < 0.85 ? '비가 더 와야 물이 찹니다' : null; },
+  blocked(kit, def) { return kit.s.environment.wetness < 0.85 ? '비가 더 와야 물이 찹니다' : builtPool(kit, def) === null && !openGround(kit, def.at) ? '계단광장이 아직 말라 있습니다' : null; },
   create(run) {
-    const { kit, stage } = run, p = params<PoolP>(run.def), { body, s, rng, voice } = kit, { floor } = floorOf(kit, 'water')!, c = centreOf(floor.ring), y = floor.y + 0.2;
+    const { kit, stage } = run, p = params<PoolP>(run.def), { body, s, rng, voice } = kit, built = builtPool(kit, run.def), { ring, y } = built ?? flood(kit, run.def.at), c = built ? centreOf(ring) : run.def.at;
     const ducks = new Pickups(run, 1.5), drift: { a: number; r: number; v: number }[] = [];
     const beats = new MilestoneAnnouncer();
-    const span = Math.max(...floor.ring.map((q) => gapTo({ x: c[0], z: c[1] }, q))) * 0.75;
-    const where = (d: { a: number; r: number }): Spot => { for (let r = d.r; r > 0.5; r *= 0.8) { const q: Spot = [c[0] + Math.cos(d.a) * r, c[1] + Math.sin(d.a) * r]; if (inRing(q[0], q[1], floor.ring)) return q; } return c; };
+    const span = Math.max(...ring.map((q) => gapTo({ x: c[0], z: c[1] }, q))) * 0.75;
+    const where = (d: { a: number; r: number }): Spot => { for (let r = d.r; r > 0.5; r *= 0.8) { const q: Spot = [c[0] + Math.cos(d.a) * r, c[1] + Math.sin(d.a) * r]; if (inRing(q[0], q[1], ring)) return q; } return [c[0], c[1]]; };
     for (let i = 0; i < p.ducks; i++) { const d = { a: rng() * 6.28, r: span * (0.3 + 0.7 * rng()), v: (rng() < 0.5 ? -1 : 1) * (0.12 + rng() * 0.2) }; drift.push(d); ducks.add('duck', where(d), '고무 오리', y); }
     let chain = 0, streak = 0, bestStreak = 0, tips = 0, whistle: number | null = null, blown = false;
     body.place(...where({ a: 0, r: span }), 0, y);
     return {
       tick(dt): Outcome | null {
         chain = Math.max(0, chain - dt); if (chain === 0) streak = 0;
-        drift.forEach((d, i) => { d.a += d.v * dt; ducks.move(i, where(d)); });
+        drift.forEach((d, i) => { d.a += d.v * dt; ducks.move(i, where(d), y); });
         // Water up to the waist: swimming is slower than walking, so the order of the ducks matters.
         body.limit = 4.2;
         const before = ducks.items.map((q) => q.at), got = ducks.take();
@@ -174,7 +206,7 @@ export const pool: ActivityKind = {
         }
         return ducks.items.length === 0 ? { ok: true, score: run.t, bonus: tips, notes: bestStreak >= 3 ? [`최고 연속 구조 ${bestStreak}마리`] : [] } : null;
       },
-      dispose() { ducks.clear(); body.limit = Infinity; },
+      dispose() { ducks.clear(); body.limit = Infinity; body.wind = { x: 0, z: 0 }; },
     };
   },
 };

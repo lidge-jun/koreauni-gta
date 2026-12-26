@@ -1,4 +1,4 @@
-import type { Object3D, Scene } from 'three/webgpu';
+import type { Object3D, Quaternion, Scene, Vector3 } from 'three/webgpu';
 import type { Rehearsal } from './compile.ts';
 
 /** Corners on their way to the graphics card, see send.ts. step() is true when all of them are there. */
@@ -6,7 +6,7 @@ export interface Send { step(everything?: boolean): boolean; drop(): void }
 
 /** One model of a building: the near one, the far one or its rooms. All of them stand at the same place. */
 interface Model {
-  root: Object3D; /** with the root itself first */ parts: Object3D[]; /** what could be seen of it in the frame before */ was: boolean[];
+  root: Object3D; /** where it stood when it was found */ at: Vector3; turn: Quaternion; /** with the root itself first */ parts: Object3D[]; /** what could be seen of it in the frame before */ was: boolean[];
   state: 'new' | 'sending' | 'rehearsing' | 'ready'; send: Send | null; play: Rehearsal | null; /** frame in which it began to be got ready */ since: number; /** meshes that three.js may leave out when they are off the screen */ culled: Object3D[];
 }
 /** Frames after which a model is shown in any case. A building with a gap is better than one that never gets its details. */
@@ -28,10 +28,10 @@ export class Swaps {
       if ((o as { isLight?: boolean }).isLight || o.children.length === 0 || this.known.has(o)) continue;
       // Everything that moves or stands in the middle of the world is no building.
       const at = o.position.lengthSq() > 0 ? place(o) : null; this.known.set(o, at); if (at === null) continue;
-      const parts: Object3D[] = []; o.traverse((c) => { parts.push(c); }); const m: Model = { root: o, parts, was: parts.map(() => false), state: 'new', send: null, play: null, since: 0, culled: [] }, l = this.places.get(at); if (l) l.push(m); else this.places.set(at, [m]);
+      const parts: Object3D[] = []; o.traverse((c) => { parts.push(c); }); const m: Model = { root: o, at: o.position.clone(), turn: o.quaternion.clone(), parts, was: parts.map(() => false), state: 'new', send: null, play: null, since: 0, culled: [] }, l = this.places.get(at); if (l) l.push(m); else this.places.set(at, [m]);
     }
     for (const [at, models] of this.places) {
-      for (let i = models.length - 1; i >= 0; i--) { const m = models[i]!, gone = m.root.parent === null; if (!gone && place(m.root) === at) continue; this.stop(m); models.splice(i, 1); /* three.js keeps what it made for a mesh as long as its material lives */ if (gone) for (const o of m.parts) (o as { dispose?(): void }).dispose?.(); if (gone) this.known.delete(m.root); else this.known.set(m.root, null); }
+      for (let i = models.length - 1; i >= 0; i--) { const m = models[i]!, gone = m.root.parent === null; if (!gone && m.at.equals(m.root.position) && m.turn.equals(m.root.quaternion)) continue; this.stop(m); models.splice(i, 1); /* three.js keeps what it made for a mesh as long as its material lives */ if (gone) for (const o of m.parts) (o as { dispose?(): void }).dispose?.(); if (gone) this.known.delete(m.root); else this.known.set(m.root, null); }
       if (models.length === 0) this.places.delete(at); else this.arrange(models, open);
     }
   }

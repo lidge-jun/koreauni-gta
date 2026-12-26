@@ -6,7 +6,7 @@ import type { VehicleDamage } from '../physics/vehicle_damage.ts';
 import type { ModelFormat } from './registry.ts';
 
 /** How a vertex moves with the vehicle. */
-export const Joint = { Body: 0, Wheel: 1, SteeredWheel: 2, ForkWheel: 3, Fork: 4, SteeringWheel: 5, DoorLeft: 6, DoorRight: 7, Stand: 8 } as const;
+export const Joint = { Body: 0, Wheel: 1, SteeredWheel: 2, ForkWheel: 3, Fork: 4, SteeringWheel: 5, DoorLeft: 6, DoorRight: 7, Stand: 8, BusDoorFront: 9, BusDoorRear: 10 } as const;
 /** Which switch lights a face. TailBrake is one lens for both, its outer ends also blink. */
 export const Lamp = { None: 0, Head: 1, Day: 2, Tail: 3, Brake: 4, SignalLeft: 5, SignalRight: 6, Reverse: 7, Beacon: 8, TailBrake: 9, Screen: 10, /** the lit box on the roof of a taxi */ Sign: 11 } as const;
 /** What the colour of a face comes from. */
@@ -23,6 +23,8 @@ export interface VehicleModel {
   /** model space, z back */ readonly fork: { pivot: Vector3; axis: Vector3 }; readonly steering: { pivot: Vector3; axis: Vector3 };
   readonly seat: Vector3 | null; readonly passenger: Vector3 | null; readonly grips: readonly [Vector3, Vector3] | null; readonly paints: readonly number[];
   readonly headlamps: readonly Vector3[]; readonly tailLamps: readonly Vector3[]; readonly twoWheeler: boolean; readonly signals: boolean; readonly spots: LampSpots; /** larger of length and width, metres */ readonly span: number;
+  /** Articulated driver door or paired bus entrance, and a headlight mounted on the handlebars. */
+  readonly entryDoor: boolean; readonly forkLamp: boolean;
   readonly shell: Shell; /** hub of the left front wheel, or of the only one */ readonly hubFront: Vector3; readonly hubRear: Vector3;
 }
 /** Where the smaller lamps sit, for the light they throw into the eye. Front and rear are kept apart: a point between them would lie inside the body. */
@@ -51,6 +53,8 @@ export function readVehicle(scenes: readonly Object3D[], f: ModelFormat, capacit
   const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const r of levels[0]!) for (let v = 0; v < r.position.length; v += 3) for (const [k, at] of [[0, 0], [1, 2]] as const) { lo[k] = Math.min(lo[k]!, r.position[v + at]!); hi[k] = Math.max(hi[k]!, r.position[v + at]!); }
   return {
     shell, hubFront: front, hubRear: rear,
+    entryDoor: !two && levels[0]!.some(r => r.part.some((j, i) => i % 4 === 0 && (j === Joint.DoorLeft || j === Joint.BusDoorFront))),
+    forkLamp: two && levels[0]!.some(r => r.part.some((j, i) => i % 4 === 0 && j === Joint.Fork && r.part[i + 1] === Lamp.Head)),
     span: Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!), levels: levels.map((l) => l.map((r) => pack(r, capacity))), triangles: levels.map((l) => l.reduce((s, r) => s + r.index.length / 3, 0)), wheelRadius: radius, wheelBase: Math.abs(front.z - rear.z), fork, steering, seat: spot('seat_driver'), passenger: spot('seat_passenger'), grips: gl && gr ? [gl, gr] : null,
     paints: f.paints ?? (variants?.length ? variants.map((v) => parseInt(v.split('#')[1]!, 16)) : [0xc2c5c7]), headlamps: head, tailLamps: rearLamps, twoWheeler: two, spots, signals: levels[0]!.some((r) => r.part.some((v, i) => i % 4 === 1 && (v === Lamp.SignalLeft || v === Lamp.TailBrake))),
   };
@@ -74,6 +78,8 @@ function variantsOf(o: Object3D): string[] | undefined { let v: string[] | undef
 function frame(scene: Object3D, f: ModelFormat): Group { const g = new Group(), inner = new Group(); inner.rotation.y = f.turn; inner.add(scene); g.add(inner); g.updateMatrixWorld(true); return g; }
 
 function flatten(root: Object3D, wheels: readonly string[], two: boolean): Raw[] {
+  // Only the city bus has a pair of hinged leaves at the front entrance. Its centre exit stays closed.
+  const entrance = !two && root.getObjectByName('door_f_1') && root.getObjectByName('door_f_2');
   const out = new Map<string, Raw>(), p = new Vector3(), n = new Vector3(), normal = new Matrix3(), pivot = new Vector3(), c = new Color(), flip = new Matrix4();
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return; const m = o.material as MeshPhysicalMaterial, name = m.name; let joint: number = Joint.Body, lamp = LAMP_OF[name] ?? Lamp.None; pivot.set(0, 0, 0);
@@ -81,6 +87,10 @@ function flatten(root: Object3D, wheels: readonly string[], two: boolean): Raw[]
       const w = a.name === '' ? -1 : wheels.indexOf(a.name);
       if (w >= 0) { joint = two ? (w === 0 ? Joint.ForkWheel : Joint.Wheel) : w < 2 ? Joint.SteeredWheel : Joint.Wheel; a.getWorldPosition(pivot); break; }
       if (a.name === 'steer') { joint = two ? Joint.Fork : Joint.SteeringWheel; a.getWorldPosition(pivot); break; }
+      if (entrance && (a.name === 'door_f_1' || a.name === 'door_f_2')) {
+        joint = a.name === 'door_f_1' ? Joint.BusDoorRear : Joint.BusDoorFront;
+        a.getWorldPosition(pivot); break;
+      }
       if (a.name === 'door_fl') { joint = Joint.DoorLeft; a.getWorldPosition(pivot); break; } if (a.name === 'door_fr') { joint = Joint.DoorRight; a.getWorldPosition(pivot); break; } if (a.name === 'stand') { joint = Joint.Stand; a.getWorldPosition(pivot); break; }
       if (a.name === 'lamps_signal_l' && name === 'lamp_signal') lamp = Lamp.SignalLeft; if (a.name === 'lamps_signal_r' && name === 'lamp_signal') lamp = Lamp.SignalRight;
     }
@@ -194,7 +204,7 @@ export function dentable(m: MeshStandardNodeMaterial, wear: StorageBufferAttribu
     const slot = (attribute('aSlot', 'uint') as unknown as U).bitAnd(0xffff), w = slot.mul(WEAR_REC).toVar(), state = at(w.add(1)).toVar(), out = vec3(0).toVar();
     If(state.z.greaterThan(0), () => {
       const part = attribute('aPart', 'uvec4') as unknown as { x: U; y: U; w: U }, joint = part.x, p = vec3(positionGeometry as never).toVar(), g = vec3(attribute('normal', 'vec3') as never).toVar(), off = vec3(0).toVar(), lean = vec3(0).toVar(), scuff = float(0).toVar(), zones = at(w).toVar();
-      If(joint.equal(Joint.Body).or(joint.equal(Joint.DoorLeft)).or(joint.equal(Joint.DoorRight)), () => {
+      If(joint.equal(Joint.Body).or(joint.equal(Joint.DoorLeft)).or(joint.equal(Joint.DoorRight)).or(joint.equal(Joint.BusDoorFront)).or(joint.equal(Joint.BusDoorRear)), () => {
         const nose = smoothstep(noseFrom, sFront, p.z).toVar(), tail = smoothstep(tailFrom, sRear, p.z).toVar();
         // Creases run askew through the metal. Their slope is known, so the light follows them without another look at the neighbours.
         const warp = p.dot(vec3(5.3, -4.1, 3.7)).sin().mul(1.9).toVar(), a = p.dot(vec3(13, 19, 11)).add(warp).toVar(), c = p.dot(vec3(-23, 9, 27)).sub(warp).toVar(), crease = a.sin().mul(0.6).add(c.sin().mul(0.4)).mul(CREASE).toVar(), slope = vec3(13, 19, 11).mul(a.cos().mul(0.6)).add(vec3(-23, 9, 27).mul(c.cos().mul(0.4))).mul(CREASE).toVar();

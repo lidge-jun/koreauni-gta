@@ -120,6 +120,8 @@ export class SportsController {
     this.releaseOffers = null;
     if (!this.froze) return;
     this.froze = false;
+    // begin() of a mission lets go of the player and gives it a stage. Whatever holds the player after that belongs to the mission.
+    if (this.g.missions.stage !== null) return;
     if (this.s.entities.get(this.s.entities.playerId)) this.g.body.unfreeze();
   }
 

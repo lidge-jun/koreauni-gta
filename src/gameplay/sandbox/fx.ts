@@ -18,6 +18,8 @@ const REACH = 90;
 const RUBBER = 0.3, STEP = 0.22, FADE_S = 34;
 type Rgb = readonly [number, number, number];
 const TYRE: Rgb = [0.74, 0.74, 0.76], EARTH: Rgb = [0.5, 0.4, 0.29], GRIT: Rgb = [0.6, 0.57, 0.52], SPRAY: Rgb = [0.7, 0.74, 0.78], STEAM: Rgb = [0.62, 0.62, 0.63], SNOW: Rgb = [0.9, 0.94, 0.98];
+const finite = (v: number, fallback: number): number => Number.isFinite(v) ? v : fallback;
+const nonNegative = (v: number, fallback = 0): number => Math.max(0, finite(v, fallback));
 
 /** A fixed number of moving things in flat arrays. The oldest makes room for the newest, and nothing is allocated while playing. */
 export class Swarm {
@@ -27,15 +29,15 @@ export class Swarm {
   constructor(max: number) { this.max = max; const f = (n = 1): Float32Array => new Float32Array(max * n); this.p = f(3); this.v = f(3); this.rgb = f(3); this.age = f(); this.life = f(); this.from = f(); this.to = f(); this.power = f(); this.floor = f(); this.seed = f(); }
   get alive(): number { let n = 0; for (let i = 0; i < this.max; i++) if (this.age[i]! < this.life[i]!) n++; return n; }
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, from: number, to: number, power: number, c: Rgb, floor: number, seed: number): void {
-    const i = this.next, o = i * 3; this.next = (i + 1) % this.max; this.p[o] = x; this.p[o + 1] = y; this.p[o + 2] = z; this.v[o] = vx; this.v[o + 1] = vy; this.v[o + 2] = vz; this.rgb[o] = c[0]; this.rgb[o + 1] = c[1]; this.rgb[o + 2] = c[2];
-    this.age[i] = 0; this.life[i] = life; this.from[i] = from; this.to[i] = to; this.power[i] = power; this.floor[i] = floor; this.seed[i] = seed;
+    const i = this.next, o = i * 3; this.next = (i + 1) % this.max; this.p[o] = finite(x, 0); this.p[o + 1] = finite(y, 0); this.p[o + 2] = finite(z, 0); this.v[o] = finite(vx, 0); this.v[o + 1] = finite(vy, 0); this.v[o + 2] = finite(vz, 0); this.rgb[o] = finite(c[0], 1); this.rgb[o + 1] = finite(c[1], 1); this.rgb[o + 2] = finite(c[2], 1);
+    this.age[i] = 0; this.life[i] = nonNegative(life); this.from[i] = finite(from, 0); this.to[i] = finite(to, 0); this.power[i] = nonNegative(power); this.floor[i] = finite(floor, 0); this.seed[i] = finite(seed, 0);
   }
   /** drag: share of the speed lost per second; pull: m/s^2 downwards; bounce: share of the speed kept on the ground, negative = no ground. */
   step(dt: number, drag: number, pull: number, bounce: number): void {
-    const keep = Math.exp(-drag * dt), { p, v } = this;
+    const step = Math.min(0.1, nonNegative(dt)), keep = Math.exp(-nonNegative(drag) * step), gravity = finite(pull, 0), { p, v } = this;
     for (let i = 0; i < this.max; i++) {
-      if (this.age[i]! >= this.life[i]!) continue; const o = i * 3; this.age[i] = this.age[i]! + dt; v[o] = v[o]! * keep; v[o + 2] = v[o + 2]! * keep; v[o + 1] = v[o + 1]! * keep - pull * dt;
-      p[o] = p[o]! + v[o]! * dt; p[o + 1] = p[o + 1]! + v[o + 1]! * dt; p[o + 2] = p[o + 2]! + v[o + 2]! * dt;
+      if (this.age[i]! >= this.life[i]!) continue; const o = i * 3; this.age[i] = finite(this.age[i]!, 0) + step; v[o] = finite(v[o]!, 0) * keep; v[o + 2] = finite(v[o + 2]!, 0) * keep; v[o + 1] = finite(v[o + 1]!, 0) * keep - gravity * step;
+      p[o] = finite(p[o]!, 0) + v[o]! * step; p[o + 1] = finite(p[o + 1]!, 0) + v[o + 1]! * step; p[o + 2] = finite(p[o + 2]!, 0) + v[o + 2]! * step;
       if (bounce >= 0 && p[o + 1]! < this.floor[i]!) { p[o + 1] = this.floor[i]!; v[o + 1] = Math.abs(v[o + 1]!) * bounce; v[o] = v[o]! * (0.35 + bounce); v[o + 2] = v[o + 2]! * (0.35 + bounce); }
     }
   }
@@ -62,35 +64,36 @@ export class Fx {
   private r(): number { let x = this.state; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.state = x | 0; return (x >>> 0) / 4294967296; }
   private spread(k: number): number { return (this.r() - 0.5) * 2 * k; }
   private get share(): number { return this.kit.s.quality.current.tier === 'low' ? 0.5 : 1; }
-  private near(p: Readonly<{ x: number; z: number }>): boolean { const c = this.kit.s.camera.position, me = this.kit.s.entities.get(this.kit.s.entities.playerId)?.position; return Math.hypot(p.x - c.x, p.z - c.z) < REACH || (me !== undefined && Math.hypot(p.x - me.x, p.z - me.z) < REACH); }
+  private near(p: Readonly<{ x: number; z: number }>): boolean { const c = this.kit.s.camera.position, me = this.kit.s.entities.get(this.kit.s.entities.playerId)?.position, x = finite(p.x, Infinity), z = finite(p.z, Infinity); return Math.hypot(x - finite(c.x, 0), z - finite(c.z, 0)) < REACH || (me !== undefined && Math.hypot(x - finite(me.x, 0), z - finite(me.z, 0)) < REACH); }
   private dirt(surface: string): { c: Rgb; k: number } {
     if (surface === 'dirt' || surface === 'grass') return { c: EARTH, k: 1 }; if (surface === 'ice') return { c: SNOW, k: 0.7 }; if (surface === 'water' || this.kit.s.environment.wetness > 0.45) return { c: SPRAY, k: 0.6 }; return { c: GRIT, k: 0.45 };
   }
 
   private crash(e: Readonly<GameEvents['vehicle.collided']>): void {
     const { entities } = this.kit.s, v = entities.get(e.vehicle), other = e.other === null ? null : entities.get(e.other); if (!v || !this.near(e.at)) return;
-    const hard = other === null || other.kind === EntityKind.Vehicle, k = Math.min(1, e.impulse / 14000), n = this.share, g = v.position.y, { x, z } = e.at, y = Math.max(g + 0.25, e.at.y);
-    if (!hard) { for (let i = 0; i < 3 * n; i++) this.puffs.add(x + this.spread(0.2), y, z + this.spread(0.2), v.velocity.x * 0.2 + this.spread(0.8), 0.5 + this.r(), v.velocity.z * 0.2 + this.spread(0.8), 0.5 + this.r() * 0.3, 0.15, 0.7, 0.22, GRIT, g, this.r()); return; }
+    const hard = other === null || other.kind === EntityKind.Vehicle, k = Math.min(1, nonNegative(e.impulse) / 14000), n = Math.min(1, nonNegative(this.share, 1)), g = finite(v.position.y, 0), x = finite(e.at.x, v.position.x), z = finite(e.at.z, v.position.z), y = Math.max(g + 0.25, finite(e.at.y, g));
+    const vx = finite(v.velocity.x, 0), vz = finite(v.velocity.z, 0);
+    if (!hard) { for (let i = 0; i < 3 * n; i++) this.puffs.add(x + this.spread(0.2), y, z + this.spread(0.2), vx * 0.2 + this.spread(0.8), 0.5 + this.r(), vz * 0.2 + this.spread(0.8), 0.5 + this.r() * 0.3, 0.15, 0.7, 0.22, GRIT, g, this.r()); return; }
     if (k < 0.12) return;
     // Sparks and pieces keep some of the speed and leave on the side of the blow.
-    const cx = x - v.position.x, cz = z - v.position.z, l = Math.hypot(cx, cz) || 1, vx = v.velocity.x, vz = v.velocity.z;
-    for (let i = 0; i < (12 + 46 * k) * n; i++) { const s = 2 + this.r() * 7 * (0.5 + k); this.sparks.add(x, y, z, vx * 0.5 + (cx / l) * s * 0.5 + this.spread(s), 1 + this.r() * s * 0.8, vz * 0.5 + (cz / l) * s * 0.5 + this.spread(s), 0.25 + this.r() * 0.55, 0.012, 0.004, 1.4 + this.r() * 2, [1, 0.62 + this.r() * 0.25, 0.22], g + 0.02, this.r()); }
-    if (k > 0.25) for (let i = 0; i < (4 + 14 * k) * n; i++) { const s = 1.5 + this.r() * 4 * (0.5 + k), glass = this.r() < 0.4, c: Rgb = glass ? [0.55, 0.62, 0.62] : this.r() < 0.5 ? [0.04, 0.04, 0.045] : [0.33, 0.34, 0.36]; this.chips.add(x + this.spread(0.4), y, z + this.spread(0.4), vx * 0.55 + (cx / l) * s * 0.4 + this.spread(s), 1.5 + this.r() * s, vz * 0.55 + (cz / l) * s * 0.4 + this.spread(s), 3.5 + this.r() * 3, glass ? 0.03 : 0.05 + this.r() * 0.09, 0, 1, c, g + 0.02, this.r()); }
-    for (let i = 0; i < (4 + 9 * k) * n; i++) this.puffs.add(x + this.spread(0.5), y + this.spread(0.2), z + this.spread(0.5), vx * 0.25 + this.spread(1.6), 0.6 + this.r() * 1.2, vz * 0.25 + this.spread(1.6), 0.8 + this.r() * 0.9, 0.3, 1.3 + 1.4 * k, 0.24 + 0.16 * k, i % 3 ? GRIT : STEAM, g, this.r());
+    const cx = x - finite(v.position.x, x), cz = z - finite(v.position.z, z), l = Math.hypot(cx, cz) || 1, nx = cx / l, nz = cz / l;
+    for (let i = 0; i < (12 + 46 * k) * n; i++) { const s = 2 + this.r() * 7 * (0.5 + k); this.sparks.add(x, y, z, vx * 0.5 + nx * s * 0.8 + this.spread(s * 0.42), 1 + this.r() * s * 0.8, vz * 0.5 + nz * s * 0.8 + this.spread(s * 0.42), 0.25 + this.r() * 0.55, 0.012, 0.004, 1.4 + this.r() * 2, [1, 0.62 + this.r() * 0.25, 0.22], g + 0.02, this.r()); }
+    if (k > 0.25) for (let i = 0; i < (4 + 14 * k) * n; i++) { const s = 1.5 + this.r() * 4 * (0.5 + k), glass = this.r() < 0.4, c: Rgb = glass ? [0.55, 0.62, 0.62] : this.r() < 0.5 ? [0.04, 0.04, 0.045] : [0.33, 0.34, 0.36]; this.chips.add(x + this.spread(0.4), y, z + this.spread(0.4), vx * 0.55 + nx * s * 0.58 + this.spread(s * 0.42), 1.5 + this.r() * s, vz * 0.55 + nz * s * 0.58 + this.spread(s * 0.42), 3.5 + this.r() * 3, glass ? 0.03 : 0.05 + this.r() * 0.09, 0, 1, c, g + 0.02, this.r()); }
+    for (let i = 0; i < (4 + 9 * k) * n; i++) this.puffs.add(x + this.spread(0.5), y + this.spread(0.2), z + this.spread(0.5), vx * 0.25 + nx * 0.45 + this.spread(1.6), 0.6 + this.r() * 1.2, vz * 0.25 + nz * 0.45 + this.spread(1.6), 0.8 + this.r() * 0.9, 0.3, 1.3 + 1.4 * k, 0.24 + 0.16 * k, i % 3 ? GRIT : STEAM, g, this.r());
   }
   private foot(e: Readonly<GameEvents['footstep']>): void {
-    const who = this.kit.s.entities.get(e.id); if (!who || e.speed < 5 || !this.near(who.position)) return; const { c, k } = this.dirt(e.surface), p = who.position, bx = -who.velocity.x * 0.12, bz = -who.velocity.z * 0.12;
+    const who = this.kit.s.entities.get(e.id); if (!who || nonNegative(e.speed) < 5 || !this.near(who.position)) return; const { c, k } = this.dirt(e.surface), p = who.position, bx = -finite(who.velocity.x, 0) * 0.12, bz = -finite(who.velocity.z, 0) * 0.12;
     for (let i = 0; i < 2; i++) this.puffs.add(p.x + this.spread(0.12), p.y + 0.05, p.z + this.spread(0.12), bx + this.spread(0.4), 0.25 + this.r() * 0.4, bz + this.spread(0.4), 0.35 + this.r() * 0.3, 0.07, 0.42, 0.3 * k, c, p.y, this.r());
   }
 
   /** The player's body: dust under skidding feet and a ring of it after a landing. */
   private runner(me: Readonly<EntityState>, dt: number): void {
     const c = this.kit.s.physics.character(me.id); if (!c || !this.near(me.position)) { this.shock = 0; return; }
-    const { c: tint, k } = this.dirt(c.surface), p = me.position, speed = Math.hypot(me.velocity.x, me.velocity.z), f = c.feel;
-    if (f.shock > this.shock + 1 && f.shock > 5) { const n = Math.round((6 + f.shock) * this.share); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + this.r(), s = 0.9 + f.shock * 0.12; this.puffs.add(p.x + Math.cos(a) * 0.18, p.y + 0.05, p.z + Math.sin(a) * 0.18, Math.cos(a) * s, 0.2 + this.r() * 0.3, Math.sin(a) * s, 0.45 + this.r() * 0.3, 0.1, 0.55, 0.36 * k, tint, p.y, this.r()); } }
-    this.shock = f.shock;
+    const { c: tint, k } = this.dirt(c.surface), p = me.position, speed = Math.hypot(finite(me.velocity.x, 0), finite(me.velocity.z, 0)), f = c.feel, landing = nonNegative(f.shock);
+    if (landing > this.shock + 1 && landing > 5) { const n = Math.round((6 + landing) * this.share); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + this.r(), s = 0.9 + landing * 0.12; this.puffs.add(p.x + Math.cos(a) * 0.18, p.y + 0.05, p.z + Math.sin(a) * 0.18, Math.cos(a) * s, 0.2 + this.r() * 0.3, Math.sin(a) * s, 0.45 + this.r() * 0.3, 0.1, 0.55, 0.36 * k, tint, p.y, this.r()); } }
+    this.shock = landing;
     if (!c.grounded || speed < 2 || (f.state !== 'slide' && me.downedS <= 0)) return;
-    this.owed += dt * 34 * this.share; for (; this.owed > 1; this.owed--) this.puffs.add(p.x + this.spread(0.2), p.y + 0.06, p.z + this.spread(0.2), me.velocity.x * 0.35 + this.spread(0.6), 0.3 + this.r() * 0.6, me.velocity.z * 0.35 + this.spread(0.6), 0.4 + this.r() * 0.4, 0.1, 0.7, 0.42 * k, tint, p.y, this.r());
+    this.owed = nonNegative(this.owed) + nonNegative(dt) * 34 * this.share; for (; this.owed > 1; this.owed--) this.puffs.add(p.x + this.spread(0.2), p.y + 0.06, p.z + this.spread(0.2), finite(me.velocity.x, 0) * 0.35 + this.spread(0.6), 0.3 + this.r() * 0.6, finite(me.velocity.z, 0) * 0.35 + this.spread(0.6), 0.4 + this.r() * 0.4, 0.1, 0.7, 0.42 * k, tint, p.y, this.r());
   }
   /** Rubber and smoke from every wheel that slips. */
   private wheels(id: EntityId, dt: number): void {
@@ -98,7 +101,7 @@ export class Fx {
     let spec = this.specs.get(v.archetype); if (!spec) this.specs.set(v.archetype, (spec = vehicleSpec(v.archetype as ArchetypeKey)));
     let trail = this.trails.get(id); if (!trail) this.trails.set(id, (trail = spec.wheels.map(() => ({ x: 0, y: 0, z: 0, on: false, owed: 0 }))));
     if (!this.near(v.position)) { for (const t of trail) t.on = false; return; }
-    const speed = Math.hypot(v.velocity.x, v.velocity.z), wide = spec.twoWheeler ? 0.05 : 0.1, heavy = Math.min(1.5, 0.8 + spec.massKg / 9000); this.q.setFromEuler(this.e.set(v.pitch, v.yaw, v.roll));
+    const speed = Math.hypot(finite(v.velocity.x, 0), finite(v.velocity.z, 0)), wide = spec.twoWheeler ? 0.05 : 0.1, heavy = Math.min(1.5, 0.8 + spec.massKg / 9000); this.q.setFromEuler(this.e.set(finite(v.pitch, 0), finite(v.yaw, 0), finite(v.roll, 0)));
     c.wheels.forEach((w, i) => {
       const t = trail![i]!; if (!w.contact || w.slip < RUBBER || speed < 1.5) { t.on = false; return; }
       const a = spec!.wheels[i]!.at, p = this.at.set(a.x, 0, a.z).applyQuaternion(this.q), x = v.position.x + p.x, y = v.position.y + p.y, z = v.position.z + p.z, soft = w.surface === 'dirt' || w.surface === 'grass', k = Math.min(1, (w.slip - RUBBER) / 0.45), wet = s.environment.wetness > 0.45;
@@ -116,18 +119,18 @@ export class Fx {
 
   /** Moves everything on by a frame. Works without a screen. */
   simulate(dt: number): void {
-    const { s } = this.kit, me = s.entities.get(s.entities.playerId); this.clock += dt;
-    if (me) { if (me.vehicle === null) this.runner(me, dt); else this.wheels(me.vehicle, dt); }
+    const { s } = this.kit, me = s.entities.get(s.entities.playerId), step = Math.min(0.1, nonNegative(dt)); this.clock = nonNegative(this.clock) + step;
+    if (me) { if (me.vehicle === null) this.runner(me, step); else this.wheels(me.vehicle, step); }
     for (const id of this.wrecks()) {
-      this.wheels(id, dt); const v = s.entities.get(id); if (!v || !this.near(v.position)) continue;
+      this.wheels(id, step); const v = s.entities.get(id); if (!v || !this.near(v.position)) continue;
       // Steam from under a crushed bonnet.
       let owed = (this.steam.get(id) ?? 0) + dt * 7 * this.share; const l = ARCHETYPES[v.archetype as ArchetypeKey]?.size[0] ?? 4; for (; owed > 1; owed--) this.puffs.add(v.position.x - Math.sin(v.yaw) * l * 0.4 + this.spread(0.4), v.position.y + 0.95, v.position.z - Math.cos(v.yaw) * l * 0.4 + this.spread(0.4), this.spread(0.25), 0.9 + this.r() * 0.5, this.spread(0.25), 1.5 + this.r(), 0.18, 1.1, 0.2, STEAM, v.position.y, this.r()); this.steam.set(id, owed);
     }
     for (const id of this.trails.keys()) if (!s.entities.get(id)) { this.trails.delete(id); this.steam.delete(id); }
-    this.puffs.step(dt, 1.7, -0.25, -1); this.sparks.step(dt, 0.7, 9.81, 0.35); this.chips.step(dt, 0.25, 9.81, 0.32);
+    this.puffs.step(step, 1.7, -0.25, -1); this.sparks.step(step, 0.7, 9.81, 0.35); this.chips.step(step, 0.25, 9.81, 0.32);
   }
   frame(c: FrameCtx): void {
-    const dt = Math.min(0.1, c.frameDt); this.simulate(dt); if (typeof document === 'undefined') return; if (!this.puffBatch) this.build();
+    const dt = Math.min(0.1, nonNegative(c.frameDt)); this.simulate(dt); if (typeof document === 'undefined') return; if (!this.puffBatch) this.build();
     this.now.value = this.clock; const env = this.kit.s.environment; this.day.value = 1 - 0.86 * env.night;
     this.sendPuffs(); this.sendSparks(); this.sendChips(); this.sendMarks();
   }
@@ -160,7 +163,7 @@ export class Fx {
     const f = (n: number): Float32Array => new Float32Array(n * 4); this.markBatch = this.batch(markMaterial(this.now), [this.m0, this.m1], 1); this.puffBatch = this.batch(puffMaterial(this.day), [f(PUFFS), f(PUFFS)], 4); this.sparkBatch = this.batch(sparkMaterial(), [f(SPARKS), f(SPARKS), f(SPARKS)], 5);
     const m = this.chipMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 0.45, metalness: 0.25 }), CHIPS); m.setColorAt(0, this.paint.setRGB(1, 1, 1)); m.castShadow = true; m.frustumCulled = false; m.count = 0; m.visible = false; this.root.add(m);
   }
-  reset(): void { this.puffs.clear(); this.sparks.clear(); this.chips.clear(); this.trails.clear(); this.steam.clear(); this.m1.fill(0); this.marks = this.sent = 0; this.shock = this.owed = 0; if (this.markBatch) for (const a of this.markBatch.parts) { a.clearUpdateRanges(); a.needsUpdate = true; } }
+  reset(): void { this.puffs.clear(); this.sparks.clear(); this.chips.clear(); this.trails.clear(); this.steam.clear(); this.m0.fill(0); this.m1.fill(0); this.marks = this.sent = 0; this.clock = this.shock = this.owed = 0; if (this.markBatch) for (const a of this.markBatch.parts) { a.clearUpdateRanges(); a.needsUpdate = true; } }
   dispose(): void { for (const f of this.off) f(); this.root.removeFromParent(); for (const b of [this.puffBatch, this.sparkBatch, this.markBatch]) if (b) { b.mesh.geometry.dispose(); (b.mesh.material as MeshBasicNodeMaterial).dispose(); } if (this.chipMesh) { this.chipMesh.geometry.dispose(); (this.chipMesh.material as MeshStandardMaterial).dispose(); this.chipMesh.dispose(); } }
 }
 

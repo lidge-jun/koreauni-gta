@@ -15,6 +15,7 @@ import { createStreet } from './street.ts';
 import type { Street } from './street.ts';
 
 const OWNER = 'beophu_district';
+export const DOOR_WALKER_KINDS = [EntityKind.Player, EntityKind.Ped, EntityKind.Pursuer, EntityKind.Animal] as const;
 /** For PLACE_BUILDING_IDS in src/contracts/place.ts. */
 export const BUILDING_IDS: readonly string[] = HOUSES.map((h) => h.building);
 /** Lanes behind the law school gate, 개운사길 and 안암로9가길: shop fronts, signs, terraces and everything that stands before the houses, a cafe and a diner to walk into. Register this module after 'physics' and 'city' in src/app/modules.ts. */
@@ -41,7 +42,7 @@ export const createModule: ModuleFactory = (s): GameModule => {
       },
       animate({ frameDt }) {
         const { x, z } = s.camera.position; lamps?.update(x, z, s.environment.night, frameDt);
-        for (const h of houses) { if (!h.house.door || distanceTo(h.house, x, z) > 40) continue; const people: { x: number; z: number }[] = []; for (const k of [EntityKind.Player, EntityKind.Ped]) for (const e of s.entities.all(k)) if (Math.abs(e.position.x - h.house.door.at[0]!) < 4 && Math.abs(e.position.z - h.house.door.at[1]!) < 4) people.push(e.position); h.animate(people, frameDt); }
+        for (const h of houses) { if (!h.house.door || distanceTo(h.house, x, z) > 40) continue; const people: { x: number; z: number }[] = []; for (const k of DOOR_WALKER_KINDS) for (const e of s.entities.all(k)) if (Math.abs(e.position.x - h.house.door.at[0]!) < 4 && Math.abs(e.position.z - h.house.door.at[1]!) < 4) people.push(e.position); h.animate(people, frameDt); }
       },
     },
     dispose() { street?.dispose(); for (const h of houses) h.dispose(); lamps?.dispose(); s.physics.removeOwner(OWNER); mats?.dispose(); street = null; houses = []; lamps = null; mats = null; },

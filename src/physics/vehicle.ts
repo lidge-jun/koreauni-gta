@@ -191,6 +191,9 @@ export class Vehicle implements VehicleController, Wreckable {
 
   tick(dt: number): void {
     const { body, spec, input } = this;
+    // Traffic cars are only made CCD-enabled while fast. The module may disable CCD on distant bodies, so keep the
+    // collision guarantee at the point where speed is known without paying the CCD cost for parked cars.
+    if (!body.isCcdEnabled() && Math.hypot(body.linvel().x, body.linvel().z) > 8) body.enableCcd(true);
     if (body.isSleeping()) {
       if (rotate(body.rotation(), v3(0, 1, 0)).y > 0.8) { this.speed = 0; this.rpm = approach(this.rpm, 0.12, dt); return; }
       body.wakeUp();
@@ -510,10 +513,10 @@ export class Vehicle implements VehicleController, Wreckable {
     const theirs = other.mass(), change = sub(body.linvel(), before), ratio = spec.massKg / Math.max(1, theirs);
     if (theirs < 15) return;
     // What the other one did before the step follows from the momentum that went over to it.
-    const otherAfter = other.linvel(), otherBefore = addScaled(otherAfter, change, ratio), arm = (b: RAPIER.RigidBody): Vec3 => cross(b.angvel(), sub(c.at, b.worldCom()));
+    const otherAfter = other.linvel(), otherBefore = addScaled(otherAfter, change, -ratio), arm = (b: RAPIER.RigidBody): Vec3 => cross(b.angvel(), sub(c.at, b.worldCom()));
     if (!snaps && book.claim(body.handle, other.handle)) {
       const n = normalize(v3(c.push.x, 0, c.push.z)), closing = -dot(sub(before, otherBefore), n), side = v3(-n.z, 0, n.x), slip = dot(sub(add(otherAfter, arm(other)), add(body.linvel(), arm(body))), side);
-      const { back, hook } = bumpImpulse(closing, slip, spec.massKg * blow, SOLVER_BOUNCE, spec.massKg, theirs), j = v3(n.x * back + side.x * hook, 0, n.z * back + side.z * hook), low = v3(c.at.x, Math.min(c.at.y, body.worldCom().y), c.at.z), lower = v3(c.at.x, Math.min(c.at.y, other.worldCom().y), c.at.z);
+      const { back, hook } = bumpImpulse(closing, slip, c.pressed, SOLVER_BOUNCE, spec.massKg, theirs), j = v3(n.x * back + side.x * hook, 0, n.z * back + side.z * hook), low = v3(c.at.x, Math.min(c.at.y, body.worldCom().y), c.at.z), lower = v3(c.at.x, Math.min(c.at.y, other.worldCom().y), c.at.z);
       if (isFiniteVec(j)) { body.applyImpulseAtPoint(j, low, true); other.applyImpulseAtPoint(scale(j, -1), lower, true); }
     }
     if (!this.balance && !snaps) { const out = spinOut(at, push, blow, length(before), this.size); if (out && this.looseS < 0.2) this.swing(out.looseS, out.turn); }

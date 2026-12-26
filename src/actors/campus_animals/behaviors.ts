@@ -1,3 +1,4 @@
+import { interactionsOf } from '../hero_interactions/types.ts';
 import { EntityKind } from '../../contracts/entity.ts';
 import type { EntityId } from '../../contracts/entity.ts';
 import type { Services } from '../../contracts/loop.ts';
@@ -321,6 +322,7 @@ export class CampusAnimalsSim {
     dog.state = 'petted';
     dog.pettedS = 2.6;
     dog.petCount += 1;
+    interactionsOf(this.s)?.play('inspectPickup', dog.x, dog.z, 'pet');
     dog.interactCooldownS = this.dogCooldownS;
     dog.speed = 0;
     dog.wagRate = 12.5;

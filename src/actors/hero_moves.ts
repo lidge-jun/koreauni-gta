@@ -1,7 +1,8 @@
 import type { RideFeel } from '../contracts/physics.ts';
+import { supportLine } from './gait.ts';
 import { SEATS, ankles, level, setHip } from './moves.ts';
 import type { Bones, MoveSet, Seat } from './moves.ts';
-import { forwardKinematics, qmul, reach, sample, turnBone } from './pose.ts';
+import { forwardKinematics, qmul, reach, sample, setWorld, turnBone } from './pose.ts';
 import type { PoseData, Rig } from './pose.ts';
 
 /** What the player's body is asked to do beyond moving about. */
@@ -33,16 +34,74 @@ const smooth = (a: number, b: number, v: number): number => { const t = clamp((v
 const CROUCH = 0.36;
 export class HeroMoves {
   private readonly rig: Rig; private readonly set: MoveSet; private readonly b: Bones; private readonly p: PoseData; /** see ankles in moves.ts */ readonly up: number;
-  constructor(set: MoveSet, bones: Bones, pose: PoseData) { this.rig = set.rig; this.set = set; this.b = bones; this.p = pose; this.up = ankles(set.rig); }
+  private readonly walkZ: Float32Array; private readonly jogZ: Float32Array; private readonly sprintZ: Float32Array;
+  private readonly fingers = new Int16Array(30);
+  private readonly soles = [new Float32Array(4), new Float32Array(4)];
+  constructor(set: MoveSet, bones: Bones, pose: PoseData) {
+    this.rig = set.rig; this.set = set; this.b = bones; this.p = pose; this.up = ankles(set.rig);
+    this.walkZ = supportLine(set.rig, set.clips.walk);
+    this.jogZ = supportLine(set.rig, set.clips.jog);
+    this.sprintZ = supportLine(set.rig, set.clips.sprint);
+    let j = 0;
+    for (const side of ['l', 'r']) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
+      for (let i = 1; i <= 3; i++) this.fingers[j++] = set.rig.index.get(f + '_0' + i + '_' + side) ?? -1;
+    }
+  }
 
-  /** Metres of ground covered by one pair of steps at a speed. */
-  stride(speed: number): number { const s = this.set.stride, w = this.mix(speed); return s.walk * w[0] + s.jog * w[1] + s.sprint * w[2]; }
-  private mix(speed: number): readonly [number, number, number] { const run = smooth(1.9, 3.6, speed), fast = smooth(4.9, 6.8, speed); return [1 - run, run * (1 - fast), run * fast]; }
+  /** Metres per pair of steps. The two crossfades occupy disjoint speed ranges. */
+  private run(speed: number): number { return smooth(1.9, 3.6, speed); }
+  private fast(speed: number): number { return smooth(4.9, 6.8, speed); }
+  stride(speed: number): number {
+    const s = this.set.stride;
+    return s.walk + (s.jog - s.walk) * this.run(speed) + (s.sprint - s.jog) * this.fast(speed);
+  }
 
   foot(k: Beat, still: number): void {
-    const { rig, p, b } = this, { clips } = this.set, w = this.mix(k.speed); sample(p, clips.idle, (k.time / clips.idle.length) % 1);
-    if (still < 1) { const go = 1 - still; sample(p, clips.walk, k.phase, go); if (w[1] + w[2] > 0) sample(p, clips.jog, k.phase, (w[1] + w[2]) * go); if (w[2] > 0) sample(p, clips.sprint, k.phase, (w[2] / (w[1] + w[2])) * go); }
-    forwardKinematics(rig, p); this.swing(k, still); this.weight(k, still); if (k.skid > 0.02) this.brace(k.skid); if (k.slide > 0.02) this.slide(k, k.slide); this.head(k, 1 - k.slide * 0.5); this.breathe(k, still); this.act(k);
+    const { rig, p } = this, { clips } = this.set, run = this.run(k.speed), fast = this.fast(k.speed);
+    this.airTime = -1;
+    // Mix the two distance-matched takes first. There must be only one blend with idle.
+    if (still < 1) {
+      sample(p, run === 1 ? clips.jog : clips.walk, k.phase);
+      if (run > 0 && run < 1) sample(p, clips.jog, k.phase, run);
+      if (fast > 0) sample(p, clips.sprint, k.phase, fast);
+    }
+    if (still > 0) sample(p, clips.idle, (k.time / clips.idle.length) % 1, still);
+    forwardKinematics(rig, p);
+    const active = heroAction.move === 'none' && heroAction.guard <= 0.02 && k.slide <= 0.02;
+    if (active) this.targets(k, still, run, fast);
+    this.swing(k, still, active);
+    this.weight(k, still, active);
+    if (k.skid > 0.0001) this.brace(smooth(0, 1, k.skid));
+    if (k.slide > 0.02) this.slide(k, k.slide);
+    this.head(k, 1 - k.slide * 0.5);
+    this.breathe(k, still, active);
+    this.act(k);
+  }
+
+  /** Capture the sole BEFORE adding hip yaw/drive. The pinned point is the ball,
+   * not the ankle, so the heel can roll through toe-off without dragging the shoe. */
+  private targets(k: Beat, still: number, run: number, fast: number): void {
+    const { p, rig, b, keep } = this, stride = this.stride(k.speed);
+    const go = (1 - still) * (1 - k.skid) * (1 - k.crouch);
+    for (let i = 0; i < 2; i++) {
+      const leg = i ? b.r : b.l, foot = leg.foot * 3, ball = leg.ball * 3, j = i * 3;
+      const phase = (k.phase + i * 0.5) % 1;
+      const height = p.wt[ball + 1]! - rig.bindT[ball + 1]!;
+      const bearing = (1 - smooth(0.012, 0.065, height)) * go;
+      const centre = this.walkZ[i]! * (1 - run) + this.jogZ[i]! * (run - fast) + this.sprintZ[i]! * fast;
+      // Wrap the distance halfway through swing, never at a near-ground heel strike.
+      const offset = phase > 0.75 ? phase - 1.25 : phase - 0.25;
+      const error = centre - offset * stride - p.wt[ball + 2]!;
+      // The heel folds first, the knee passes the support leg later. Neither
+      // envelope overlaps the planted portion of the stride.
+      const kick = smooth(0.40, 0.61, phase) * (1 - smooth(0.61, 0.81, phase));
+      const drive = smooth(0.66, 0.85, phase) * (1 - smooth(0.85, 1, phase));
+      const lift = go * (0.25 * run + 0.75 * fast) * (1 - 0.24 * k.tired);
+      keep[j] = p.wt[foot]!;
+      keep[j + 1] = p.wt[foot + 1]! - Math.min(0, height) * bearing + (0.11 * kick + 0.065 * drive) * lift;
+      keep[j + 2] = p.wt[foot + 2]! + clamp(error, -0.065, 0.065) * bearing + 0.045 * drive * lift;
+      for (let n = 0; n < 4; n++) this.soles[i]![n] = p.wr[leg.foot * 4 + n]!;
+    }
   }
 
   // ---- blows, tackles, bumps and vaults
@@ -61,10 +120,18 @@ export class HeroMoves {
   /** Height of the shoulders. */ private get high(): number { return this.p.wt[this.b.l.upperarm * 3 + 1]!; }
   /** Closes the fingers of a hand. */
   private fist(side: 'l' | 'r', a: number): void {
-    const { rig, p } = this, q = this.curl; for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (const [i, much] of [[1, 1.2], [2, 1.5], [3, 1]] as const) { const b = rig.index.get(f + '_0' + i + '_' + side); if (b === undefined) continue; const g = (f === 'thumb' ? 0.45 : 1) * much * a; for (let j = 0; j < 4; j++) q[j] = p.r[b * 4 + j]!; q[4] = Math.sin(g / 2); q[7] = Math.cos(g / 2); qmul(p.r, b * 4, q, 0, q, 4); }
+    const { rig, p } = this, q = this.curl, from = side === 'l' ? 0 : 15;
+    for (let i = 0; i < 15; i++) {
+      const bone = this.fingers[from + i]!;
+      if (bone < 0) continue;
+      const much = i % 3 === 0 ? 1.2 : i % 3 === 1 ? 1.5 : 1;
+      const g = (i >= 12 ? 0.45 : 1) * much * a;
+      q[0] = Math.sin(g / 2); q[3] = Math.cos(g / 2);
+      qmul(p.r, bone * 4, p.r, bone * 4, q, 0);
+    }
     const h = this.b[side].hand; forwardKinematics(rig, p, h, rig.end[h]!);
   }
-  private readonly curl = new Float32Array(8);
+  private readonly curl = new Float32Array(4);
   /** Sinks and turns the hips while the feet stay where the walk has put them. */
   private crouch(down: number, ahead: number, turn = 0, tilt = 0, roll = 0): void {
     const { rig, p, b } = this, at = this.keep; [b.l, b.r].forEach((s, i) => { for (let j = 0; j < 3; j++) at[i * 3 + j] = p.wt[s.foot * 3 + j]!; }); const h = b.hip * 3; setHip(rig, p, p.wt[h]!, p.wt[h + 1]! - down, p.wt[h + 2]! + ahead); turnBone(rig, p, b.hip, 0, 1, 0, turn); turnBone(rig, p, b.hip, 1, 0, 0, tilt); turnBone(rig, p, b.hip, 0, 0, 1, roll); [b.l, b.r].forEach((s, i) => { reach(rig, p, s.thigh, s.calf, s.foot, at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!, i ? -0.18 : 0.18, 0.1, 1); });
@@ -115,40 +182,145 @@ export class HeroMoves {
     // The hand stays on the spot where it was put down until the body has gone past it.
     const hold = on * smooth(0.7, 0.45, handZ) * smooth(-0.62, -0.38, handZ), top = this.high; reach(rig, p, b.r.upperarm, b.r.lowerarm, b.r.hand, -0.24, handY + 0.03, handZ, -0.9, 0.1, -0.5, hold); reach(rig, p, b.l.upperarm, b.l.lowerarm, b.l.hand, 0.46, top + 0.08, 0.12, 1, -0.4, -0.5, on * 0.85);
   }
-  /** Arms and shoulders work against the legs, harder the faster it goes. Phase 0 has the left foot in front. */
-  private swing(k: Beat, still: number): void {
-    const { rig, p, b } = this, fast = smooth(4.2, 7, k.speed) * (1 - still) * (1 - k.skid) * (1 - k.slide); if (fast < 0.01) return; const c = Math.cos(k.phase * Math.PI * 2);
-    turnBone(rig, p, b.hip, 0, 1, 0, -c * 0.09 * fast); turnBone(rig, p, b.spine[1], 0, 1, 0, c * 0.20 * fast); turnBone(rig, p, b.neck, 0, 1, 0, -c * 0.11 * fast); for (const [s, x] of [[b.l, 1], [b.r, -1]] as const) turnBone(rig, p, s.upperarm, 1, 0, 0, x * c * 0.34 * fast);
+  /** Swing a segment toward a model-space direction, retaining its captured twist.
+   * Blending the arc also blends the elbow plane at the start of a skid. */
+  private aim(bone: number, end: number, x: number, y: number, z: number, weight: number): void {
+    const { rig, p } = this, a = bone * 3, e = end * 3, w = p.wt;
+    const ax = w[e]! - w[a]!, ay = w[e + 1]! - w[a + 1]!, az = w[e + 2]! - w[a + 2]!;
+    const nx = ay * z - az * y, ny = az * x - ax * z, nz = ax * y - ay * x;
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz), angle = Math.atan2(len, ax * x + ay * y + az * z);
+    if (len > 1e-6) turnBone(rig, p, bone, nx / len, ny / len, nz / len, angle * weight);
   }
-  /** Feet in front of the body, hips low and back, arms out: the run is stopped by the ground. */
+
+  /** Arms and shoulders work against the legs, harder the faster it goes. Phase 0 has the left foot in front. */
+  private swing(k: Beat, still: number, active: boolean): void {
+    const { rig, p, b } = this, go = (1 - still) * (1 - k.skid) * (1 - k.slide);
+    const fast = smooth(4.2, 7, k.speed) * go, run = this.run(k.speed) * go;
+    if (active ? go < 0.001 : fast < 0.01) return;
+    const c = Math.cos(k.phase * Math.PI * 2);
+    const yaw = active ? 0.036 * go + 0.041 * run + 0.055 * fast : 0.09 * fast;
+    const counter = active ? yaw + 0.045 * run + 0.085 * fast : 0.20 * fast;
+    turnBone(rig, p, b.hip, 0, 1, 0, -c * yaw);
+    turnBone(rig, p, b.spine[1], 0, 1, 0, c * counter);
+    turnBone(rig, p, b.neck, 0, 1, 0, -c * (counter - yaw));
+    for (let i = 0; i < 2; i++) {
+      const arm = i ? b.r : b.l, x = i ? -1 : 1;
+      if (!active) { turnBone(rig, p, arm.upperarm, 1, 0, 0, x * c * 0.34 * fast); continue; }
+      if (run === 0) continue;
+      // At the back of the stroke the elbow opens. On the return, the
+      // forearm folds in and the fist passes just inside the shoulder.
+      const stroke = -x * Math.cos((k.phase - 0.045) * Math.PI * 2);
+      const arc = -0.34 + 0.85 * stroke, forearm = arc + Math.PI / 2 + 0.13 * stroke;
+      const pump = 0.32 * run + 0.68 * fast;
+      this.aim(arm.upperarm, arm.lowerarm, x * 0.28, -Math.cos(arc), Math.sin(arc), pump);
+      this.aim(arm.lowerarm, arm.hand, -x * (0.10 + 0.21 * stroke), -Math.cos(forearm), Math.sin(forearm), pump);
+      this.fist(i ? 'r' : 'l', (0.12 * run + 0.34 * fast) * (1 - 0.10 * x * c));
+    }
+  }
+
+  /** The heel catches ahead of the hips. Keep the lead leg within reach as the chest rocks back. */
   private brace(a: number): void {
-    const { rig, p, b } = this, h = b.hip * 3, y = this.rig.bindT[h + 1]!, m = (v: number, to: number): number => v + (to - v) * a; setHip(rig, p, m(p.wt[h]!, 0), m(p.wt[h + 1]!, y - 0.17), m(p.wt[h + 2]!, -0.20)); turnBone(rig, p, b.hip, 0, 1, 0, -0.45 * a); turnBone(rig, p, b.spine[1], 1, 0, 0, 0.28 * a); turnBone(rig, p, b.neck, 0, 1, 0, 0.35 * a);
-    for (const [s, x] of [[b.l, 1], [b.r, -1]] as const) { reach(rig, p, s.thigh, s.calf, s.foot, x * 0.17, 0.09 + this.up, x > 0 ? 0.40 : 0.04, x * 0.4, 0.2, 1, a); level(rig, p, s.foot, a, x > 0 ? -0.18 : 0.1); reach(rig, p, s.upperarm, s.lowerarm, s.hand, x * 0.52, y + 0.20, x > 0 ? 0.10 : 0.24, x, -0.5, -0.6, a * 0.85); }
+    const { rig, p, b } = this, h = b.hip * 3, y = rig.bindT[h + 1]!;
+    setHip(rig, p, p.wt[h]! * (1 - a), p.wt[h + 1]! * (1 - a) + (y - 0.20) * a, p.wt[h + 2]! * (1 - a) - 0.14 * a);
+    turnBone(rig, p, b.hip, 0, 1, 0, -0.32 * a);
+    turnBone(rig, p, b.hip, 1, 0, 0, -0.30 * a);
+    turnBone(rig, p, b.spine[1], 1, 0, 0, -0.08 * a);
+    turnBone(rig, p, b.neck, 1, 0, 0, 0.22 * a);
+    turnBone(rig, p, b.neck, 0, 1, 0, 0.28 * a);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? b.r : b.l, x = i ? -1 : 1;
+      reach(rig, p, s.thigh, s.calf, s.foot, x * 0.16, rig.bindT[s.foot * 3 + 1]! + (i ? 0 : 0.01), i ? 0.04 : 0.40, x * 0.3, 0.2, 1, a);
+      level(rig, p, s.foot, a, i ? 0 : -0.14);
+      this.aim(s.upperarm, s.lowerarm, x * 0.68, -0.70, i ? 0.50 : 0.12, a);
+      this.aim(s.lowerarm, s.hand, x * 0.32, i ? 0.17 : -0.12, 1, a);
+    }
   }
   /** Down on one hip, the left leg out in front, the right one folded, a hand on the ground behind. */
   private slide(k: Beat, a: number): void {
-    const { rig, p, b } = this, h = b.hip * 3, y = this.rig.bindT[h + 1]!, m = (v: number, to: number): number => v + (to - v) * a, rough = 0.008 * Math.sin(k.time * 47); setHip(rig, p, m(p.wt[h]!, 0), m(p.wt[h + 1]!, 0.27 + rough), m(p.wt[h + 2]!, -0.12)); turnBone(rig, p, b.hip, 1, 0, 0, -0.62 * a); turnBone(rig, p, b.hip, 0, 0, 1, 0.20 * a); turnBone(rig, p, b.spine[1], 1, 0, 0, 0.22 * a); turnBone(rig, p, b.neck, 1, 0, 0, 0.32 * a);
+    const { rig, p, b } = this, h = b.hip * 3, y = rig.bindT[h + 1]!, rough = 0.008 * Math.sin(k.time * 47);
+    setHip(rig, p, p.wt[h]! * (1 - a), p.wt[h + 1]! * (1 - a) + (0.27 + rough) * a, p.wt[h + 2]! * (1 - a) - 0.12 * a); turnBone(rig, p, b.hip, 1, 0, 0, -0.62 * a); turnBone(rig, p, b.hip, 0, 0, 1, 0.20 * a); turnBone(rig, p, b.spine[1], 1, 0, 0, 0.22 * a); turnBone(rig, p, b.neck, 1, 0, 0, 0.32 * a);
     reach(rig, p, b.l.thigh, b.l.calf, b.l.foot, 0.10, 0.13 + this.up, 0.74, 0.1, 1, 0.3, a); level(rig, p, b.l.foot, a, -0.75); reach(rig, p, b.r.thigh, b.r.calf, b.r.foot, -0.16, 0.10 + this.up, 0.30, -0.5, 1, 0.5, a); level(rig, p, b.r.foot, a, -0.2);
     reach(rig, p, b.r.upperarm, b.r.lowerarm, b.r.hand, -0.36, 0.08, -0.46, -0.6, 0.4, -1, a * 0.95); reach(rig, p, b.l.upperarm, b.l.lowerarm, b.l.hand, 0.38, y * 0.72, 0.30, 1, -0.3, -0.4, a * 0.85);
   }
   /** Leaning into bends, leaning back to stop, and knees that take the load. */
-  private weight(k: Beat, still: number): void {
-    const { rig, p, b } = this, fwd = clamp(k.ahead * 0.013, -0.24, 0.24) + smooth(5, 7, k.speed) * 0.05 * (1 - k.skid), roll = clamp(Math.atan((k.turn * k.speed) / 9.81) * 0.72, -0.46, 0.46), brake = clamp(-k.ahead / 30, 0, 1) * smooth(0.4, 3, k.speed), sink = clamp(k.sink + brake * 0.055 + Math.abs(roll) * 0.05 + k.crouch * CROUCH, 0, 0.42);
-    // The whole body tips about the feet; the head stays level.
-    const feet = [b.l, b.r].map((s) => s.foot * 3), keep = this.keep; feet.forEach((f, i) => { keep[i * 3] = p.wt[f]!; keep[i * 3 + 1] = p.wt[f + 1]!; keep[i * 3 + 2] = p.wt[f + 2]!; });
-    const h = b.hip * 3, y = p.wt[h + 1]!; setHip(rig, p, p.wt[h]! + Math.sin(roll) * y, y * Math.cos(roll) - sink, p.wt[h + 2]! + Math.sin(fwd) * y - brake * 0.06);
-    turnBone(rig, p, b.hip, 0, 0, 1, -roll * 0.8); turnBone(rig, p, b.hip, 1, 0, 0, fwd * 0.7 + sink * 0.5); turnBone(rig, p, b.spine[1], 1, 0, 0, fwd * 0.4 + sink * 0.9); turnBone(rig, p, b.spine[2], 0, 1, 0, clamp(k.turn * 0.05, -0.22, 0.22)); turnBone(rig, p, b.neck, 0, 0, 1, roll * 0.55); turnBone(rig, p, b.neck, 1, 0, 0, -sink * 1.1 - fwd * 0.6);
-    if (still > 0.02 || sink > 0.01 || Math.abs(roll) > 0.02) [b.l, b.r].forEach((s, i) => { reach(rig, p, s.thigh, s.calf, s.foot, keep[i * 3]!, keep[i * 3 + 1]!, keep[i * 3 + 2]!, i ? -0.12 : 0.12, 0.1, 1); });
-    if (brake > 0.05) for (const [s, x] of [[b.l, 1], [b.r, -1]] as const) turnBone(rig, p, s.upperarm, 0, 0, 1, x * brake * 0.35);
+  private weight(k: Beat, still: number, active: boolean): void {
+    const { rig, p, b, keep } = this, h = b.hip * 3, y = p.wt[h + 1]!;
+    const brake = clamp(-k.ahead / 30, 0, 1) * smooth(0.4, 3, k.speed);
+    const drive = smooth(5, 7, k.speed) * (1 - k.skid);
+    const fwd = clamp(k.ahead * 0.013, -0.24, 0.24) + drive * (active ? 0.085 : 0.05);
+    // Both inputs are filtered in Hero.frame. Positive lateral acceleration points right.
+    const lateral = k.turn * k.speed - (active ? clamp(k.side, -12, 12) * 0.18 : 0);
+    const roll = clamp(Math.atan(lateral / 9.81) * 0.72, -0.46, 0.46);
+    const sink = clamp(k.sink + brake * 0.055 + Math.abs(roll) * 0.05 + k.crouch * CROUCH, active ? -0.018 : 0, 0.42);
+    // Authored attacks own their feet after the shoulder wind-up.
+    if (!active) for (let i = 0; i < 2; i++) {
+      const foot = (i ? b.r : b.l).foot * 3;
+      for (let j = 0; j < 3; j++) keep[i * 3 + j] = p.wt[foot + j]!;
+    }
+    const shift = active ? 0.55 : 1;
+    setHip(rig, p, p.wt[h]! + Math.sin(roll) * y, y * Math.cos(roll) - sink, p.wt[h + 2]! + Math.sin(fwd) * y * shift - brake * 0.06);
+    turnBone(rig, p, b.hip, 0, 0, 1, -roll * 0.8);
+    turnBone(rig, p, b.hip, 1, 0, 0, fwd * 0.7 + sink * 0.5 - (active ? brake * (1 - k.skid) * 0.21 : 0));
+    turnBone(rig, p, b.spine[1], 1, 0, 0, fwd * 0.4 + sink * 0.9);
+    turnBone(rig, p, b.spine[2], 0, 1, 0, clamp(k.turn * 0.05, -0.22, 0.22));
+    turnBone(rig, p, b.neck, 0, 0, 1, roll * 0.55);
+    turnBone(rig, p, b.neck, 1, 0, 0, -sink * 1.1 - fwd * 0.6);
+    if (active) turnBone(rig, p, b.neck, 0, 1, 0, clamp(k.turn * 0.075, -0.24, 0.24));
+    for (let i = 0; i < 2; i++) {
+      const s = i ? b.r : b.l, x = i ? -1 : 1, j = i * 3;
+      if (active || still > 0.02 || sink > 0.01 || Math.abs(roll) > 0.02) {
+        reach(rig, p, s.thigh, s.calf, s.foot, keep[j]!, keep[j + 1]!, keep[j + 2]!, x * 0.12, 0.1, 1);
+        if (active) setWorld(rig, p, s.foot, this.soles[i]!);
+      }
+      const balance = active ? brake * 0.35 + clamp(k.sink, 0, 0.25) * 1.9 : brake > 0.05 ? brake * 0.35 : 0;
+      turnBone(rig, p, s.upperarm, 0, 0, 1, x * balance);
+    }
   }
   private readonly keep = new Float64Array(6);
   head(k: Beat, weight: number): void { const { rig, p, b } = this, y = clamp(k.look, -1.15, 1.15) * weight, u = clamp(k.lookUp, -0.5, 0.45) * weight; turnBone(rig, p, b.spine[2], 0, 1, 0, y * 0.16); turnBone(rig, p, b.neck, 0, 1, 0, y * 0.34); turnBone(rig, p, b.head, 0, 1, 0, y * 0.38); turnBone(rig, p, b.head, 1, 0, 0, -u * 0.7); }
-  breathe(k: Beat, still: number): void { const { rig, p, b } = this, a = (0.010 + k.tired * 0.034) * (0.4 + still * 0.6), s = Math.sin(k.time * (1.5 + k.tired * 3.2) * Math.PI * 0.55); turnBone(rig, p, b.spine[2], 1, 0, 0, -a * s); turnBone(rig, p, b.neck, 1, 0, 0, a * s * 0.9); for (const [c, x] of [[b.l.clavicle, 1], [b.r.clavicle, -1]] as const) turnBone(rig, p, c, 0, 0, 1, x * a * s * 1.1); if (still > 0.5 && k.tired > 0.3) turnBone(rig, p, b.spine[1], 1, 0, 0, (k.tired - 0.3) * 0.35 * still); }
+  private breathAt = -1; private breathPhase = 0;
+  breathe(k: Beat, still: number, onFoot = false): void {
+    const { rig, p, b } = this, a = (0.010 + k.tired * 0.034) * (0.4 + still * 0.6);
+    const rate = (1.5 + k.tired * 3.2) * Math.PI * 0.55;
+    // Integrate frequency. Multiplying elapsed game time by changing fatigue
+    // makes breathing flicker after a few minutes of play.
+    if (onFoot) {
+      const dt = k.time - this.breathAt;
+      this.breathPhase = (this.breathPhase + clamp(dt, 0, 0.1) * rate) % (Math.PI * 2);
+      this.breathAt = k.time;
+    }
+    const s = Math.sin(onFoot ? this.breathPhase : k.time * rate);
+    turnBone(rig, p, b.spine[2], 1, 0, 0, -a * s);
+    turnBone(rig, p, b.neck, 1, 0, 0, a * s * 0.9);
+    turnBone(rig, p, b.l.clavicle, 0, 0, 1, a * s * 1.1);
+    turnBone(rig, p, b.r.clavicle, 0, 0, 1, -a * s * 1.1);
+    const slouch = onFoot ? smooth(0.1, 0.9, still) : still > 0.5 ? 1 : 0;
+    if (k.tired > 0.3) turnBone(rig, p, b.spine[1], 1, 0, 0, (k.tired - 0.3) * 0.35 * still * slouch);
+  }
 
-  /** Off the ground: knees come up while rising, legs reach for the ground while falling. */
+  private airTime = -1; private lead = 1;
+  /** Distance phase keeps advancing in flight. Pick a lead leg once per jump. */
   air(k: Beat): void {
-    const { rig, p, b } = this, { clips } = this.set; sample(p, clips.jog, 0.12 + (k.phase < 0.5 ? 0 : 0.5)); forwardKinematics(rig, p); const up = clamp(k.rise / 6, -1, 1), tuck = 0.30 * (1 - Math.max(0, -up)) + 0.05, h = b.hip * 3, y = this.rig.bindT[h + 1]!; setHip(rig, p, 0, y, 0.02); turnBone(rig, p, b.spine[0], 1, 0, 0, 0.14 + 0.1 * Math.max(0, -up)); const lead = k.phase < 0.5 ? 1 : -1;
-    for (const [s, x] of [[b.l, 1], [b.r, -1]] as const) { const front = x === lead ? 1 : -1; reach(rig, p, s.thigh, s.calf, s.foot, x * 0.10, 0.10 + this.up + tuck * (front > 0 ? 1.15 : 0.7), front * 0.26 * (1 + Math.min(0, up) * 0.6), x * 0.15, 0.25, 1); level(rig, p, s.foot, 1, front > 0 ? -0.1 : 0.55); const flap = 0.10 * Math.sin(k.time * 9 + x) * Math.max(0, -up); reach(rig, p, s.upperarm, s.lowerarm, s.hand, x * (0.42 + 0.12 * Math.max(0, -up)), y + 0.28 + 0.22 * Math.abs(up) + flap, -front * 0.22, x, -0.5, -0.6, 0.85); }
+    const { rig, p, b } = this, free = heroAction.move === 'none';
+    const side = k.phase < 0.5 ? 1 : -1;
+    if (this.airTime < 0 || k.airS < this.airTime) this.lead = side;
+    this.airTime = k.airS;
+    const lead = free ? this.lead : side;
+    sample(p, this.set.clips.jog, lead === 1 ? 0.12 : 0.62);
+    forwardKinematics(rig, p);
+    const up = clamp(k.rise / 6, -1, 1), fall = Math.max(0, -up), y = rig.bindT[b.hip * 3 + 1]!;
+    const lift = free ? Math.max(0, up) : 0;
+    const tuck = free ? (0.28 + 0.05 * lift) * (1 - smooth(0, 1, fall)) + 0.012 : 0.30 * (1 - fall) + 0.05;
+    setHip(rig, p, 0, y + lift * 0.045, 0.02);
+    turnBone(rig, p, b.spine[0], 1, 0, 0, 0.14 + 0.1 * fall - lift * 0.1);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? b.r : b.l, x = i ? -1 : 1, front = x === lead ? 1 : -1;
+      reach(rig, p, s.thigh, s.calf, s.foot, x * 0.10, 0.10 + this.up + tuck * (front > 0 ? 1.15 : 0.7), front * 0.26 * (1 - fall * 0.6), x * 0.15, 0.25, 1);
+      level(rig, p, s.foot, 1, (front > 0 ? -0.1 : 0.55) * (free ? 1 - fall : 1));
+      const flap = 0.10 * Math.sin(k.time * 9 + x) * fall;
+      const spread = free ? 0.54 - 0.16 * lift + 0.065 * fall : 0.42 + 0.12 * fall;
+      reach(rig, p, s.upperarm, s.lowerarm, s.hand, x * spread, y + 0.28 + 0.22 * Math.abs(up) + flap + lift * 0.10, -front * 0.22, x, -0.5, -0.6, 0.85);
+    }
     if (heroAction.move === 'vault') this.vault(); else if (heroAction.move !== 'none' && heroAction.move !== 'sweep') this.act(k);
     this.head(k, 0.7);
   }

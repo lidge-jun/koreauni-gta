@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import type { FrameCtx, GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
 import { wrapOffers } from '../anam_delivery_express/guards.ts';
 import type { Offers } from '../anam_delivery_express/guards.ts';
@@ -128,6 +129,7 @@ export class LostFoundController {
     if (!game || index < 0 || this.#near(PICK_RADIUS_M, this.mask) !== index || lostFoundBlockOf(this.#s, game) !== null) return null;
     const item = LOST_ITEMS[index]!, mask = this.mask | (1 << index), count = countOf(mask);
     game.g.progress[FOUND_KEY] = mask;
+    interactionsOf(this.#s)?.play('inspectPickup', item.x, item.z);
     const paid = this.#pay(game, item.reward, FIND_REASON), bonus = mask === ALL_FOUND ? this.#pay(game, COMPLETE_WON, COMPLETE_REASON) : 0;
     game.save();
     game.voice.toast(item.name + ' 주인 찾기 완료 (' + count + '/' + ITEM_TOTAL + ')', item.ownerReply + ' 사례금 ' + won(paid), 'good', FIND_TOAST_S);

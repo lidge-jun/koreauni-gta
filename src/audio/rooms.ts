@@ -2,7 +2,10 @@
 import type { PlaceDefinition } from '../contracts/place.ts';
 import type { Vec3 } from '../contracts/math.ts';
 import type { Services } from '../contracts/loop.ts';
-import type { FloorSpec } from '../contracts/world.ts';
+import { insideRing, project } from '../world/geometry.ts';
+import { isFiniteVec } from '../physics/vec.ts';
+import { safeClamp } from './polish/safe_param.ts';
+import type { FloorSpec, RoadInfo, WorldQuery } from '../contracts/world.ts';
 
 /** atrium: tall stone lobby; hall: corridors and exhibitions; lounge: people sit and talk; study: they sit and work. */
 export type Zone = 'atrium' | 'hall' | 'lounge' | 'study' | 'library' | 'cafe' | 'clinic' | 'rink';
@@ -41,7 +44,6 @@ const ZONES: Readonly<Record<string, readonly (readonly [RegExp, Zone])[]>> = {
 const shortName = (id: string): string => id.slice(id.lastIndexOf('.') + 1);
 export const zoneOf = (placeId: string, floorId: string): Zone => ZONES[placeId]?.find(([q]) => q.test(shortName(floorId)))?.[1] ?? 'hall';
 
-const within = (x: number, z: number, ring: readonly (readonly [number, number])[]): boolean => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [d, e] = ring[j]; if (b > z !== e > z && x < ((d - a) * (z - b)) / (e - b) + a) c = !c; } return c; };
 /** Steps between two walls or below the ceiling of a room are inside; steps in front of a door are not. */
 const LOW = 6;
 export const roofed = (p: Pick<PlaceDefinition, 'floors'>, f: FloorSpec): boolean => f.surface === 'indoor' || f.surface === 'ice' || (f.surface === 'stairs' && (f.ceilingY - f.y < LOW || p.floors.some((q) => q.surface === 'indoor' && Math.abs(q.ceilingY - f.ceilingY) < 0.01)));
@@ -52,20 +54,52 @@ export function shutAt(p: Pick<PlaceDefinition, 'anchors'>, at: Vec3): number {
   let d = Infinity; for (const a of p.anchors) if (a.kind === 'door' && Math.abs(a.position.y - at.y) < 2.5) d = Math.min(d, Math.hypot(a.position.x - at.x, a.position.z - at.z)); return 1 - 0.4 * Math.max(0, 1 - d / 9);
 }
 /** Tone and level of everything outside for ears behind walls. */
-export const muffle = (shut: number): { hz: number; gain: number } => ({ hz: 20000 * (420 / 20000) ** shut, gain: 1 - 0.62 * shut });
+export const muffle = (shut: number): { hz: number; gain: number } => {
+  const v = safeClamp(shut, 0, 1);
+  return { hz: 20000 * (420 / 20000) ** v, gain: 1 - 0.62 * v };
+};
+
+// The ambient layers also use Rooms with only a ground query.
+interface RoomServices {
+  readonly world: Pick<WorldQuery, 'ground'> & Partial<Pick<WorldQuery, 'roads' | 'terrainHeight'>>;
+  readonly places: Services['places'];
+}
 
 export class Rooms {
   now: Room | null = null; /** 0 under the open sky, up to 1 deep inside */ shut = 0;
-  private readonly s: Pick<Services, 'world' | 'places'>; private wait = 0;
-  constructor(s: Pick<Services, 'world' | 'places'>) { this.s = s; }
+  private readonly s: RoomServices; private wait = 0;
+  #tunnels?: readonly RoadInfo[];
+  constructor(s: RoomServices) { this.s = s; }
+  /** Tunnel paths in the map have surface heights. Only use their footprint
+   * below ground, and let registered floors (including the subway) win. */
+  #tunnel(p: Vec3): Room | null {
+    const { world } = this.s;
+    if (!world.roads || !world.terrainHeight || world.terrainHeight(p.x, p.z) - p.y < 2) return null;
+    this.#tunnels ??= world.roads.filter((road) => road.tunnel);
+    for (const { id, width, points } of this.#tunnels) {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i], u = project(p.x, p.z, a.x, a.z, b.x, b.z);
+        if (Math.hypot(p.x - a.x - (b.x - a.x) * u, p.z - a.z - (b.z - a.z) * u) <= width / 2)
+          return { placeId: 'tunnel.' + id, floorId: id, zone: 'hall' };
+      }
+    }
+    return null;
+  }
   at(p: Vec3): Room | null {
-    const g = this.s.world.ground(p.x, p.z, p.y); if (!g || g.placeId === null) return null; const place = this.s.places.get(g.placeId); if (!place) return null;
-    const f = place.floors.find((q) => Math.abs(q.y - g.y) < 1e-3 && within(p.x, p.z, q.ring)); return f && roofed(place, f) ? { placeId: place.id, floorId: f.id, zone: zoneOf(place.id, f.id) } : null;
+    if (!isFiniteVec(p)) return null;
+    const g = this.s.world.ground(p.x, p.z, p.y);
+    if (!g) return this.#tunnel(p);
+    if (g.placeId === null) return null;
+    const place = this.s.places.get(g.placeId); if (!place) return null;
+    const f = place.floors.find((q) => Math.abs(q.y - g.y) < 1e-3 && p.y < q.ceilingY && insideRing(p.x, p.z, q.ring)); return f && roofed(place, f) ? { placeId: place.id, floorId: f.id, zone: zoneOf(place.id, f.id) } : null;
   }
   /** True for a sound that has to come through the walls of the room the player is in. */
   elsewhere(p: Vec3): boolean { return this.now === null || this.at(p)?.placeId !== this.now.placeId; }
   update(p: Vec3, dt: number): void {
-    if ((this.wait -= dt) > 0) return; this.wait = 0.12; this.now = this.at(p); this.shut = this.now ? shutAt(this.s.places.get(this.now.placeId)!, p) : 0;
+    if ((this.wait -= dt) > 0 || !isFiniteVec(p)) return;
+    this.wait = 0.12; this.now = this.at(p);
+    const place = this.now && this.s.places.get(this.now.placeId);
+    this.shut = place ? shutAt(place, p) : this.now ? 1 : 0;
   }
   reset(): void { this.wait = 0; this.now = null; this.shut = 0; }
 }

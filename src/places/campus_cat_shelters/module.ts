@@ -5,6 +5,7 @@
  * Register between campusClubFair and weatherLife in src/app/modules.ts, see patches/w20_campus_cat_shelters_wiring.patch. The prompt depends
  * on that place: src/gameplay and the places before it write the prompt of a tick first, and this module only fills what is still empty.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { OVERLAYS } from '../../actors/campus_banter/neighbours.ts';
 import { cue } from '../../audio/cues.ts';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
@@ -117,6 +118,7 @@ export function createCampusCatShelters(s: Services, options: CampusCatSheltersO
     // Who else owns the prompt also owns the key.
     if (!pressed || !game || !near || mine === null || s.hud.prompt !== mine) return;
     const result = care(game, near);
+    interactionsOf(s)?.play('inspectPickup', near.x, near.z, 'pet');
     system.setFull(result.mask);
     card.show(cardFor(near, result, game.g.progress.day));
     cue('page');

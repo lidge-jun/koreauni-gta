@@ -41,11 +41,13 @@ import { createModule as anamCafePatios } from '../places/anam_cafe_patios/modul
 import { createModule as campusHistoryWalk } from '../places/campus_history_walk/module.ts';
 import { createModule as campusPhotoFrames } from '../places/campus_photo_frames/module.ts';
 import { createModule as kuCollegeMonoliths } from '../places/ku_college_monoliths/module.ts';
+import { createModule as kuCampusWayfinding } from '../places/ku_campus_wayfinding/module.ts';
 import { createModule as kuCeremonialFlags } from '../places/ku_ceremonial_flags/module.ts';
 import { createModule as skylineCraft } from '../places/skyline_craft/module.ts';
 import { createModule as anamRooftopSigns } from '../places/anam_rooftop_signs/module.ts';
 import { createModule as anamAlleyCraft } from '../places/anam_alley_craft/module.ts';
 import { createModule as anamNightLanterns } from '../places/anam_night_lanterns/module.ts';
+import { createModule as anamAlleyStringLights } from '../places/anam_alley_string_lights/module.ts';
 import { createModule as anamBusShelters } from '../places/anam_bus_shelters/module.ts';
 import { createModule as campusTransit } from '../places/campus_transit/module.ts';
 import { createModule as roadCraft } from '../places/road_craft/module.ts';
@@ -65,10 +67,14 @@ import { createModule as kuSignatureProps } from '../places/ku_signature_props/m
 import { createModule as anamV4PropsB2 } from '../places/anam_v4_props_b2/module.ts';
 import { createModule as kuPlazaPropsB4 } from '../places/ku_plaza_props_b4/module.ts';
 import { createModule as kuCampusPropsB5 } from '../places/ku_campus_props_b5/module.ts';
+import { createModule as kuCampusPropsB8 } from '../places/ku_campus_props_b8/module.ts';
 import { createModule as kuHeroProps } from '../places/ku_hero_props/module.ts';
+import { createModule as kuCampusPropsB7 } from '../places/ku_campus_props_b7/module.ts';
+import { createModule as kuCampusPropsB6 } from '../places/ku_campus_props_b6/module.ts';
 import { createModule as medice } from '../places/medice/module.ts';
 import { createModule as hospitalDistrict } from '../places/hospital_district/module.ts';
 import { createModule as campusTerraces } from '../places/campus_terraces/module.ts';
+import { createModule as kuCampusPavilions } from '../places/ku_campus_pavilions/module.ts';
 import { createModule as campusSportsCraft } from '../places/campus_sports_craft/module.ts';
 import { createModule as anamStreetBanners } from '../places/anam_street_banners/module.ts';
 import { createModule as anamStreetMurals } from '../places/anam_street_murals/module.ts';
@@ -91,6 +97,8 @@ import { createModule as worldInteractions } from '../gameplay/world_interaction
 import { createModule as npcInteractions } from '../gameplay/npc_interactions/module.ts';
 import { createModule as anamSpeedTraps } from '../gameplay/anam_speed_traps/module.ts';
 import { createModule as anamDriftZones } from '../gameplay/anam_drift_zones/module.ts';
+import { createModule as anamStuntJumps } from '../gameplay/anam_stunt_jumps/module.ts';
+import { createModule as anamStreetCircuits } from '../gameplay/anam_street_circuits/module.ts';
 import { createModule as photoChallenge } from '../gameplay/photo_challenge/module.ts';
 import { createModule as tigerBadges } from '../gameplay/tiger_badges/module.ts';
 import { createModule as campusCodex } from '../gameplay/campus_codex/module.ts';
@@ -102,10 +110,11 @@ import { createModule as anamDeliveryExpress } from '../gameplay/anam_delivery_e
 import { createModule as anamTaxiDispatch } from '../gameplay/anam_taxi_dispatch/module.ts';
 import { createModule as campusHiddenTigers } from '../gameplay/campus_hidden_tigers/module.ts';
 import { createModule as campusLostAndFound } from '../gameplay/campus_lost_and_found/module.ts';
+import { createModule as stuckRecovery } from '../gameplay/stuck_recovery/index.ts';
 import { createModule as ui } from '../ui/module.ts';
 import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
 
 const sim = createSimModule();
 
 /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, anamDriftZones, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusRunningClub, campusQuiz, anamDeliveryExpress, anamTaxiDispatch, campusHiddenTigers, campusLostAndFound, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, campusAutumnCarpet, scienceBeophuCraft, landmarkCraft, anamSubwayCraft, campusMonuments, campusArtSculptures, campusBoards, campusPosterPillars, anamFoodStalls, nightCampus, kuNightFacadeUplights, campusFestival, campusClubFair, campusCatShelters, weatherLife, campusBikeStations, campusClocks, campusBusking, beophuDistrict, anamCafePatios, campusHistoryWalk, campusPhotoFrames, kuCollegeMonoliths, kuCeremonialFlags, skylineCraft, anamRooftopSigns, anamAlleyCraft, anamNightLanterns, anamBusShelters, campusTransit, roadCraft, anamSmartCrosswalks, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, campusSportsCraft, anamStreetBanners, anamStreetMurals, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, kuSignatureProps, anamV4PropsB2, kuPlazaPropsB4, kuCampusPropsB5, kuHeroProps, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx, campusLifeSfx];
+export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, anamDriftZones, anamStreetCircuits, anamStuntJumps, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusRunningClub, campusQuiz, anamDeliveryExpress, anamTaxiDispatch, campusHiddenTigers, campusLostAndFound, stuckRecovery, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, campusAutumnCarpet, scienceBeophuCraft, landmarkCraft, anamSubwayCraft, campusMonuments, campusArtSculptures, campusBoards, campusPosterPillars, anamFoodStalls, nightCampus, kuNightFacadeUplights, campusFestival, campusClubFair, campusCatShelters, weatherLife, campusBikeStations, campusClocks, campusBusking, beophuDistrict, anamCafePatios, campusHistoryWalk, campusPhotoFrames, kuCollegeMonoliths, kuCampusWayfinding, kuCeremonialFlags, skylineCraft, anamRooftopSigns, anamAlleyCraft, anamNightLanterns, anamAlleyStringLights, anamBusShelters, campusTransit, roadCraft, anamSmartCrosswalks, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, kuCampusPavilions, campusSportsCraft, anamStreetBanners, anamStreetMurals, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, kuSignatureProps, anamV4PropsB2, kuPlazaPropsB4, kuCampusPropsB5, kuCampusPropsB8, kuHeroProps, kuCampusPropsB7, kuCampusPropsB6, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx, campusLifeSfx];

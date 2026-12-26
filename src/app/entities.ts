@@ -48,7 +48,7 @@ export function createEntityStore(): ManagedEntityStore {
     return grid;
   };
 
-  return {
+  const store: ManagedEntityStore = {
     get playerId() { return player; },
     spawn(kind, init) {
       const i = free.pop() ?? next++;
@@ -67,33 +67,35 @@ export function createEntityStore(): ManagedEntityStore {
       if (!live.delete(id)) return;
       before.delete(id);
       grid = null;
-      if (indexOf(id) >= SIM_INDEX_LIMIT) free.push(indexOf(id));
+      // A slot that has used up its generations rests for good: the next id would be one that somebody may still remember.
+      const i = indexOf(id);
+      if (i >= SIM_INDEX_LIMIT && generations.get(i) !== 0xff) free.push(i);
       if (id === player) player = NO_ENTITY;
     },
     get(id) { return live.get(id) ?? null; },
     mutate(id, writer, fn) {
       const s = live.get(id);
       if (!s) return false;
-      if (writer === s.authority) { fn(s); grid = null; return true; }
+      if (writer === s.authority) { try { fn(s); } finally { grid = null; } return true; }
       const { x, y, z } = s.position, { yaw, pitch, roll } = s, vx = s.velocity.x, vy = s.velocity.y, vz = s.velocity.z;
-      fn(s);
-      if (s.position.x !== x || s.position.y !== y || s.position.z !== z || s.yaw !== yaw || s.pitch !== pitch || s.roll !== roll
-        || s.velocity.x !== vx || s.velocity.y !== vy || s.velocity.z !== vz) {
-        throw new Error(`${writer} moved entity ${id} (${s.archetype}), which belongs to ${s.authority}`);
+      let moved = false;
+      try { fn(s); } finally {
+        moved = s.position.x !== x || s.position.y !== y || s.position.z !== z || s.yaw !== yaw || s.pitch !== pitch || s.roll !== roll
+          || s.velocity.x !== vx || s.velocity.y !== vy || s.velocity.z !== vz;
+        if (moved) { s.position = { x, y, z }; s.velocity = { x: vx, y: vy, z: vz }; s.yaw = yaw; s.pitch = pitch; s.roll = roll; }
       }
+      if (moved) throw new Error(`${writer} moved entity ${id} (${s.archetype}), which belongs to ${s.authority}`);
       return true;
     },
     setAuthority(id: EntityId, to: Authority) { const s = live.get(id); if (s) s.authority = to; },
     query(x, z, r, kinds, out) {
       out.length = 0;
-      const g = index(), r2 = r * r;
-      for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
-        for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
-          for (const id of g.get((i + 32768) * 65536 + j + 32768) ?? []) {
-            const s = live.get(id)!;
-            if (kinds.includes(s.kind) && (s.position.x - x) ** 2 + (s.position.z - z) ** 2 <= r2) out.push(id);
-          }
-        }
+      const r2 = r * r, i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+      const look = (s: Mutable): void => { if (kinds.includes(s.kind) && (s.position.x - x) ** 2 + (s.position.z - z) ** 2 <= r2) out.push(s.id); };
+      if (i1 >= i0 && j1 >= j0) {
+        // More squares than there is anybody to find: a search of the whole map would stand still among empty ones.
+        if ((i1 - i0 + 1) * (j1 - j0 + 1) > live.size) for (const s of live.values()) look(s);
+        else { const g = index(); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const id of g.get((i + 32768) * 65536 + j + 32768) ?? []) look(live.get(id)!); }
       }
       out.sort((a, b) => a - b);
       return out.length;
@@ -118,7 +120,8 @@ export function createEntityStore(): ManagedEntityStore {
         p.yaw = s.yaw; p.pitch = s.pitch; p.roll = s.roll;
       }
     },
-    clear() { live.clear(); before.clear(); free.length = 0; next = SIM_INDEX_LIMIT; generations.clear(); player = NO_ENTITY; grid = null; },
+    /** Takes everyone away one by one, so ids from before stay used: whoever still holds one finds nobody, and not someone new. */
+    clear() { for (const id of [...live.keys()]) store.despawn(id); },
     digest() {
       const f = new Float64Array(5), b = new Uint32Array(f.buffer);
       let h = 0;
@@ -131,4 +134,5 @@ export function createEntityStore(): ManagedEntityStore {
       return h;
     },
   };
+  return store;
 }

@@ -5,6 +5,7 @@
  * Register right after campusBoards in src/app/modules.ts, see patches/w13_anam_food_stalls_wiring.patch. The prompt depends on that
  * place: src/gameplay writes the prompt of a tick first, and the animals, which come later, leave a prompt alone that is already there.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { cue } from '../../audio/cues.ts';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
 import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
@@ -99,6 +100,7 @@ export function createAnamFoodStalls(s: Services): AnamFoodStallsModule {
         // Who else owns the prompt also owns the key.
         if (!game || !near || near !== offered || mine === null || s.hud.prompt !== mine || !s.input.pressed('interact')) return;
         last = taste(game, near);
+        if (last.paid) interactionsOf(s)?.play('kioskUse', near.x, near.z, 'counter');
         chewS = CHEW_S;
         if (!last.paid) cue('error');
         else cue(last.rewardWon > 0 ? 'receipt' : 'relief');

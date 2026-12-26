@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { gapTo } from '../kit.ts';
 import type { Interactable, Kit, Marker } from '../kit.ts';
 import { MONUMENTS } from './catalog.ts';
@@ -85,6 +86,7 @@ export class MonumentController {
   inspect(spot: MonumentSpot): { firstTime: boolean; found: number; completedAll: boolean } {
     const { kit } = this;
     this.cooldownS = COOLDOWN_S;
+    interactionsOf(kit.s)?.play('inspectPickup', spot.at[0] - Math.sin(spot.yaw) * 0.65, spot.at[1] - Math.cos(spot.yaw) * 0.65, 'plaque');
 
     const key = monumentKey(spot.id);
     const firstTime = (kit.g.progress[key] ?? 0) === 0;

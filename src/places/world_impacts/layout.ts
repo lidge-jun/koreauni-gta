@@ -111,7 +111,12 @@ export function ownThings(ix: CityIndex, city: Layout, keepOff: KeepOff): PropSp
       const pick = q(), seed = q(), keep = q() < 0.62; if (!keep || !shopNear(x, z)) continue; const nx = -dz * e, nz = dx * e; let off = -1;
       for (let w = r.width / 2 + 0.4; w < r.width / 2 + 7; w += 0.3) { const d = wallDistance(ix, x + nx * w, z + nz * w, 1.4); if (d <= 0.05) break; if (d < 1.15 && d > 0.5) { off = w; break; } } if (off < 0) continue;
       const px = x + nx * off, pz = z + nz * off, face = yawOf(-nx, -nz); if (onCampus(ix, px, pz) || nearCrossing(px, pz, 2.5)) continue;
-      if (pick < 0.42) { if (free(px, pz, 0.45, 0.3, 0.42)) put('aBoard', px, pz, face + (seed - 0.5) * 0.5, seed, 0.42); }
+      // Reuse a share of the single-board pitches: same reserved disc, same random stream and no change to any neighbour.
+      if (pick < 0.42) {
+        if (!free(px, pz, 0.45, 0.3, 0.42)) continue;
+        const kind = pick < 0.10 && ix.roadEdge(px, pz) >= 0.4 ? 'deliveryBox' : pick < 0.20 ? 'planterPot' : 'aBoard';
+        put(kind, px, pz, face + (seed - 0.5) * 0.5, seed, 0.42);
+      }
       else if (pick < 0.68) { if (free(px, pz, 0.5, 0.35, 0.45)) { put('table', px, pz, face, seed, 0.45); for (const s of [-1, 1]) { const cx = px + dx * s * 0.78, cz = pz + dz * s * 0.78; if (free(cx, cz, 0.28, 0.3, 0.3)) put('chair', cx, cz, yawOf(-dx * s, -dz * s) + (seed - 0.5) * 0.4, (seed * 7 + (s + 1) / 2) % 1, 0.28); } } }
       else if (pick < 0.88) { if (free(px, pz, 0.4, 0.3, 0.35)) put('trashBin', px, pz, face, seed, 0.38); }
       else if (free(px, pz, 0.3, 0.3, 0.35)) put('chair', px, pz, face, seed, 0.3);

@@ -55,7 +55,16 @@ export const SEATS: Readonly<Record<'ride' | 'stand' | 'straddle' | 'chair' | 'd
   drive: { hip: [0.52, 0], bend: -0.12, hands: [0.17, 0.885, 0.42], feet: [0.12, 0.16, 0.78], knees: 0.2, grip: 1.3 },
 };
 /** Points the fingers of a hand along a direction in model space. */
-function aim(rig: Rig, p: PoseData, h: number, x: number, y: number, z: number): void { const c = h + 1, w = p.wt, ax = w[c * 3]! - w[h * 3]!, ay = w[c * 3 + 1]! - w[h * 3 + 1]!, az = w[c * 3 + 2]! - w[h * 3 + 2]!, la = Math.hypot(ax, ay, az), l = Math.hypot(x, y, z), cx = (ay * z - az * y) / (la * l), cy = (az * x - ax * z) / (la * l), cz = (ax * y - ay * x) / (la * l), s = Math.hypot(cx, cy, cz), d = (ax * x + ay * y + az * z) / (la * l); if (s > 1e-4) turnBone(rig, p, h, cx / s, cy / s, cz / s, Math.atan2(s, d)); }
+function aim(rig: Rig, p: PoseData, h: number, x: number, y: number, z: number): void {
+  const c = h + 1, w = p.wt, ax = w[c * 3]! - w[h * 3]!, ay = w[c * 3 + 1]! - w[h * 3 + 1]!, az = w[c * 3 + 2]! - w[h * 3 + 2]!, la = Math.hypot(ax, ay, az), l = Math.hypot(x, y, z);
+  if (!(la > 1e-8) || !(l > 1e-8) || !Number.isFinite(la + l)) return;
+  const cx = (ay * z - az * y) / (la * l), cy = (az * x - ax * z) / (la * l), cz = (ax * y - ay * x) / (la * l), s = Math.hypot(cx, cy, cz), d = Math.min(1, Math.max(-1, (ax * x + ay * y + az * z) / (la * l)));
+  if (s > 1e-4) turnBone(rig, p, h, cx / s, cy / s, cz / s, Math.atan2(s, d)); else if (d < 0) {
+    if (Math.abs(ax) <= Math.abs(ay) && Math.abs(ax) <= Math.abs(az)) turnBone(rig, p, h, 0, -az / la, ay / la, Math.PI);
+    else if (Math.abs(ay) <= Math.abs(az)) turnBone(rig, p, h, -az / la, 0, ax / la, Math.PI);
+    else turnBone(rig, p, h, -ay / la, ax / la, 0, Math.PI);
+  }
+}
 /** How much higher the ankles of a body are than those of the people the seats were made for, whose soles lie 8.8 cm below, metres. */
 export const ankles = (rig: Rig): number => Math.max(0, rig.bindT[rig.index.get('foot_l')! * 3 + 1]! - 0.088);
 /** Puts a body on a seat. base is any sitting or standing pose already in p. */
@@ -96,10 +105,14 @@ export function buildMoves(rig: Rig, raw: SourceClips): MoveSet {
     reach(rig, p, b.r.upperarm, b.r.lowerarm, b.r.hand, x, y - 0.05, z, -0.55, -0.8, -0.2); grip(rig, p, 'r', 0.55); reach(rig, p, b.l.upperarm, b.l.lowerarm, b.l.hand, 0.05, y - 0.07 + 0.006 * wave(u, 5), z - 0.01, 0.6, -0.8, -0.2); grip(rig, p, 'l', 0.6); aim(rig, p, b.r.hand, 0.2, 0.85, 0.5); aim(rig, p, b.l.hand, -0.45, 0.75, 0.5);
   };
   const hold = (p: PoseData, u: number, k: number): void => { const [x, y, z] = chest(p, -0.16, -0.02 * tall, 0.23); reach(rig, p, b.r.upperarm, b.r.lowerarm, b.r.hand, x, y + 0.008 * k * wave(u, 2), z, -0.8, -0.8, -0.1); grip(rig, p, 'r', 1.25); aim(rig, p, b.r.hand, 0.75, 0.35, 0.55); };
-  const run = (p: PoseData, u: number): void => {
-    // Hands up around the head, face turned back over the shoulder.
-    turnBone(rig, p, b.spine[1], 1, 0, 0, 0.16); turnBone(rig, p, b.neck, 0, 1, 0, 0.35 * wave(u, 1, 0.1)); const h = b.head * 3;
-    for (const [s, x] of [[b.l, 1], [b.r, -1]] as const) reach(rig, p, s.upperarm, s.lowerarm, s.hand, p.wt[h]! + x * (0.17 + 0.03 * wave(u, 2, x * 0.2)), p.wt[h + 1]! + 0.10 + 0.05 * wave(u, 2, x * 0.13), p.wt[h + 2]! + 0.10, x, 0.1, -0.3, 0.92);
+  const run = (p: PoseData, u: number, power = 1): void => {
+    // A runner drives from the chest and pumps the elbows in opposite phases.
+    turnBone(rig, p, b.spine[0], 1, 0, 0, 0.08 * power); turnBone(rig, p, b.spine[1], 1, 0, 0, 0.14 * power); turnBone(rig, p, b.spine[2], 1, 0, 0, 0.05 * power);
+    turnBone(rig, p, b.neck, 0, 1, 0, 0.08 * power * wave(u, 1, 0.1));
+    for (const [s, x] of [[b.l, 1], [b.r, -1]] as const) {
+      const shoulder = s.clavicle * 3, pump = wave(u, 2, x > 0 ? 0 : 0.5), forward = 0.15 * power * pump;
+      reach(rig, p, s.upperarm, s.lowerarm, s.hand, p.wt[shoulder]! + x * (0.20 + 0.03 * power), p.wt[shoulder + 1]! - 0.20 + 0.08 * power * pump, p.wt[shoulder + 2]! + forward, x, 0.15, -0.35, 0.96);
+    }
   };
   const evade = (p: PoseData, u: number): void => {
     // Out of the way of a car: the chest leans back and turns away, both hands come up in front of it.
@@ -138,7 +151,12 @@ export function buildMoves(rig: Rig, raw: SourceClips): MoveSet {
   });
   const rise = derive(rig, 'rise', src.fall, 54, false, 1.8, () => {});
   { // Getting up: the fall backwards, slow at first, with a push from the ground in the middle.
-    const n = rig.names.length, p = createPose(rig); for (let f = 0; f < rise.frames; f++) { const u = f / (rise.frames - 1), e = u * u * (3 - 2 * u); sample(p, src.fall, 1 - e * 0.98); if (u > 0.75) { sample(p, src.idle, 0, (u - 0.75) * 4); } rise.r.set(p.r, f * n * 4); rise.hip.set(p.hip, f * 3); }
+    const n = rig.names.length, p = createPose(rig); for (let f = 0; f < rise.frames; f++) {
+      const u = f / (rise.frames - 1), e = u * u * (3 - 2 * u); sample(p, src.fall, 1 - e * 0.98); forwardKinematics(rig, p);
+      if (u > 0.28) { const push = Math.min(1, (u - 0.28) / 0.45); turnBone(rig, p, b.spine[0], 1, 0, 0, -0.18 * push); turnBone(rig, p, b.spine[1], 1, 0, 0, -0.14 * push); }
+      if (u > 0.72) { sample(p, src.idle, 0, (u - 0.72) / 0.28); forwardKinematics(rig, p); }
+      rise.r.set(p.r, f * n * 4); rise.hip.set(p.hip, f * 3);
+    }
   }
   const flat = derive(rig, 'lie', src.fall, 30, true, 2.6, () => {}); { const n = rig.names.length, p = createPose(rig); for (let f = 0; f < flat.frames; f++) { sample(p, src.fall, 1); forwardKinematics(rig, p); breathe(p, f / flat.frames, 1.8); flat.r.set(p.r, f * n * 4); flat.hip.set(p.hip, f * 3); } }
   const clips: Record<Move, Clip> = {
@@ -146,7 +164,7 @@ export function buildMoves(rig: Rig, raw: SourceClips): MoveSet {
     talk: like('talk', src.talk, (p) => stand(p)), talkB: like('talkB', src.talk, (p, u) => { stand(p); over(p, calm, u, maskOf(rig, [b.l.clavicle])); turnBone(rig, p, b.neck, 1, 0, 0, 0.12 * wave(u, 3) * wave(u, 1)); }), call: like('call', src.call, (p) => { stand(p); hang(p, b.l, 1); }), text: like('text', calm, (p, u) => { shift(p, u, 0.5); text(p, u); }, 120, 4),
     wait: like('wait', calm, (p, u) => { shift(p, u, 1.2); breathe(p, u * 2); }, 180, 6), umbrellaIdle: like('umbrellaIdle', calm, (p, u) => { shift(p, u, 0.5); hold(p, u, 0.3); }, 120, 4),
     walk: like('walk', stroll, () => {}), walkB: like('walkB', stroll, (p, u) => sway(p, u)), walkCall: like('walkCall', stroll, (p, u) => { over(p, src.call, u, up); }), walkText: like('walkText', stroll, text), umbrella: like('umbrella', stroll, (p, u) => hold(p, u, 1)),
-    jog: like('jog', src.jog, () => {}), sprint: like('sprint', src.sprint, () => {}), panic: like('panic', src.jog, run), dodge: like('dodge', src.jog, evade), cower: like('cower', calm, crouch, 60, 1.6),
+    jog: like('jog', src.jog, (p, u) => run(p, u, 0.55)), sprint: like('sprint', src.sprint, (p, u) => run(p, u, 1.05)), panic: like('panic', src.jog, (p, u) => run(p, u, 1.2)), dodge: like('dodge', src.jog, evade), cower: like('cower', calm, crouch, 60, 1.6),
     fall: derive(rig, 'fall', src.fall, src.fall.frames, false, src.fall.length, () => {}), lie: flat, rise, stagger: derive(rig, 'stagger', src.knock, src.knock.frames, false, src.knock.length, () => {}), sit: like('sit', src.sit, () => {}),
     drive: still('drive', 'drive', src.drive), ride: still('ride', 'ride', src.sit), stand: like('stand', calm, (p, u) => { seat(rig, b, p, SEATS.stand); breathe(p, u); reach(rig, p, b.l.thigh, b.l.calf, b.l.foot, 0.02, 0.2 + ankles(rig), 0.16, 0.15, 0, 1); level(rig, p, b.l.foot); reach(rig, p, b.r.thigh, b.r.calf, b.r.foot, -0.03, 0.2 + ankles(rig), -0.16, -0.25, 0, 1); level(rig, p, b.r.foot); }),
     straddle: still('straddle', 'straddle', src.sit), chair: still('chair', 'chair', src.sit), carry: like('carry', src.carry, () => {}),

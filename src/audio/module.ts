@@ -28,15 +28,32 @@ export const createModule: ModuleFactory = (s): GameModule => {
   let early: AudioContext | null = null;
   let rig: Rig | null = null, starting = false, crash = 0, cheerS = 0, hospital: { x: number; z: number } | null = null; const pressed = { megaphone: -99, roar: -99 }; let tickNow = 0, surge = 0, stroke = 0, swungAt = -99, rewardAt = -1;
 
-  const volumes = (m: Mixer): void => { const v = settings.now; m.volume('master', v.master); m.volume('music', v.music); m.volume('radio', v.music); m.volume('effects', v.effects); m.volume('ui', v.effects); m.volume('ambience', v.ambience); };
+  const volumes = (m: Mixer, initial = false): void => { const v = settings.now; m.volume('master', v.master, initial); m.volume('music', v.music, initial); m.volume('radio', v.music, initial); m.volume('effects', v.effects, initial); m.volume('ui', v.effects, initial); m.volume('ambience', v.ambience, initial); };
+  // Keep ownership from the first gesture through decoding, including tab changes.
+  const visibility = (): void => {
+    const ctx = rig?.ctx ?? (starting ? early : null);
+    if (!ctx || ctx.state === 'closed') return;
+    void (document.hidden ? ctx.suspend() : ctx.resume()).catch((e) => { if (ctx.state !== 'closed') fail(e); });
+  };
   const start = (): void => {
-    if (rig) { if (rig.ctx.state === 'suspended' && !document.hidden) void rig.ctx.resume(); return; } if (starting) return; starting = true;
-    const ctx = early ?? new AudioContext({ latencyHint: 'interactive' }), mix = new Mixer(ctx), lib = new Library(s.assets, ctx), rng = numbers(), stage: Stage = { s, mix, lib, fail, rng, shelter: new Shelter(s), rooms: new Rooms(s) }; early = null; void ctx.resume(); volumes(mix);
+    if (document.hidden) return;
+    if (rig || starting) { if ((rig?.ctx ?? early)?.state !== 'running') visibility(); return; }
+    starting = true;
+    const ctx = early ?? new AudioContext({ latencyHint: 'interactive' }), mix = new Mixer(ctx), lib = new Library(s.assets, ctx), rng = numbers(), stage: Stage = { s, mix, lib, fail, rng, shelter: new Shelter(s), rooms: new Rooms(s) };
+    early = ctx; visibility();
     lib.start(['shots', 'music_campus']).then(() => {
+      if (early !== ctx) return;
+      volumes(mix, true);
       const shots = new Shots(stage), loop = (id: string): Loop => new Loop(stage, id, 'effects', null);
       rig = { ctx, stage, shots, engine: new DriverEngine(stage), traffic: new Traffic(stage), score: new Score(stage), around: new Surroundings(stage, shots), piano: new Piano(stage), meter: new Float32Array(new ArrayBuffer(4096 * 4)), loops: { skid: loop('skid'), smooth: loop('roll_smooth'), rough: loop('roll_rough'), wet: loop('roll_wet'), wind: loop('wind'), horn: loop('horn_car'), hornScooter: loop('horn_scooter'), hornBus: loop('horn_bus'), cheer: new Loop(stage, 'cheer', 'ambience', null) } };
-      shots.prepare().then(() => stage.mix.prepare()).catch(fail); for (const id of ['horn_car', 'horn_scooter', 'skid', 'roll_smooth', 'wind', 'music_rush']) lib.get(id, fail);
-    }).catch(fail);
+      early = null; starting = false;
+      shots.prepare().then(() => { if (rig?.ctx === ctx) return stage.mix.prepare(); }).catch(fail); for (const id of ['horn_car', 'horn_scooter', 'skid', 'roll_smooth', 'wind', 'music_rush']) lib.get(id, fail);
+    }).catch((e) => {
+      if (early !== ctx) return;
+      early = null; starting = false;
+      void ctx.close().catch(fail);
+      fail(e);
+    });
   };
   const near = (x: number, z: number, d: number): boolean => { const p = s.entities.get(s.entities.playerId)?.position; return p !== undefined && Math.hypot(p.x - x, p.z - z) < d; };
   const place = (id: EntityId) => s.entities.get(id)?.position;
@@ -57,8 +74,8 @@ export const createModule: ModuleFactory = (s): GameModule => {
       s.events.on('crowd.startled', ({ at, radius }) => { if (!rig) return; if (near(at.x, at.z, 3)) { if (tickNow - pressed.megaphone < 10) { rig.shots.play('megaphone', { gain: 0.8 }); rig.stage.mix.hit(0.45, 0.7); } if (tickNow - pressed.roar < 10) { rig.shots.play('roar', { gain: 0.95 }); rig.shots.play('rumble', { gain: 0.8 }); rig.stage.mix.hit(0.7, 1.1); } } const ids: EntityId[] = []; if (s.entities.query(at.x, at.z, radius, [2], ids) > 2) rig.shots.play('gasp', { gain: 0.7, at, near: 9, delay: 0.25 }); }),
       s.events.on('vehicle.honked', ({ vehicle, at }) => { const v = s.entities.get(vehicle); if (!rig || vehicle === s.entities.get(s.entities.playerId)?.vehicle) return; const k = v ? kindOfEngine(v.archetype) : 'car', r = rig.stage.rng(); rig.shots.play(k === 'scooter' ? 'horn_scooter' : k === 'diesel' ? 'horn_bus' : 'horn_car', { gain: 0.75, at, near: 8, from: vehicle, length: 0.22 + r * 0.45 }); if (r > 0.7) rig.shots.play(k === 'scooter' ? 'horn_scooter' : k === 'diesel' ? 'horn_bus' : 'horn_car', { gain: 0.75, at, near: 8, from: vehicle, length: 0.3, delay: 0.75 }); }),
       s.events.on('mission.changed', ({ state }) => { if (state === 'completed') rewardAt = tickNow + 5; const ids: EntityId[] = [], p = s.entities.get(s.entities.playerId)?.position; if (state === 'completed' && p && s.entities.query(p.x, p.z, 30, [2], ids) >= 5) cheerS = 4; }), s.events.on('player.caught', () => { rig?.shots.play('ui_error', { bus: 'ui', gain: 0.8 }); }));
-    const wake = (): void => { start(); }, hidden = (): void => { if (rig) void (document.hidden ? rig.ctx.suspend() : rig.ctx.resume()); }; for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, wake, true); document.addEventListener('visibilitychange', hidden);
-    off.push(() => { for (const e of ['pointerdown', 'keydown'] as const) removeEventListener(e, wake, true); document.removeEventListener('visibilitychange', hidden); });
+    const wake = (): void => { start(); }; for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, wake, true); document.addEventListener('visibilitychange', visibility);
+    off.push(() => { for (const e of ['pointerdown', 'keydown'] as const) removeEventListener(e, wake, true); document.removeEventListener('visibilitychange', visibility); });
   };
 
   const record = (seconds: number): Promise<Heard> => new Promise((done, no) => {
@@ -69,8 +86,8 @@ export const createModule: ModuleFactory = (s): GameModule => {
   const stations = (): void => { const saved = s.save.read(); radioState.earn(saved.status === 'ok' ? saved.save.progress : {}); };
   const all = (): void => { if (!rig) throw new Error('the sound has not started'); const { shots, stage } = rig, at = { ...s.camera.position }; for (const n of ['megaphone', 'roar', 'rumble', 'slam', 'crash_heavy', 'glass', 'thump', 'hit', 'thunder', 'gasp', 'boost', 'horn_car', 'horn_bus']) shots.play(n, { gain: 1, at: n === 'crash_heavy' ? at : undefined, near: 9 }); for (const n of ['ui_money', 'ui_credit', 'ui_alarm', 'ui_punch', 'ui_miss', 'ui_snap', 'ui_press', 'ui_receipt', 'ui_stamp']) shots.play(n, { bus: 'ui', gain: 0.8 }); stage.mix.hit(0.7, 0.6); };
   const frame = (r: Rig, dt: number): void => {
-    const { ctx, stage: { mix }, loops } = r, cam = s.camera.matrixWorld.elements, l = ctx.listener, me = s.entities.get(s.entities.playerId), playing = s.hud.screen === 'playing' || s.hud.screen === 'phone' || s.hud.screen === 'result';
-    if (l.positionX) { l.positionX.value = cam[12]; l.positionY.value = cam[13]; l.positionZ.value = cam[14]; l.forwardX.value = -cam[8]; l.forwardY.value = -cam[9]; l.forwardZ.value = -cam[10]; l.upX.value = cam[4]; l.upY.value = cam[5]; l.upZ.value = cam[6]; } else { l.setPosition(cam[12], cam[13], cam[14]); l.setOrientation(-cam[8], -cam[9], -cam[10], cam[4], cam[5], cam[6]); }
+    const { ctx, stage: { mix }, loops } = r, me = s.entities.get(s.entities.playerId), playing = s.hud.screen === 'playing' || s.hud.screen === 'phone' || s.hud.screen === 'result';
+    mix.listen(s.camera.matrixWorld.elements);
     const v = me && me.vehicle !== null ? s.entities.get(me.vehicle) : null, c = v ? s.physics.vehicle(v.id) : null, kind = v ? kindOfEngine(v.archetype) : null, speed = me ? Math.hypot(me.velocity.x, me.velocity.y, me.velocity.z) : 0, wet = s.environment.wetness;
     r.engine.update(playing ? kind : null, c?.rpm ?? 0, playing ? Math.max(s.input.value('throttle'), c && c.speed < 0.5 ? s.input.value('brake') * 0.7 : 0) : 0, Math.abs(c?.speed ?? 0), dt);
     let slip = 0, loose = 0, touching = 0; if (c) for (const w of c.wheels) { if (!w.contact) continue; touching++; const soft = w.surface === 'grass' || w.surface === 'dirt'; if (soft) loose++; else slip = Math.max(slip, w.slip); } const roll = touching ? Math.min(1, Math.abs(c!.speed) / 22) : 0, off = touching ? loose / touching : 0, on = playing ? 1 : 0;
@@ -79,8 +96,10 @@ export const createModule: ModuleFactory = (s): GameModule => {
     // Blades bite once for every push, and a stored slide is let go with a rush.
     if (ride?.kind === 'skate' && ride.feel && on) { if (ride.feel.stride < stroke - 0.4 && ride.speed > 1) r.shots.play('step_ice', { gain: Math.min(0.9, 0.35 + ride.speed * 0.05) }); stroke = ride.feel.stride; } const push = c?.feel.surge ?? 0; if (push > surge + 0.25 && on) { r.shots.play('boost', { gain: 0.55 + push * 0.35, rate: 0.9 + push * 0.2 }); mix.hit(0.25, 0.2); } surge = push; loops.wet.set(on * roll * wet * (1 - off) * 0.7, 0.9 + roll * 0.3); loops.wind.set(on * Math.min(0.75, (speed / 28) ** 2 * (v ? 0.6 : 1.7)), 0.8 + Math.min(0.5, speed / 50));
     const horn = on && v && kind ? (s.input.value('horn') > 0.5 ? 0.6 : 0) : 0; loops.horn.set(kind === 'car' || kind === 'electric' ? horn : 0, 1, 20000, 0.012); loops.hornScooter.set(kind === 'scooter' ? horn : 0, 1, 20000, 0.012); loops.hornBus.set(kind === 'diesel' ? horn : 0, 1, 20000, 0.012);
-    cheerS = Math.max(0, cheerS - dt); loops.cheer.set(cheerS > 0 ? 0.6 : 0, 1, 20000, 0.4); r.traffic.update(me?.vehicle ?? null, wet, dt); r.around.update(v !== null && v.archetype !== 'tiger' && kind !== 'scooter' && kind !== 'electric', playing, tickNow, dt);
+    cheerS = Math.max(0, cheerS - dt); loops.cheer.set(cheerS > 0 ? 0.6 : 0, 1, 20000, 0.4);
     const { rooms } = r.stage; if (me) { rooms.update(me.position, dt); r.piano.update(me.position); } const room = rooms.now; mix.shelter(rooms.shut); mix.space(room ? ACOUSTICS[room.zone].space : null, room ? ACOUSTICS[room.zone].wet : 0); if (room?.placeId === 'hana_square' && room.zone === 'lounge') r.piano.prepare(); stats.room = room?.zone ?? 'none';
+    r.traffic.update(me?.vehicle ?? null, wet, dt);
+    r.around.update(v !== null && v.archetype !== 'tiger' && kind !== 'scooter' && kind !== 'electric', playing, tickNow, dt);
     const h = s.hud, talk = h.subtitle !== null && h.screen === 'playing', q = radioState.now, quiet = hospital !== null && near(hospital.x, hospital.z, 90);
     r.score.update({ screen: h.screen, warning: h.warning, timer: h.timer !== null, night: s.environment.night, driving: kind !== null && kind !== 'electric', station: q.station, onPhone: q.onPhone }, h.result, quiet, dt);
     const still = h.screen === 'paused' || h.screen === 'map'; mix.duck('music', window.__anamFmDj?.heard ? 0 : r.piano.playing ? 0.04 : still ? 0.35 : talk ? 0.42 : room?.zone === 'library' || room?.zone === 'study' ? 0.4 : 1, 0.35); mix.duck('radio', still ? 0.3 : talk ? 0.35 : 1, 0.35); mix.duck('ambience', still ? 0.3 : talk ? 0.65 : 1, 0.4); mix.duck('effects', still ? 0.12 : talk ? 0.75 : 1, 0.3);
@@ -89,11 +108,11 @@ export const createModule: ModuleFactory = (s): GameModule => {
   };
   return {
     name: 'audio',
-    async init() { if (typeof AudioContext !== 'undefined') { early = new AudioContext({ latencyHint: 'interactive' }); void early.suspend(); } const h = s.world.findByName('고려대학교 안암병원')[0]; if (h) { let x = 0, z = 0; for (const p of h.ring) { x += p[0] / h.ring.length; z += p[1] / h.ring.length; } hospital = { x, z }; } s.scene.userData.audioStats = stats; if (new URLSearchParams(location.search).get('test') === '1') window.__audio = { stats, record, all }; listen(); stations(); },
+    async init() { if (typeof AudioContext !== 'undefined') { early = new AudioContext({ latencyHint: 'interactive' }); void early.suspend().catch(fail); } const h = s.world.findByName('고려대학교 안암병원')[0]; if (h) { let x = 0, z = 0; for (const p of h.ring) { x += p[0] / h.ring.length; z += p[1] / h.ring.length; } hospital = { x, z }; } s.scene.userData.audioStats = stats; if (new URLSearchParams(location.search).get('test') === '1') window.__audio = { stats, record, all }; listen(); stations(); },
     tick: { input({ tick }) { tickNow = tick; if (s.input.pressed('megaphone')) pressed.megaphone = tick; if (s.input.pressed('roar')) pressed.roar = tick; if (tick === rewardAt) stations();
       const me = s.entities.get(s.entities.playerId); if (s.input.pressed('shove') && me && me.vehicle === null && me.downedS <= 0 && tick - swungAt > 32) { swungAt = tick; rig?.shots.play('swing', { gain: 0.55 }); } } },
     frame: { ui({ frameDt }) { if (failure) { const e = failure; failure = null; throw e instanceof Error ? e : new Error(String(e)); } if (!rig) return; const t = performance.now(); frame(rig, Math.min(0.1, frameDt)); stats.ms.push(performance.now() - t); if (stats.ms.length > 1200) stats.ms.splice(0, 600); } },
     reset() { rig?.piano.stop(0.1); rig?.stage.rooms.reset(); rewardAt = -1; surge = stroke = 0; swungAt = -99; stations(); },
-    dispose() { for (const f of off) f(); if (early) { void early.close(); early = null; } if (rig) { rig.engine.dispose(); rig.traffic.dispose(); rig.score.dispose(); rig.around.dispose(); rig.piano.dispose(); for (const l of Object.values(rig.loops)) l.dispose(); void rig.ctx.close(); rig = null; } },
+    dispose() { starting = false; for (const f of off.splice(0)) f(); if (early) { void early.close().catch(fail); early = null; } if (rig) { rig.shots.dispose(); rig.engine.dispose(); rig.traffic.dispose(); rig.score.dispose(); rig.around.dispose(); rig.piano.dispose(); for (const l of Object.values(rig.loops)) l.dispose(); void rig.ctx.close().catch(fail); rig = null; } },
   };
 };

@@ -6,6 +6,7 @@
  * Register right after missionBeacons and before ui in src/app/modules.ts, see patches/w15_campus_viewpoints_wiring.patch. The prompt
  * depends on that place: src/gameplay, the animals and the other places write the prompt of a tick first and keep it.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { Quaternion, Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
 import { cue } from '../../audio/cues.ts';
@@ -364,6 +365,7 @@ export function createCampusViewpoints(s: Services, options: CampusViewpointsOpt
         // Who else owns the prompt also owns the key.
         if (!game || !near || near !== offered || mine === null || s.hud.prompt !== mine || !pressed) return;
         start(game, near);
+        interactionsOf(s)?.play('photoPose');
       },
       resolve() {
         mine = null;

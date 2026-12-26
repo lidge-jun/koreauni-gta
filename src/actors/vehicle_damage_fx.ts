@@ -46,7 +46,8 @@ export interface Trace { seen: number; pops: number; scrape: number; owed: numbe
 export const createTrace = (): Trace => ({ seen: 0, pops: 0, scrape: -99, owed: 0, steam: 0, wheels: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, on: false, owed: 0 })) });
 export const resetTrace = (t: Trace): void => { t.seen = t.pops = t.owed = t.steam = 0; t.scrape = -99; for (const w of t.wheels) { w.on = false; w.owed = 0; } };
 /** How many sparks a blow of so many m/s throws, 20 to 60, and none for a touch. */
-export const sparksOf = (blow: number): number => (blow < 1.4 ? 0 : Math.round(20 + 40 * Math.min(1, severity(blow) * 1.25)));
+export const impactTier = (blow: number): 0 | 1 | 2 => blow < 1.4 ? 0 : blow < 6 ? 1 : 2;
+export const sparksOf = (blow: number): number => { const tier = impactTier(blow); return tier === 0 ? 0 : Math.round((tier === 1 ? 20 : 36) + (tier === 1 ? 16 : 24) * Math.min(1, severity(blow) * 1.25)); };
 type Place = (v: Visual, p: Readonly<{ x: number; y: number; z: number }>, out: Vector3) => Vector3;
 interface Batch { readonly mesh: Mesh; readonly parts: readonly InstancedBufferAttribute[]; readonly data: readonly Float32Array[] }
 
@@ -89,12 +90,12 @@ export class VehicleDamageFx {
   private turned(v: Visual, x: number, y: number, z: number): Vector3 { const s = Math.sin(v.yaw), k = Math.cos(v.yaw); return this.dir.set(x * k + z * s, y, z * k - x * s); }
 
   private burst(v: Visual, m: VehicleModel, i: Readonly<Impact>, paint: Rgb): void {
-    const p = this.world(v, i.x, Math.max(0.3, i.y), i.z), { x, y, z } = p, push = this.turned(v, i.px, i.py, i.pz), nx = push.x, nz = push.z, floor = v.y + 0.02, s = severity(i.blow), vx = v.vx, vz = v.vz;
+    const p = this.world(v, i.x, Math.max(0.3, i.y), i.z), { x, y, z } = p, push = this.turned(v, i.px, i.py, i.pz), nx = push.x, nz = push.z, floor = v.y + 0.02, s = severity(i.blow), tier = impactTier(i.blow), vx = v.vx, vz = v.vz;
     if (Math.hypot(x - this.last.x, z - this.last.z) > SAME_M || this.clock - this.last.t > SAME_S) {
       this.last.x = x; this.last.z = z; this.last.t = this.clock;
       // Mostly along the metal and back from what was hit: white hot at first, then orange.
       for (let n = sparksOf(i.blow); n > 0; n--) { const fast = 2.5 + this.r() * (5 + 9 * s), side = this.spread(1), white = this.r() < 0.35; this.sparks.add(x + this.spread(0.25), y + this.spread(0.15), z + this.spread(0.25), vx * 0.45 + (nx * 0.45 - nz * side) * fast, 0.8 + this.r() * fast * 0.6, vz * 0.45 + (nz * 0.45 + nx * side) * fast, 0.35 + this.r() * 0.7, 0.007 + this.r() * 0.005, 0.004, white ? [1, 0.93, 0.8] : [1, 0.5 + this.r() * 0.2, 0.13], white ? 9 : 5, floor, this.r()); }
-      if (i.blow > 2.5) for (let n = Math.round(3 + 9 * s); n > 0; n--) this.smoke.add(x + this.spread(0.4), y + this.spread(0.25), z + this.spread(0.4), vx * 0.25 + nx + this.spread(1.4), 0.5 + this.r(), vz * 0.25 + nz + this.spread(1.4), 0.7 + this.r() * 0.8, 0.22, 0.9 + 1.2 * s, DUST, 0.2 + 0.14 * s, floor, this.r());
+      if (tier > 0 && i.blow > 2.5) for (let n = Math.round(3 + 9 * s + (tier === 2 ? 5 * s : 0)); n > 0; n--) this.smoke.add(x + this.spread(0.4), y + this.spread(0.25), z + this.spread(0.4), vx * 0.25 + nx + this.spread(1.4), 0.5 + this.r(), vz * 0.25 + nz + this.spread(1.4), 0.7 + this.r() * 0.8, 0.22, 0.9 + 1.2 * s, DUST, 0.2 + 0.14 * s + (tier === 2 ? 0.08 : 0), floor, this.r());
     }
     const pieces = (n: number, c: Rgb, size: number, px: number, py: number, pz: number): void => { for (; n > 0; n--) { const fast = 1.2 + this.r() * (2 + 5 * s); this.shards.add(px + this.spread(0.18), py + this.spread(0.1), pz + this.spread(0.18), vx * 0.55 + nx * fast * 0.5 + this.spread(fast), 1.2 + this.r() * fast * 0.8, vz * 0.55 + nz * fast * 0.5 + this.spread(fast), 5 + this.r() * 5, size * (0.6 + this.r() * 0.9), 0, c, 1, floor, this.r()); } };
     if (i.blow > 2) { pieces(Math.round(3 + 9 * s), BLACK, 0.06, x, y, z); pieces(Math.round(2 + 7 * s), paint, 0.05, x, y, z); if (s > 0.35) pieces(Math.round(6 * s), STEEL, 0.05, x, y, z); }

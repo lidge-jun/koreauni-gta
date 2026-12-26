@@ -198,6 +198,7 @@ export class Hud {
   #rideKind: string | null = null;
   #gearNow: RideGear | null = null;
   #dmgNow: DamageLevel = 'none';
+  #radioActive: boolean | null = null;
   #keysOn: boolean | null = null;
   readonly punch = new Punch();
   readonly #strip = new KeyStrip();
@@ -339,7 +340,10 @@ export class Hud {
         this.#fmFreq.text(fm.frequency);
         this.#fmChan.text(fm.channel);
         this.#fm.flag('active', fm.active);
-        this.#fm.el.dataset.radioActive = String(fm.active);
+        if (fm.active !== this.#radioActive) {
+          this.#radioActive = fm.active;
+          this.#fm.el.dataset.radioActive = String(fm.active);
+        }
       }
     } else {
       this.#drift.show(false);
@@ -447,9 +451,10 @@ export class Hud {
     this.#sub.show(s !== null);
 
     const p = hud.prompt;
-    if (p === null || p.text !== this.#asked) {
+    const promptKey = p ? `${p.key}\u0000${p.text}` : null;
+    if (promptKey !== this.#asked) {
       const list = choices(p);
-      this.#asked = p?.text ?? null;
+      this.#asked = promptKey;
       if (list) this.#ask.el.replaceChildren(...list.map((c) => h('span', null, h('kbd', null, c.cap), c.text)));
       this.#ask.show(list !== null);
       this.#plain = list === null;
@@ -465,6 +470,15 @@ export class Hud {
   #receipts(list: HudState['toasts']): void {
     if (this.#notes.length && this.#notes[0]!.left <= 0) this.#notes = this.#notes.filter((n) => n.left > 0);
     if (list.length === 0 && this.#slips.size === 0 && this.#notes.length === 0) return;
+    const limit = this.#receiptLimit();
+    if (this.#slips.size > limit) {
+      const keep = new Set([...this.#slips.keys()].slice(-limit));
+      for (const [id, { el }] of this.#slips) {
+        if (keep.has(id)) continue;
+        this.#slips.delete(id);
+        el.remove?.();
+      }
+    }
     for (const [id, { el }] of this.#slips) {
       if (!list.some((t) => t.id === id) && !this.#notes.some((n) => n.id === id)) {
         this.#slips.delete(id);
@@ -477,7 +491,7 @@ export class Hud {
       }
     }
     for (const t of list) {
-      if (!this.#slips.has(t.id) && t.id !== this.#card) {
+      if (!this.#slips.has(t.id) && t.id !== this.#card && this.#slips.size < limit) {
         if (familyOf(t) !== null) {
           this.#card = t.id;
           continue;
@@ -487,7 +501,7 @@ export class Hud {
       }
     }
     for (const n of this.#notes) {
-      if (!this.#slips.has(n.id) && this.#slips.size < 3) {
+      if (!this.#slips.has(n.id) && this.#slips.size < limit) {
         this.#print(n.id, 'note', n.title, '새 글', n.body);
         cue('post');
       }
@@ -501,6 +515,12 @@ export class Hud {
     const from = freeSlot([...this.#slips.values()], height);
     el.style.bottom = `${from + 14}px`;
     this.#slips.set(id, { el, from, to: from + height });
+  }
+
+  #receiptLimit(): number {
+    if (typeof window === 'undefined') return 3;
+    if (window.innerWidth <= 720) return 1;
+    return window.innerHeight <= 740 ? 2 : 3;
   }
 
   /** Releases pending receipt timers, clears transient notices and detaches the HUD root. */

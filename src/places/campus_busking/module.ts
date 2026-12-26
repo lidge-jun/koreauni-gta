@@ -6,6 +6,7 @@
  * Register right behind campusClocks, before beophuDistrict, in src/app/modules.ts (see patches/w19_campus_busking_wiring.patch). The prompt
  * depends on that place: src/gameplay writes the prompt of a tick first, and everybody after it leaves alone what is already there.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { cue } from '../../audio/cues.ts';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
 import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
@@ -187,6 +188,7 @@ export function createCampusBusking(s: Services, options: CampusBuskingOptions =
         // Who else owns the prompt also owns the key.
         if (!game || !near || near !== offered || restS > 0 || mine === null || s.hud.prompt !== mine || !s.input.pressed('interact')) return;
         answer(game, near);
+        interactionsOf(s)?.play('waveGreet', near.x, near.z);
       },
       resolve() {
         mine = null;

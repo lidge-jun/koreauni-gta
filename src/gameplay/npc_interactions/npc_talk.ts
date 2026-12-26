@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { EntityKind, SIM_INDEX_LIMIT, indexOf } from '../../contracts/entity.ts';
 import type { EntityId, EntityState } from '../../contracts/entity.ts';
 import type { Services } from '../../contracts/loop.ts';
@@ -370,6 +371,7 @@ export class NpcTalkManager {
     const ctx = this.buildContextFor(npc, target.role, target.studentRank);
     const greeting = buildGreeting(ctx, this.rng);
     this.sessionCtx = ctx;
+    interactionsOf(this.s)?.talkTo(npc.id);
     this.session = {
       npcId: target.id,
       role: target.role,
@@ -423,6 +425,7 @@ export class NpcTalkManager {
       }
       const nextCtx: DialogueContext = { ...ctx, affinity: nextAff };
       const reply = buildGreetReply(nextCtx, this.rng);
+      interactionsOf(this.s)?.play('waveGreet');
       this.sessionCtx = nextCtx;
       this.session = {
         ...ses,
@@ -593,6 +596,7 @@ export class NpcTalkManager {
   }
 
   close(): void {
+    interactionsOf(this.s)?.talkTo(null);
     this.session = null;
     this.sessionCtx = null;
     this.pendingBorrowId = null;

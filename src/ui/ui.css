@@ -158,9 +158,10 @@
 .slip strong{font-weight:700}.slip header span{white-space:nowrap}
 .slip.bad header span{color:var(--crimson);font-weight:700}
 .slip.gone{opacity:0;transition:opacity .24s}
-/* Too little height for three slips: they queue. One without room wraps into a column outside the box and waits there as a whole. */
+/* Short viewports keep receipts in one column. Hud.ts queues the excess before it can leave the screen. */
 @media (max-height:900px) and (min-width:721px){
-  .hud:is(.riding,:has(.notice.on),:has(+ .verdict.on)) .tape,#ui:has(.pc-receipt.on,.ccx-card) .tape{display:flex;flex-flow:column-reverse wrap;align-content:flex-start;gap:8px;padding-bottom:14px}
+  .hud:has(.notice.on):not(:has(+ .verdict.on)) .tape{--high:max(calc(var(--gap) + 11em + var(--dock)),calc(var(--cards) + 10px))}
+  .hud:is(.riding,:has(.notice.on),:has(+ .verdict.on)) .tape,#ui:has(.pc-receipt.on,.ccx-card) .tape{display:flex;flex-flow:column nowrap;justify-content:flex-end;align-content:flex-start;gap:8px;padding-bottom:14px}
   .hud:is(.riding,:has(.notice.on),:has(+ .verdict.on)) .slip,#ui:has(.pc-receipt.on,.ccx-card) .slip{position:static;flex:none;width:100%}
 }
 @media (max-height:680px) and (min-width:721px){
@@ -374,7 +375,9 @@
   .hud>.tr{order:1;margin-bottom:max(calc(var(--dock) - .5em),calc(var(--cards) - var(--gap) - 2.3em))}
   .hud>.tc{order:2}.hud>.tl{order:3}.hud>.mid{order:4}.hud>.tape{order:5}.hud>.bc{order:6;gap:.5em}
   .hud :is(.todo,.hint,.time,.gauge,.notice,.punch,.echo,.ask,.prompt,.sub,.tips):not(.on){display:none}
-  .hud>.tape{flex:1 1 0;min-height:0;height:auto;margin-bottom:3em;padding:0;display:flex;flex-flow:column wrap;align-content:flex-start;gap:8px}
+  .hud>.tape{flex:0 0 auto;min-height:0;height:auto;margin-bottom:3em;padding:0;display:flex;flex-flow:column nowrap;align-content:flex-start;gap:8px}
+  .hud:has(.tape .slip)>.tr{margin-bottom:0}
+  .hud:has(.tape .slip)>.mid{display:none}
   .hud .slip{position:static;flex:none;width:100%}
   .hud>.br{width:calc(100vw - 2 * var(--gap) - 11.8em)}
   .tips{grid-template-columns:1fr}

@@ -12,7 +12,8 @@ import type { Services } from '../contracts/loop.ts';
 import type { CharacterController, VehicleController } from '../contracts/physics.ts';
 import { wrap } from './agents.ts';
 import type { Visual } from './agents.ts';
-import { HeroMoves } from './hero_moves.ts';
+import { HeroMoves, heroAction } from './hero_moves.ts';
+import { HeroInteractions } from './hero_interactions/index.ts';
 import type { Beat } from './hero_moves.ts';
 import { SEATS, bonesOf } from './moves.ts';
 import type { MoveSet } from './moves.ts';
@@ -40,6 +41,7 @@ export class Hero {
   private readonly beat: Beat = { speed: 0, phase: 0, time: 0, ahead: 0, side: 0, turn: 0, rise: 0, airS: 0, sink: 0, look: 0, lookUp: 0, tired: 0, feel: null, steer: 0, skid: 0, slide: 0, crouch: 0 };
   private state: State = 'foot'; private since = 9; private still = 1; private sinkV = 0; private fallS = 0; private tumble = 0; private tucked = 0; private shoveS = -1; private shoutS = 0; private staggerS = -1; private stopped = 1; private wasAir = false; private landed = 0; private stepPhase = 0; private doorS = 0; private ride: Visual | null = null; private readonly at = new Vector3(); private readonly p = new Vector3(); private readonly last = new Vector3(); private yaw = 0; private readonly off: (() => void)[];
   private calm = 0;
+  private readonly interactions: HeroInteractions;
   /** How far the lids are closed, 0 to 1. */
   get shut(): number { return this.closed; }
   private closed = 0;
@@ -54,8 +56,12 @@ export class Hero {
     model.traverse((o) => { if (o instanceof Mesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material as MeshStandardMaterial; if (fit) { const worn = studentMaterial(o, m); o.material = worn.material; this.lids.push(worn.lids); } else if (pictures) o.material = heroMaterial(o, m.name, pictures); else if (m.alphaTest > 0) m.alphaTest = 0.4; const at = o.morphTargetDictionary?.blink, on = o.morphTargetInfluences; if (at !== undefined && on) this.lids.push((shut) => { on[at] = shut; }); } });
     const found = new Map<string, Bone>(); model.traverse((o) => { if (o instanceof SkinnedMesh) for (const b of o.skeleton.bones) found.set(b.name, b); });
     const find = (n: string): Bone => { const b = found.get(n); if (!b) throw new Error('the player has no bone ' + n); return b; }; this.joints = fit ? fit.joints(find) : directJoints(set.rig, find); this.pose.r.set(set.rig.restR);
+    this.interactions = new HeroInteractions(s, set, this.root);
     const mine = (id: EntityId): boolean => id === s.entities.playerId;
-    this.off = [s.events.on('entity.damaged', (e) => { if (mine(e.target) && e.amount > 0) this.staggerS = 0; }), s.events.on('vehicle.entered', (e) => { if (mine(e.actor)) this.doorS = 0.9; }), s.events.on('vehicle.exited', (e) => { if (mine(e.actor)) this.doorS = 0.7; })];
+    this.off = [
+      s.events.on('place.entered', e => this.interactions.passage(e.placeId)),
+      s.events.on('place.left', e => this.interactions.passage(e.placeId)),
+      s.events.on('entity.damaged', (e) => { if (mine(e.target) && e.amount > 0) this.staggerS = 0; }), s.events.on('vehicle.entered', (e) => { if (mine(e.actor)) this.doorS = 0.9; }), s.events.on('vehicle.exited', (e) => { if (mine(e.actor)) this.doorS = 0.7; })];
   }
 
   /** Footsteps are game events, so they are counted per tick and not per picture. */
@@ -111,6 +117,9 @@ export class Hero {
     if (w < 1) for (let j = 0; j < 3; j++) pose.hip[j] = from.hip[j]! + (pose.hip[j]! - from.hip[j]!) * w;
     // Getting in and out is a short path of the whole body, with a small hop onto two wheels.
     if (w < 1 && (rv || this.doorS > 0) && this.fromAt.distanceTo(at) < 4) { const hop = Math.sin(w * Math.PI) * (state === 'bike' || state === 'mount' ? 0.16 : 0.03); at.lerpVectors(this.fromAt, at, w); at.y += hop; yaw = this.fromYaw + wrap(yaw - this.fromYaw) * w; pitch *= w; roll *= w; }
+    const blocked = this.staggerS >= 0 || this.shoveS >= 0 || this.shoutS > 0 || heroAction.move !== 'none' || heroAction.guard > 0.1 ||
+      this.beat.skid + this.beat.slide + this.beat.crouch > 0.1 || this.beat.airS > 0 || Boolean(this.s.input?.pressed?.('jump'));
+    yaw = this.interactions.apply(pose, at, yaw, dt, v.speed, state, t, blocked);
     root.position.copy(at); root.rotation.set(-pitch + this.tumbleAngle(state), yaw + Math.PI, -roll); if (state === 'down' && this.tucked > 0.01) this.pivot(at); this.last.copy(at); this.yaw = yaw;
     this.joints.write(pose);
   }
@@ -128,6 +137,6 @@ export class Hero {
     const { root, tucked: a } = this, y = this.pose.wt[HIP * 3 + 1]! - 0.03; this.p.set(0, y, 0.14 * a).applyQuaternion(root.quaternion); root.position.set(at.x - this.p.x, at.y + y + (TUCK_R + this.moves.up - y) * a - this.p.y, at.z - this.p.z);
   }
   private tumbleAngle(state: State): number { return state === 'down' ? this.tumble : 0; }
-  reset(): void { this.state = 'foot'; this.since = 9; this.beat.skid = this.beat.slide = this.beat.crouch = 0; this.beat.sink = 0; this.sinkV = 0; this.shoveS = -1; this.staggerS = -1; this.shoutS = 0; this.ride = null; }
-  dispose(): void { for (const f of this.off) f(); this.root.removeFromParent(); }
+  reset(): void { this.interactions.reset(); this.state = 'foot'; this.since = 9; this.beat.skid = this.beat.slide = this.beat.crouch = 0; this.beat.sink = 0; this.sinkV = 0; this.shoveS = -1; this.staggerS = -1; this.shoutS = 0; this.ride = null; }
+  dispose(): void { this.interactions.dispose(); for (const f of this.off) f(); this.root.removeFromParent(); }
 }

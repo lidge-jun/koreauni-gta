@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { cue } from '../../audio/cues.ts';
 import type { Services } from '../../contracts/loop.ts';
 import type { SaveV1 } from '../../contracts/save.ts';
@@ -201,6 +202,7 @@ export class PhotoChallengeController {
    */
   capture(source: CaptureSource = 'api', override?: FramingOverride): PhotoCaptureResult {
     const ev = this.preview(override);
+    interactionsOf(this.#s)?.play('photoPose');
     const match = ev.bestMatch;
 
     if (!match) {

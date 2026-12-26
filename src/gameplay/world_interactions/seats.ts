@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import type { HudState } from '../../contracts/hud.ts';
 import type { Vec3 } from '../../contracts/math.ts';
 import { gapTo, pick } from '../kit.ts';
@@ -114,6 +115,7 @@ export class SeatController {
       e.velocity = { x: 0, y: 0, z: 0 };
       e.tags.add('seated');
     });
+    interactionsOf(kit.s)?.seat(seat);
     this.synth.sitChime();
     kit.voice.toast(seat.label, '잠시 앉아 체력과 스태미나를 회복합니다. (WASD · Space · E로 일어서기)', 'info', 4);
     return true;

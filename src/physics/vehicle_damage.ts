@@ -163,8 +163,10 @@ export class DamageBook {
   private readonly cars = new Map<EntityId, VehicleDamage>();
   private readonly kicks = new Map<EntityId, { tick: number; looseS: number; turn: number }>();
   private readonly pairs = new Map<string, number>();
+  private readonly proxyPairs = new Map<string, number>();
   private readonly touches = new Map<EntityId, number>();
   private last = 0;
+  private proxyLast = 0;
   /** Goes up when a vehicle gets its first scratch. */ version = 0;
   static readonly most = 192;
   /** Tells the book the time. A clock that runs backwards means a new game. */
@@ -185,15 +187,22 @@ export class DamageBook {
     const key = a < b ? a + ':' + b : b + ':' + a, t = this.pairs.get(key); if (t !== undefined && this.last - t < 20) return false;
     if (this.pairs.size > 256) this.pairs.clear(); this.pairs.set(key, this.last); return true;
   }
+  /** Proxy bodies do not receive the Physics tick, so they use a separate monotonic collision clock. */
+  proxyTick(): number { return ++this.proxyLast; }
+  claimProxy(a: number, b: number, tick: number): boolean {
+    const key = a < b ? a + ':' + b : b + ':' + a, t = this.proxyPairs.get(key); if (t !== undefined && tick - t < 20) return false;
+    if (this.proxyPairs.size > 256) this.proxyPairs.clear(); this.proxyPairs.set(key, tick); return true;
+  }
   /** Whether a car of the simulation has been touched in the last four seconds, and remembers this touch. A crash goes on for a few ticks and counts as one. */
   touched(id: EntityId): boolean {
     const first = this.touches.get(id), age = first === undefined ? Infinity : this.last - first; if (this.touches.size > 256) this.touches.clear();
     if (age > 240) { this.touches.set(id, this.last); return false; } return age > ONE_CRASH;
   }
-  clear(): void { this.cars.clear(); this.kicks.clear(); this.pairs.clear(); this.touches.clear(); this.version++; }
+  clear(): void { this.cars.clear(); this.kicks.clear(); this.pairs.clear(); this.proxyPairs.clear(); this.touches.clear(); this.proxyLast = 0; this.version++; }
 }
 const books = new WeakMap<object, DamageBook>();
-export const bookOf = (world: object): DamageBook => { let b = books.get(world); if (!b) books.set(world, (b = new DamageBook())); return b; };
+const bookKey = (owner: object): object => { const world = (owner as { world?: unknown }).world; return world !== null && typeof world === 'object' ? world : owner; };
+export const bookOf = (owner: object): DamageBook => { const key = bookKey(owner); let b = books.get(key); if (!b) books.set(key, (b = new DamageBook())); return b; };
 
 /** What a vehicle of src/physics shows beyond the contract, for drawing and sound. */
 export interface Wreckable {

@@ -4,6 +4,7 @@ import { Fn, attribute, cameraPosition, cameraWorldMatrix, float, mix, positionG
 import { cue } from '../audio/cues.ts';
 import type { GameEvents } from '../contracts/events.ts';
 import type { Vec3 } from '../contracts/math.ts';
+import { isFiniteVec } from '../physics/vec.ts';
 import { settings } from '../ui/settings.ts';
 import type { Kit } from './kit.ts';
 
@@ -27,6 +28,7 @@ export class Bits {
   /** When the last piece is gone. */ until = 0; dirty = false; private next = 0;
   constructor(max: number) { this.max = max; const f = (): Float32Array => new Float32Array(max * 4); this.data = [f(), f(), f(), f()]; }
   add(now: number, at: Vec3, v: Vec3, life: number, c: Rgb, strength: number, a: number, b: number, k: number, d: number): void {
+    if (!isFiniteVec(at) || !isFiniteVec(v) || !Number.isFinite(now + life + strength + a + b + k + d) || life <= 0) return;
     const o = this.next * 4, [p, q, r, s] = this.data; this.next = (this.next + 1) % this.max;
     p[o] = at.x; p[o + 1] = at.y; p[o + 2] = at.z; p[o + 3] = now; q[o] = v.x; q[o + 1] = v.y; q[o + 2] = v.z; q[o + 3] = life; r[o] = c[0]; r[o + 1] = c[1]; r[o + 2] = c[2]; r[o + 3] = strength; s[o] = a; s[o + 1] = b; s[o + 2] = k; s[o + 3] = d;
     this.until = Math.max(this.until, now + life); this.dirty = true;
@@ -54,7 +56,7 @@ class Synth {
       const c = this.ctx = new AudioContext({ latencyHint: 'interactive' }), hold = c.createDynamicsCompressor(); hold.threshold.value = -10; hold.ratio.value = 8; hold.attack.value = 0.002; hold.release.value = 0.1; this.out = c.createGain(); this.out.connect(hold).connect(c.destination);
       this.noise = c.createBuffer(1, Math.ceil(c.sampleRate * 0.4), c.sampleRate); const d = this.noise.getChannelData(0); let a = 0x51ed27; for (let i = 0; i < d.length; i++) { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; d[i] = a / 2147483648 - 1; }
     }
-    const c = this.ctx, out = this.out!, t = c.currentTime + 0.002, v = VOICES[kind], o = settings.now, loud = gain * (0.55 + 0.45 * power); if (c.state === 'suspended') void c.resume();
+    const c = this.ctx, out = this.out!, t = c.currentTime + 0.002, v = VOICES[kind], o = settings.now, loud = gain * (0.55 + 0.45 * power); if (c.state === 'suspended') void c.resume().catch(() => { /* Wait for another user gesture. */ });
     // Two sounds in one instant only add up to a clipped one.
     if (kind !== 'whoosh') { if (t - this.last < 0.02) return; this.last = t; } out.gain.setValueAtTime((o.master * o.effects) ** 2, t);
     const tone = (type: OscillatorType, from: number, to: number, s: number, level: number): void => { if (level <= 0) return; const n = c.createOscillator(), g = c.createGain(); n.type = type; n.frequency.setValueAtTime(from, t); n.frequency.exponentialRampToValueAtTime(to, t + s); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level * loud, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0008, t + s); n.connect(g).connect(out); n.start(t); n.stop(t + s + 0.02); n.onended = () => { g.disconnect(); }; };
@@ -63,7 +65,7 @@ class Synth {
     if (kind === 'whoosh') { f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(v.hz * (1.2 + power), t + v.crackS * 0.55); f.frequency.exponentialRampToValueAtTime(380, t + v.crackS); g.gain.linearRampToValueAtTime(v.crack * loud, t + v.crackS * 0.5); } else { f.frequency.setValueAtTime(v.hz, t); g.gain.linearRampToValueAtTime(v.crack * loud, t + 0.002); }
     g.gain.exponentialRampToValueAtTime(0.0008, t + v.crackS); n.connect(f).connect(g).connect(out); n.start(t, 0, v.crackS + 0.02); n.onended = () => { g.disconnect(); };
   }
-  dispose(): void { if (this.ctx) void this.ctx.close(); this.ctx = this.out = this.noise = null; }
+  dispose(): void { if (this.ctx) void this.ctx.close(); this.ctx = this.out = this.noise = null; this.last = -9; }
 }
 
 /** The lens takes the blows: it shifts to the side a blow goes to and tightens with it. The camera module sets place, turn and angle of view and leaves zoom and shift alone, so both add up. */
@@ -102,15 +104,22 @@ export class CombatFx {
   private s(k: number): number { return (this.r() - 0.5) * 2 * k; }
   private get share(): number { return this.kit.s.quality.current.tier === 'low' ? 0.55 : 1; }
   private near(p: Flat): number { const me = this.kit.s.entities.get(this.kit.s.entities.playerId)?.position; return me ? Math.hypot(p.x - me.x, p.z - me.z) : Infinity; }
-  sound(kind: Thud, power: number, at: Flat): void { const d = this.near(at); if (d > 40) return; this.heard[kind] = (this.heard[kind] ?? 0) + 1; this.synth.play(kind, power, 5 / Math.max(5, d + 3)); }
+  sound(kind: Thud, power: number, at: Flat): void { const d = this.near(at); if (!(d <= 40) || !Number.isFinite(power)) return; power = Math.min(1, Math.max(0, power)); this.heard[kind] = (this.heard[kind] ?? 0) + 1; this.synth.play(kind, power, 5 / Math.max(5, d + 3)); }
 
   /** A blow lands: a ring across its direction, sparks in a cone along it, and stars for the bigger ones. */
   impact(i: Impact, mine: boolean): void {
-    const { at, power } = i; if (this.near(at) > REACH) return; const l = Math.hypot(i.dir.x, i.dir.z) || 1, dx = i.dir.x / l, dz = i.dir.z / l, n = this.share, t = this.now;
+    const { at } = i;
+    if (!isFiniteVec(at) || !Number.isFinite(i.power + i.dir.x + i.dir.z) || this.near(at) > REACH) return;
+    const power = Math.max(0, Math.min(1, i.power)); const l = Math.hypot(i.dir.x, i.dir.z) || 1, dx = i.dir.x / l, dz = i.dir.z / l, n = this.share, t = this.now;
     this.rings.add(t, at, { x: dx, y: 0.12, z: dz }, 0.2 + 0.14 * power, WHITE, 0.7 + power, 0.08, 0.4 + 0.7 * power, 0.26, 0); if (power > 0.55) this.rings.add(t + 0.035, { x: at.x + dx * 0.18, y: at.y, z: at.z + dz * 0.18 }, { x: dx, y: 0.25, z: dz }, 0.3, GOLD, 0.9 * power, 0.05, 1.35 * power, 0.14, 0);
     for (let k = 0; k < (9 + 30 * power) * n; k++) { const v = (2.5 + this.r() * 8) * (0.5 + power * 0.6), wide = 0.75; this.sparks.add(t, at, { x: dx * v + this.s(v * wide), y: this.s(v * 0.55) + 1.1, z: dz * v + this.s(v * wide) }, 0.14 + this.r() * 0.26, this.r() < 0.45 ? WHITE : GOLD, 2 + this.r() * 2.4, 0.011 + 0.008 * power, 9, 3.4, at.y - 1.3); }
     if (power > 0.3) for (let k = 0; k < Math.round((1 + 5 * power) * n); k++) { const a = this.r() * 6.28, v = 1.6 + this.r() * 2.6 * power; this.stars.add(t, at, { x: Math.cos(a) * v + dx * 1.2, y: 1 + this.r() * 2.2, z: Math.sin(a) * v + dz * 1.2 }, 0.4 + this.r() * 0.3, GOLD, 1.25, 0.05 + 0.05 * power, 5, this.r() * 6, 0); }
     this.sound(i.sound, power, at); if (mine) { this.kick(i.dir, power); cue('punch', i.step); }
+  }
+  /** A body against a bumper uses the low thud. Only the driver or the person struck feels it in the camera. */
+  collision(at: Vec3, dir: Flat, power: number, local: boolean): void {
+    this.impact({ at, dir, power, step: 0, sound: 'tackle' }, false);
+    if (local) this.kick(dir, power * 0.65);
   }
   /** A fist through the air, and the click of the tongue for a big one that met nobody. */
   miss(big: boolean): void { if (big) cue('miss'); }
@@ -129,7 +138,7 @@ export class CombatFx {
   hand(at: Vec3): void { this.burst(at, 3, 0.5, GRIT, 0.22); this.sound('hand', 0.6, at); }
   private burst(at: Vec3, count: number, speed: number, c: Rgb, strength: number): void { const n = Math.round(count * this.share); for (let k = 0; k < n; k++) { const a = (k / n) * 6.28 + this.r(), v = speed * (0.6 + this.r() * 0.6); this.puffs.add(this.now, at, { x: Math.cos(a) * v, y: 0.25 + this.r() * 0.45, z: Math.sin(a) * v }, 0.4 + this.r() * 0.4, c, strength, 0.08, 0.5 + this.r() * 0.25, 2.6, this.r()); } }
   /** Pushes the picture the way a blow went. */
-  kick(dir: Flat, power: number): void { const e = this.kit.s.camera.matrixWorld.elements, l = Math.hypot(dir.x, dir.z) || 1; this.lens.kick((dir.x * e[0]! + dir.z * e[2]!) / l, -(dir.x * e[8]! + dir.z * e[10]!) / l, power * settings.now.shake); }
+  kick(dir: Flat, power: number): void { if (!Number.isFinite(dir.x + dir.z + power)) return; const e = this.kit.s.camera.matrixWorld.elements, l = Math.hypot(dir.x, dir.z) || 1; this.lens.kick((dir.x * e[0]! + dir.z * e[2]!) / l, -(dir.x * e[8]! + dir.z * e[10]!) / l, power * settings.now.shake); }
 
   private underTree(p: Flat): boolean {
     if (!this.trees) { this.trees = new Map(); for (const q of this.kit.s.world.points) if (q.kind === 'tree') { const k = Math.floor(q.position.x / CELL) + '_' + Math.floor(q.position.z / CELL), l = this.trees.get(k); if (l) l.push(q.position); else this.trees.set(k, [q.position]); } }

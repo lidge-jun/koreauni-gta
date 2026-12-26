@@ -225,7 +225,8 @@ export class Pickups {
     this.run.kit.s.entities.despawn(q.id);
     return q;
   }
-  move(i: number, at: Spot): void { const q = this.items[i]; q.at = at; this.run.kit.s.entities.mutate(q.id, 'script', (e) => { e.position.x = at[0]; e.position.z = at[1]; }); }
+  /** Along the ground, so that things on a slope neither sink nor hover. y: height to look down from, as in add(). */
+  move(i: number, at: Spot, y?: number): void { const q = this.items[i], { s } = this.run.kit, g = s.world.ground(at[0], at[1], y); q.at = at; s.entities.mutate(q.id, 'script', (e) => { e.position.x = at[0]; e.position.z = at[1]; if (g) e.position.y = g.y + 0.9; }); }
   markers(kind: 'shop' | 'objective' = 'shop'): Run['stage']['markers'] { return this.items.map((q, i) => ({ id: `${this.run.def.id}:item${i}`, kind, at: q.at, label: q.label })); }
   clear(): void { for (const q of this.items.splice(0)) this.run.kit.s.entities.despawn(q.id); }
 }

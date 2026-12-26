@@ -168,6 +168,7 @@ export function createWorldInteractions(s: Services, options: WorldInteractionsO
       }),
     );
     off.push(
+      s.events.on('entity.damaged', (e) => { if (e.target === s.entities.playerId && e.amount > 0) seats.stand(true); }),
       s.events.on('entity.downed', (e) => {
         if (e.id === s.entities.playerId) seats.stand(true);
       }),

@@ -34,6 +34,7 @@ export const createModule: ModuleFactory = (s): GameModule => {
         for (const l of list) try { l.update(s.camera.position.x, s.camera.position.z); } catch (e) { first ??= e; }
         if (first !== null) throw first;
       },
+      animate({ frameDt }) { for (const l of list) l.animate(frameDt); },
     },
     dispose() { for (const l of list) l.dispose(); pavement?.dispose(); mats?.dispose(); list = []; mats = pavement = null; },
   };

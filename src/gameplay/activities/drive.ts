@@ -84,7 +84,8 @@ export const shuttle: ActivityKind = {
         }
         stage.gauge = { label: '승객 만족도', value: clamp(mood / 100, 0, 1), goodWhenHigh: true };
         if (mood <= 0) return { ok: false, reason: 'mood' };
-        still = speed < 0.4 ? still + dt : 0;
+        // The passengers sit in the bus: a driver who walks to the stop has not brought anybody.
+        still = me.vehicle === bus && speed < 0.4 ? still + dt : 0;
         if (stop === 1 && !rung && tracks[1].project(me.position.x, me.position.z).s > tracks[1].length * p.bellAt) {
           rung = true; bell = p.bellS;
           notify(run, '하차벨 긴급 호출!', `${p.bellS}초 안에 정차하면 팁 3,000원!`, 'info', 3.4);

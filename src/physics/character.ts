@@ -11,7 +11,7 @@ import { CHARACTER_PROFILES, COYOTE_S, JUMP_BUFFER_S, RUNNER } from './profiles.
 import type { CharacterProfile } from './profiles.ts';
 import { createRide } from './ride.ts';
 import type { Ride, RideBody } from './ride.ts';
-import { Group, groups, queryGroups, SOLID } from './static.ts';
+import { castSure, Group, groups, queryGroups, SOLID } from './static.ts';
 import { add, addScaled, clamp, isFiniteVec, v3, wrapAngle } from './vec.ts';
 
 /** Gap the controller keeps to every surface, metres. */
@@ -105,6 +105,8 @@ export class Character implements CharacterController, Athlete {
   private jumpBuffer = 0;
   private coyote = 0;
   private exhausted = false;
+  private placementTicks = 2;
+  private footing: Vec3 | null = null;
   private platform: Vec3 = v3(0, 0, 0);
   /** Smooths the drawn height over kerbs and stairs, metres. */
   private stepOffset = 0;
@@ -164,7 +166,7 @@ export class Character implements CharacterController, Athlete {
   }
   setProfile(p: MoveProfile): void {
     if (p === this.profile) return;
-    this.calmDown(); this.profile = p; this.ride = createRide(p); this.planted = false; this.slideS = this.pushS = this.heavyS = 0; Object.assign(this.feel, calmFeel());
+    this.calmDown(); this.profile = p; this.ride = createRide(p); Object.assign(this.feel, calmFeel());
     this.setSlope();
     this.resize(this.p.height);
   }
@@ -172,17 +174,23 @@ export class Character implements CharacterController, Athlete {
     if (!isFiniteVec(p) || !Number.isFinite(yaw)) throw new Error('teleport target is not a number');
     this.body.setTranslation(p, true);
     this.host.world.propagateModifiedBodyPositionsToColliders();
-    this.velocity = v3(0, 0, 0); this.platform = v3(0, 0, 0);
-    this.calmDown(); this.yaw = yaw; this.grounded = false; this.stepOffset = 0; this.coyote = 0; this.jumpBuffer = 0; this.wallAge = 9; this.thrown = null; this.planted = false; this.pushS = this.slideS = this.slideRestS = this.heavyS = 0;
+    this.velocity = v3(0, 0, 0);
+    this.calmDown(); this.yaw = yaw; this.grounded = false; this.stepOffset = 0; this.thrown = null;
     this.ride?.reset(); Object.assign(this.feel, calmFeel());
   }
-  impulse(j: Vec3): void { this.velocity = addScaled(this.velocity, j, 1 / this.p.massKg); if (j.y > 0) this.grounded = false; }
+  impulse(j: Vec3): void { if (!isFiniteVec(j)) throw new Error('character impulse is not a number'); this.velocity = addScaled(this.velocity, j, 1 / this.p.massKg); if (j.y > 0) this.grounded = false; }
   setActive(on: boolean): void {
     if (on === this.active) return;
     this.active = on; this.collider.setEnabled(on);
     this.velocity = v3(0, 0, 0); this.stepOffset = 0; this.grounded = false; this.calmDown();
   }
-  private calmDown(): void { this.path = null; this.climb = this.climbRaw = this.flightS = 0; this.slam = null; this.dazedS = this.slamRestS = this.holdS = this.lungeS = this.slowS = 0; this.through = false; }
+  private calmDown(): void {
+    this.placementTicks = 2; this.footing = null; this.platform = v3(0, 0, 0); this.wallAge = 9;
+    this.jumpBuffer = this.coyote = this.landingSpeed = this.slideRestS = this.slideS = this.pushS = this.heavyS = 0;
+    this.planted = this.crouchHeld = this.jumpHeld = false;
+    this.path = null; this.climb = this.climbRaw = this.flightS = this.flight = 0; this.slam = null;
+    this.dazedS = this.slamRestS = this.holdS = this.lungeS = this.slowS = 0; this.through = false;
+  }
   /** Two filters in a row, and only once more than a kerb has been climbed. */
   private climbing(speed: number, dt: number): void { this.flightS = Math.max(0, this.flightS - dt); if (this.flightS === 0) this.flight = 0; if (speed !== 0) { this.flightS = 0.3; this.flight += Math.abs(speed) * dt; if (this.flight < 0.22) speed = 0; } const k = 1 - Math.exp(-dt / CLIMB_S); this.climbRaw += (speed - this.climbRaw) * k; this.climb += (this.climbRaw - this.climb) * k; }
   /** Feet position. */
@@ -205,9 +213,14 @@ export class Character implements CharacterController, Athlete {
     this.lungeX = dirX / l; this.lungeZ = dirZ / l; this.lungeV = speed; this.lungeS = seconds; this.slowS = slowS; this.through = through; this.planted = false; this.pushS = 0;
   }
   stagger(dirX: number, dirZ: number, speed: number): void {
+    if (!Number.isFinite(Math.hypot(dirX, dirZ, speed))) throw new Error('invalid stagger');
+    this.cancelVault(); this.jumpBuffer = this.holdS = 0;
     const l = Math.hypot(dirX, dirZ) || 1; this.velocity = v3((dirX / l) * speed, this.velocity.y, (dirZ / l) * speed); this.dazedS = SLAM.dazedS; this.lungeS = 0; this.endSlide(); this.planted = false;
   }
-  hold(seconds: number): void { this.holdS = Math.max(this.holdS, seconds); }
+  hold(seconds: number): void {
+    if (!Number.isFinite(seconds)) throw new Error('invalid hit stop');
+    this.holdS = Math.max(this.holdS, seconds);
+  }
   jolt(x: number, z: number): void { const f = this.feel; f.accelAhead = clamp(f.accelAhead + this.along(x, z), -45, 45); f.accelSide = clamp(f.accelSide + this.across(x, z), -45, 45); }
   get sweep(): Sweep | null {
     if (this.ride || !this.active || this.downed || !this.grounded || !this.ploughs) return null;
@@ -233,16 +246,32 @@ export class Character implements CharacterController, Athlete {
     }
     if (edge === Infinity) return null;
     // Down from above the highest thing that can be cleared: first the top, then how deep it is and what follows.
-    const above = feet.y + VAULT.high + 0.3, down = v3(0, -1, 0), topAt = (d: number): number | null => { const hit = ray(feet.x + dx * d, above, feet.z + dz * d, down, VAULT.high + 0.3 + VAULT.drop); return hit ? (hit.timeOfImpact < 1e-3 ? Infinity : above - hit.timeOfImpact) : null; };
+    const above = feet.y + VAULT.high + 0.3, down = v3(0, -1, 0);
+    const topAt = (d: number): number | null => {
+      const hit = castSure(world, v3(feet.x + dx * d, above, feet.z + dz * d), down, VAULT.high + 0.3 + VAULT.drop, true, FIND_VAULT, this.body);
+      if (!hit) return null;
+      return hit.timeOfImpact < 1e-3 || hit.normal.y < this.walkable ? Infinity : above - hit.timeOfImpact;
+    };
     let top = -Infinity; for (const d of [0.015, 0.05, 0.1, 0.18]) top = Math.max(top, topAt(edge + d) ?? -Infinity);
     if (top - feet.y < VAULT.low - 0.01 || top - feet.y > VAULT.high + 0.01) return null;
-    let deep = Infinity, behind: number | null = null;
-    for (let d = 0.05; d <= VAULT.deep; d += 0.09) { const y = topAt(edge + d); if (y !== null && y - feet.y > VAULT.high + 0.01) return null; if (y !== null && y > top - 0.3) { top = Math.max(top, y); continue; } deep = d; behind = topAt(edge + d + r + 0.2); break; }
-    const onto = deep === Infinity; if (!onto && (behind === null || behind > top + 0.05)) return null;
+    let deep = Infinity;
+    for (let d = 0.05; d <= VAULT.deep; d += 0.09) { const y = topAt(edge + d); if (y !== null && y - feet.y > VAULT.high + 0.01) return null; if (y !== null && y > top - 0.3) { top = Math.max(top, y); continue; } deep = d; break; }
+    const onto = deep === Infinity;
     const half = r / slant, y = top + VAULT.clear, before = Math.max(0, edge - half - 0.04), after = onto ? edge + half + 0.15 : edge + deep + half + 0.06, at = (d: number, h: number): Vec3 => v3(feet.x + dx * d, h, feet.z + dz * d);
+    const landing = topAt(after);
+    if (landing === null || landing > top + VAULT.clear || top - landing > VAULT.drop || (onto && top - landing > 0.3)) return null;
     const from = v3(feet.x, feet.y, feet.z), over = at(before, y), to = at(after, y); if (!this.free(from, over) || !this.free(over, to)) return null;
-    const rise = Math.hypot(before, y - feet.y), length = rise + (after - before), seconds = Math.max(VAULT.leastS, length / Math.max(VAULT.pace, speed)), hand = at(edge + Math.min(0.14, onto ? 0.14 : deep / 2), top);
-    return { t: 0, top, height: top - feet.y, x: hand.x, z: hand.z, dirX: dx, dirZ: dz, onto, from, over, to, rise, length, seconds, exit: speed * VAULT.keep };
+    // The depth samples only bound the far edge. Verify the actual palm contact, especially on thin rails.
+    let hand: Vec3 | null = null;
+    for (const inset of [0.14, 0.08, 0.035, 0.015]) {
+      const p = at(edge + inset, above), hit = ray(p.x, p.y, p.z, down, above - top + 0.04);
+      if (hit && hit.normal.y >= this.walkable && Math.abs(above - hit.timeOfImpact - top) < 0.04) {
+        hand = at(edge + inset, above - hit.timeOfImpact); break;
+      }
+    }
+    if (!hand) return null;
+    const rise = Math.hypot(before, y - feet.y), length = rise + (after - before), seconds = Math.max(VAULT.leastS, length / Math.max(VAULT.pace, speed));
+    return { t: 0, top: hand.y, height: hand.y - feet.y, x: hand.x, z: hand.z, dirX: dx, dirZ: dz, onto, from, over, to, rise, length, seconds, exit: speed * VAULT.keep };
   }
   /** True when the crouched body can be moved in a straight line between two places of its feet. */
   private free(a: Vec3, b: Vec3): boolean {
@@ -261,9 +290,31 @@ export class Character implements CharacterController, Athlete {
     this.body.setNextKinematicTranslation(to);
   }
 
+  /** The arc's instantaneous rise is animation velocity, not a launch impulse. */
+  private cancelVault(): void {
+    if (this.path) { this.path = null; this.velocity.y = Math.min(this.velocity.y, 0); }
+  }
+
+  /** The place mesh may stand a few centimetres above the terrain used for spawning. */
+  private seatFeet(): void {
+    // Newly streamed statics may first appear in the query pipeline after world.step().
+    this.placementTicks--;
+    const p = this.position(), h = 0.16, world = this.host.world;
+    const floor = castSure(world, v3(p.x, p.y + h, p.z), v3(0, -1, 0), h, true, queryGroups(SOLID), this.body);
+    if (!floor || floor.timeOfImpact <= EPS || floor.normal.y < this.walkable) return;
+    const lift = h - floor.timeOfImpact + (this.p.radius + SKIN) * (1 / floor.normal.y - 1);
+    const above = v3(p.x, p.y + lift, p.z);
+    if (lift > EPS && lift <= h && this.fits(above, this.height)) {
+      this.body.setTranslation(above, true);
+      world.propagateModifiedBodyPositionsToColliders();
+    }
+  }
+
   tick(dt: number): void {
+    if (this.placementTicks > 0 && !this.grounded && this.velocity.y <= 0) this.seatFeet();
+    else this.placementTicks = 0;
     const prof = this.p, i = this.downed ? IDLE : this.input;
-    if (this.downed) { this.path = null; this.holdS = this.lungeS = this.slowS = 0; }
+    if (this.downed) { this.cancelVault(); this.jumpBuffer = this.holdS = this.lungeS = this.slowS = 0; }
     if (this.holdS > 0) {
       this.holdS = this.holdS - dt < dt / 2 ? 0 : this.holdS - dt;
       // Keys pressed during the blink count when it is over.
@@ -274,7 +325,7 @@ export class Character implements CharacterController, Athlete {
     if (this.path) { feelFade(this.feel, dt); this.jumpHeld = i.jump; this.stepOffset *= Math.exp(-dt / STEP_S); this.climbing(0, dt); this.over(this.path, dt); return; }
     feelFade(this.feel, dt);
     this.wallAge += dt;
-    const jumpPressed = i.jump && !this.jumpHeld;
+    const jumpPressed = i.jump && !this.jumpHeld && this.dazedS === 0;
     this.jumpHeld = i.jump;
     this.jumpBuffer = jumpPressed ? JUMP_BUFFER_S : Math.max(0, this.jumpBuffer - dt);
     this.coyote = this.grounded ? COYOTE_S : Math.max(0, this.coyote - dt);
@@ -286,7 +337,11 @@ export class Character implements CharacterController, Athlete {
     const crouched = this.height < prof.height, moving = Math.hypot(i.moveX, i.moveZ);
 
     const sprinting = i.sprint && !crouched && !this.exhausted && moving > 0.1 && this.dazedS === 0;
-    if (sprinting) { this.stamina = Math.max(0, this.stamina - dt / prof.sprintS); if (this.stamina < EPS) { this.stamina = 0; this.exhausted = true; } }
+    // Holding sprint into a wall, or barely nudging an analogue stick, is not a sprint.
+    const pinned = !this.ride && this.grounded && this.wallAge < 0.1 && Math.hypot(this.velocity.x, this.velocity.z) < 0.5
+      && i.moveX * this.wallX + i.moveZ * this.wallZ < -0.9;
+    const effort = this.ride ? 1 : clamp((moving * prof.sprint - prof.walk) / (prof.sprint - prof.walk), 0, 1);
+    if (sprinting && !pinned && effort > 0) { this.stamina = Math.max(0, this.stamina - effort * dt / prof.sprintS); if (this.stamina < EPS) { this.stamina = 0; this.exhausted = true; } }
     else { this.stamina = Math.min(1, this.stamina + dt / prof.recoverS); if (this.stamina >= 0.25) this.exhausted = false; }
 
     // Horizontal velocity relative to whatever carries the character.
@@ -322,13 +377,17 @@ export class Character implements CharacterController, Athlete {
       else if (change > EPS) {
         const target = Math.hypot(tx, tz), along = speed > 0.2 && target > 0.05 ? (vx * tx + vz * tz) / (speed * target) : target > 0.05 ? 1 : 0;
         // At a sprint the way bends before the legs win: the sharper the turn, the more of the grip it takes, without a jump in between.
-        const bend = clamp((0.97 - along) / 0.6, 0, 1), carving = this.grounded && !this.planted && target >= prof.walk && speed > prof.walk + CARVE_FROM && target >= speed - 0.3;
-        const rate = lunging ? (this.grounded ? 75 : 20) : !this.grounded ? (moving > 0.05 ? prof.airAccel : 0) : carving ? up + (down * CARVE_GRIP - up) * bend * bend * (3 - 2 * bend) : along > 0.7 && target >= speed ? up : down;
+        const bend = clamp((0.97 - along) / 0.6, 0, 1);
+        const carve = this.grounded && !this.planted && target >= prof.walk
+          ? clamp((speed - prof.walk) / CARVE_FROM, 0, 1) * clamp((target - speed + 0.6) / 0.3, 0, 1) : 0;
+        const straight = along > 0.7 && target >= speed ? up : down;
+        const turn = up + (down * CARVE_GRIP - up) * bend * bend * (3 - 2 * bend);
+        const rate = lunging ? (this.grounded ? 75 : 20) : !this.grounded ? (moving > 0.05 ? prof.airAccel : 0) : straight + (turn - straight) * carve;
         const s = Math.min(1, (rate * dt) / change);
         vx += dx * s; vz += dz * s;
       }
-      if (this.jumpBuffer > 0 && this.coyote > 0) {
-        const over = lunging || sliding || crouched || this.platform.x !== 0 || this.platform.z !== 0 ? null : this.plan(vx, vz);
+      if (this.jumpBuffer > 0 && this.coyote > 0 && this.dazedS === 0 && !this.downed) {
+        const over = lunging || sliding || crouched || this.planted || !this.grounded || moving < 0.1 || vx * i.moveX + vz * i.moveZ <= 0 || this.platform.x !== 0 || this.platform.z !== 0 ? null : this.plan(vx, vz);
         if (over) { this.path = over; this.planted = false; this.wallAge = 9; if (this.height > prof.crouchHeight) this.resize(prof.crouchHeight); this.feel.airS = 0.08; this.over(over, dt); return; }
         vy = Math.sqrt(2 * CHARACTER_GRAVITY * prof.jumpHeight) + Math.max(0, this.platform.y);
         this.jumpBuffer = 0; this.coyote = 0; this.grounded = false; this.endSlide(); this.planted = false;
@@ -355,6 +414,10 @@ export class Character implements CharacterController, Athlete {
     this.pushProps(vx, vz, dt);
     const stepped = onGround ? this.stepUp(from, moved, want) : null;
     if (stepped) moved = stepped;
+    // Rapier adds a tiny normal displacement on every contact. Do not integrate it as downhill travel at rest.
+    if (!this.ride && onGround && Math.hypot(want.x, want.z) < EPS && Math.hypot(moved.x, moved.z) < 0.001) {
+      moved = v3(0, moved.y, 0);
+    }
     const to = add(from, moved);
 
     let lost = 0, blow = 0, blowX = 0, blowZ = 0;
@@ -363,15 +426,22 @@ export class Character implements CharacterController, Athlete {
       const hit = this.kcc.computedCollision(k);
       if (!hit) continue;
       const n = hit.normal1;
-      if (!this.ride && !stepped && onGround && hit.collider && Math.abs(n.y) < 0.35 && !this.host.isPedestrian(hit.collider)) {
-        const body = hit.collider.parent(), l = Math.hypot(n.x, n.z), into = -(vx * n.x + vz * n.z) / l; if (into > blow && !(body && this.host.isProp(body)) && Math.hypot(moved.x, moved.z) < Math.hypot(want.x, want.z) * 0.6) { blow = into; blowX = n.x / l; blowZ = n.z / l; }
+      if (Math.abs(n.y) > 0.6) { if (n.y < -0.6 && vy > 0) vy = 0; continue; }
+      const l = Math.hypot(n.x, n.z);
+      if (stepped || l < EPS) continue;
+      const nx = n.x / l, nz = n.z / l, into = vx * nx + vz * nz;
+      // Only the blocked component matters. A late contact can consume little distance even at full speed.
+      const blocked = (moved.x - want.x) * nx + (moved.z - want.z) * nz;
+      if (into >= 0 || blocked < EPS) continue;
+      const body = hit.collider?.parent();
+      if (!this.ride && onGround && hit.collider && Math.abs(n.y) < 0.35 && !this.host.isPedestrian(hit.collider)
+          && !(body && this.host.isProp(body)) && -into > blow) {
+        blow = -into; blowX = nx; blowZ = nz;
       }
-      if (Math.abs(n.y) > 0.6 || hit.collider?.parent()?.isDynamic()) { if (n.y < -0.6 && vy > 0) vy = 0; continue; }
-      const l = Math.hypot(n.x, n.z), into = (vx * n.x + vz * n.z) / l;
-      const made = Math.hypot(moved.x, moved.z), asked = Math.hypot(want.x, want.z);
-      if (!stepped && into < 0 && made < asked * 0.9) {
-        vx -= (into * n.x) / l; vz -= (into * n.z) / l;
-        if (into < -0.5 && Math.abs(n.y) < 0.3 && !hit.collider?.parent()) { this.wallX = n.x / l; this.wallZ = n.z / l; this.wallAge = 0; }
+      if (body?.isDynamic()) continue;
+      if (Math.abs(n.y) < 0.35 || Math.hypot(moved.x, moved.z) < Math.hypot(want.x, want.z) * 0.9) {
+        vx -= into * nx; vz -= into * nz;
+        if (Math.abs(n.y) < 0.3 && !body) { this.wallX = nx; this.wallZ = nz; this.wallAge = 0; }
         lost = Math.max(lost, -into);
       }
     }
@@ -397,6 +467,7 @@ export class Character implements CharacterController, Athlete {
       }
       this.slopeX = -floor.slopeX; this.slopeZ = -floor.slopeZ; this.feel.airS = 0;
       this.grounded = true; vy = 0;
+      if (!floor.collider.parent() && Math.abs(floor.gap) < SKIN && Math.abs(moved.y) < SKIN) this.footing = floor.point;
       this.surface = this.host.surfaceOf(floor.collider, floor.point);
       const parent = floor.collider.parent();
       this.platform = parent && !parent.isFixed() ? parent.velocityAtPoint(floor.point) : v3(0, 0, 0);
@@ -404,6 +475,14 @@ export class Character implements CharacterController, Athlete {
       const jumped = wasGrounded && Math.abs(climbed) > 0.03; if (jumped) this.stepOffset = clamp(this.stepOffset - climbed, -prof.step, prof.step);
       this.climbing(jumped ? climbed / dt : 0, dt);
     } else {
+      // A streaming gap has no floor at any depth. Allow jumps across it and real falls to lower floors.
+      const last = this.footing;
+      if (last && vy < 0 && to.y < last.y - prof.step && !floor) {
+        const below = (p: Vec3, depth: number) => castSure(this.host.world, v3(p.x, p.y + SKIN, p.z), v3(0, -1, 0), depth, true, queryGroups(SOLID), this.body);
+        if (!below(to, 512) && below(last, prof.step) && this.fits(last, this.height)) {
+          this.teleport(last, this.yaw); this.body.setNextKinematicTranslation(last); return;
+        }
+      }
       this.grounded = false; this.platform = v3(0, 0, 0); this.feel.airS += dt; this.climbing(0, dt);
       vy = onGround ? 0 : vy - CHARACTER_GRAVITY * dt;
       // Held up by a slope that is too steep to stand on: keep only the speed that was really reached.
@@ -422,7 +501,7 @@ export class Character implements CharacterController, Athlete {
     if (this.slideS > 0) {
       const spent = RUNNER.slideS - this.slideS; this.slideS = Math.max(0, this.slideS - dt);
       if (!this.grounded || this.downed || speed < RUNNER.slideEnd || (!i.crouch && spent > RUNNER.slideMinS) || this.slideS === 0) this.endSlide();
-    } else if (pressed && this.grounded && !this.downed && speed > RUNNER.slideFrom && along > 0.3 && this.slideRestS === 0) { this.slideS = RUNNER.slideS; this.planted = false; }
+    } else if (pressed && this.grounded && !this.downed && !this.dazedS && !this.lungeS && speed > RUNNER.slideFrom && along > 0.3 && this.slideRestS === 0) { this.slideS = RUNNER.slideS; this.planted = false; }
     if (this.planted) { if (!this.grounded || moving < 0.05 || along > 0 || speed < 1.2) { if (speed < 1.2 && moving > 0.05) this.pushS = RUNNER.plantPushS; this.planted = false; } }
     else if (this.grounded && !this.downed && this.slideS === 0 && speed > RUNNER.plantFrom && along < -0.5) this.planted = true;
   }
@@ -434,22 +513,26 @@ export class Character implements CharacterController, Athlete {
     if (left < Math.hypot(want.x, want.z) * 0.1 || left < 1e-4) return null;
     const { world } = this.host, r = this.p.radius, shape = this.collider.shape, rot = { x: 0, y: 0, z: 0, w: 1 };
     const start = add(this.collider.translation(), moved);
-    let best: { height: number; ax: number; az: number } | null = null;
+    let best = 0;
     for (let k = 0; k < this.kcc.numComputedCollisions(); k++) {
       const hit = this.kcc.computedCollision(k);
       if (!hit || hit.collider?.parent()?.isDynamic()) continue;
       const flat = Math.hypot(hit.normal1.x, hit.normal1.z);
       if (flat < 0.3) continue;
-      const side = Math.sign(hit.normal1.x * lost.x + hit.normal1.z * lost.z) || 1, ax = (hit.normal1.x / flat) * side, az = (hit.normal1.z / flat) * side;
+      if (hit.normal1.x * lost.x + hit.normal1.z * lost.z >= -EPS) continue;
+      const ax = -hit.normal1.x / flat, az = -hit.normal1.z / flat;
       // The top of the step has to be low enough and flat enough to stand on.
       const above = this.p.step + 0.06, o = v3(from.x + moved.x + ax * (r + 0.08), from.y + above, from.z + moved.z + az * (r + 0.08));
       const top = world.castRayAndGetNormal(new RAPIER.Ray(o, v3(0, -1, 0)), above, true, undefined, FIND_GROUND, undefined, this.body);
       if (!top || top.timeOfImpact < 1e-4 || top.normal.y < this.walkable) continue;
+      if (Math.abs(top.normal.y - hit.normal1.y) < 0.02 && top.normal.y < 0.99) continue; // continuous slope
       const height = above - top.timeOfImpact;
-      if (height > 0.01 && height <= this.p.step + 0.01 && (!best || height > best.height)) best = { height, ax, az };
+      if (height > 0.01 && height <= this.p.step + 0.01) best = Math.max(best, height);
     }
     if (!best) return null;
-    const rise = best.height + SKIN;
+    // The KCC may already have climbed part of this riser.
+    const rise = best + SKIN - moved.y;
+    if (rise <= EPS) return null;
     if (world.castShape(start, rot, v3(0, 1, 0), shape, 0, rise, false, undefined, this.find, undefined, this.body)) return null;
     const raised = v3(start.x, start.y + rise, start.z);
     const block = world.castShape(raised, rot, v3(lost.x / left, 0, lost.z / left), shape, 0, left + SKIN, false, undefined, this.find, undefined, this.body);
@@ -525,6 +608,7 @@ export class Character implements CharacterController, Athlete {
     for (const c of found) {
       const contact = c.contactShape(shape, at, rot, 0.05);
       if (!contact) continue;
+      if (!isFiniteVec(contact.normal1) || !Number.isFinite(contact.distance)) continue;
       const n = contact.normal1, flat = Math.hypot(n.x, n.z);
       if (n.y > 0.7 || flat < 0.2) continue; // standing on it
       out.overlapping.add(c.handle);
@@ -535,7 +619,9 @@ export class Character implements CharacterController, Athlete {
       const v = c.parent()?.velocityAtPoint(contact.point1) ?? v3(0, 0, 0);
       const closing = (v.x - this.velocity.x) * nx + (v.z - this.velocity.z) * nz;
       if (closing > 0.5) {
-        const kick = closing * (closing > 4 ? 1.1 : 1);
+        // A compound vehicle can overlap the capsule with more than one collider.
+        const applied = out.velocity.x * nx + out.velocity.z * nz;
+        const kick = Math.max(0, closing * (closing > 4 ? 1.1 : 1) - Math.max(0, applied));
         out.velocity.x += nx * kick; out.velocity.z += nz * kick;
         if (closing > 4) out.velocity.y = Math.max(out.velocity.y, Math.min(6, closing * 0.3));
         this.host.struck(c, this.id, closing * this.p.massKg, contact.point1);

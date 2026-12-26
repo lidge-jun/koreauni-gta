@@ -4,6 +4,7 @@ import type { ArchetypeKey } from '../../contracts/archetypes.ts';
 import { EntityKind, indexOf, SIM_INDEX_LIMIT } from '../../contracts/entity.ts';
 import type { EntityId, EntityState } from '../../contracts/entity.ts';
 import type { GameEvents } from '../../contracts/events.ts';
+import { FIXED_DT } from '../../contracts/loop.ts';
 import { yawOf } from '../../contracts/math.ts';
 import type { Vec3 } from '../../contracts/math.ts';
 import { AGENT_WORDS, AgentWord } from '../../contracts/sim.ts';
@@ -48,8 +49,8 @@ const LINES = {
 } as const;
 type Mood = 'flee' | 'protest' | 'brave' | 'report';
 interface Tumble {
-  readonly actor: Actor; /** ticks before it leaves the ground */ hold: number; vx: number; vz: number; up: number; /** metres above the ground */ h: number; spin: number; yaw: number;
-  phase: 'air' | 'slide' | 'reel'; bounced: boolean; t: number; readonly power: number; readonly accident: boolean; /** when it was struck, seconds of the game */ readonly since: number; /** what is given back at the end */ readonly lift: number; readonly face: number | null; readonly gaze: boolean; x: number; z: number; dizzy: boolean;
+  readonly actor: Actor; readonly source: EntityId; /** ticks before it leaves the ground */ hold: number; vx: number; vz: number; up: number; /** metres above the ground */ h: number; spin: number; yaw: number;
+  phase: 'air' | 'slide' | 'reel' | 'dodge'; bounced: boolean; splatted: boolean; carried: boolean; t: number; readonly power: number; readonly accident: boolean; /** when it was struck, seconds of the game */ readonly since: number; /** what is given back at the end */ readonly lift: number; readonly face: number | null; readonly gaze: boolean; x: number; z: number; dizzy: boolean;
 }
 interface Call { readonly by: EntityId; readonly at: { x: number; y: number; z: number }; inS: number; /** still on the phone: can be interrupted */ talking: number }
 type Way = { x: number; z: number };
@@ -64,14 +65,52 @@ export class Knocked {
   counted(): void { if (this.kit.timeS - this.countedS >= AGAIN_S - 0.1) this.countedS = this.kit.timeS; }
 
   /** Phase 'resolve', right after the rules have moved the person into the hands of the cast. */
-  struck(b: Blow): void {
+  struck(b: Blow): void { this.begin(b, false); }
+  private begin(b: Blow, dodge: boolean): void {
+    if (!Number.isFinite(b.speed + b.up + b.spin + b.downS + b.hold + b.power + b.dir.x + b.dir.z)) return;
     const { kit } = this, actor = kit.cast.get(b.id), s = kit.s.entities.get(b.id); if (!actor || !s) return; const l = Math.hypot(b.dir.x, b.dir.z) || 1, x = b.dir.x / l, z = b.dir.z / l, old = this.tumbles.get(b.id), flies = b.up > 0 && b.downS > 0;
     this.moods.delete(b.id); const cut = this.calls.findIndex((c) => c.by === b.id && c.talking > 0); if (cut >= 0) this.calls.splice(cut, 1);
     // Struck from behind or from the side, the body first turns the way it is thrown: it falls on its back.
-    const t: Tumble = { actor, hold: b.hold, vx: x * b.speed, vz: z * b.speed, up: b.up, h: old?.h ?? 0, spin: b.spin, yaw: s.yaw, phase: flies ? 'air' : 'reel', bounced: false, t: 0, power: b.power, accident: b.accident, since: kit.timeS, lift: old?.lift ?? actor.lift, face: old ? old.face : actor.face, gaze: old ? old.gaze : actor.gaze, x: s.position.x, z: s.position.z, dizzy: false };
-    this.tumbles.set(b.id, t); actor.staggerS = flies ? 0.15 : 0.55; if (actor.borrowed) { actor.brain = stand; actor.leadS = 1; } if (b.accident || !flies) return;
+    const t: Tumble = { actor, source: b.by, hold: b.hold, vx: x * b.speed, vz: z * b.speed, up: b.up, h: old?.h ?? 0, spin: b.spin, yaw: s.yaw, phase: dodge ? 'dodge' : flies ? 'air' : 'reel', bounced: false, splatted: false, carried: false, t: 0, power: b.power, accident: b.accident, since: kit.timeS, lift: old?.lift ?? actor.lift, face: old ? old.face : actor.face, gaze: old ? old.gaze : actor.gaze, x: s.position.x, z: s.position.z, dizzy: false };
+    // Cast counts down while the picture is held. Preserve the full recovery interval after release.
+    if (flies && b.hold > 0) kit.s.entities.mutate(b.id, 'script', (e) => { e.downedS += b.hold * FIXED_DT; });
+    this.tumbles.set(b.id, t); actor.staggerS = flies ? 0.15 : 0.55 + b.hold * FIXED_DT; if (actor.borrowed) { actor.brain = stand; actor.leadS = 1; } if (b.accident || !flies) return;
     const now = kit.timeS; this.falls.push(now); while (this.falls.length && now - this.falls[0]! > HEAT_S) this.falls.shift(); this.crowd(s.position, actor);
   }
+  /** Feel has already measured the closest pass and debounced the pair. Borrow only the pedestrian it named. */
+  private dodge(): void {
+    const { body, s, feel, cast } = this.kit;
+    if (!feel.misses.length || !body.driving) return;
+    const car = s.entities.get(body.me().vehicle!);
+    if (!car) return;
+    const speed = Math.hypot(car.velocity.x, car.velocity.z);
+    if (!(speed > 5)) return;
+    const rightX = -car.velocity.z / speed, rightZ = car.velocity.x / speed;
+    for (const m of feel.misses) {
+      if (m.kind !== EntityKind.Ped || m.gap > 1.2) continue;
+      const e = s.entities.get(m.id);
+      if (!e || e.authority !== 'sim' || e.downedS > 0 || e.vehicle !== null || cast.get(e.id) || e.tags.has('mission')) continue;
+      const p = e.position, dx = p.x - car.position.x, dz = p.z - car.position.z;
+      if (Math.abs(p.y - car.position.y) > 1.1 || Math.hypot(dx, dz) > 7) continue;
+      const side = Math.sign(dx * rightX + dz * rightZ);
+      if (!side) continue;
+      const dir = { x: side * rightX, z: side * rightZ };
+      const alarm = clamp((1.35 - m.gap) * speed / 14, 0.2, 1);
+      // Cast damps pushes by exp(-5t), so v/5 bounds travel. Look before diving, including the middle of a kerb.
+      const kick = 2 + 4 * alarm, reach = kick / 5 + 0.1;
+      let clear = s.physics.sphereCast({ ...p, y: p.y + 0.85 }, { ...dir, y: 0 }, 0.28, reach, e.id) >= reach;
+      for (let i = 1; clear && i <= 4; i++) {
+        const d = reach * i / 4, g = s.world.ground(p.x + dir.x * d, p.z + dir.z * d, p.y + 0.3);
+        clear = !!g && Math.abs(g.y - p.y) < 0.35 && g.normal.y >= 0.7;
+      }
+      // A blocked escape becomes a flinch in place. A near miss never damages, reports or downs anybody.
+      const push = clear ? kick : 0;
+      if (!cast.hit(e.id, dir, push, 0, null)) continue;
+      this.begin({ id: e.id, by: car.id, dir, speed: push, up: 0, spin: 0, downS: 0, hold: 0, power: alarm, accident: true }, true);
+      this.fx.sound('whoosh', alarm, p);
+    }
+  }
+
   /** Phase 'script', before the cast moves its people. */
   tick(dt: number): void {
     const { kit } = this, { entities } = kit.s;
@@ -88,28 +127,91 @@ export class Knocked {
   }
   /** One tick of a body that does not move by itself. True when it is back on its feet. */
   private fly(t: Tumble, s: Readonly<EntityState>, dt: number): boolean {
-    const { actor } = t, { entities } = this.kit.s, fade = Math.exp(-5 * dt), moved = Math.hypot(s.position.x - t.x, s.position.z - t.z); t.x = s.position.x; t.z = s.position.z;
+    const { actor } = t, { entities } = this.kit.s, previousLift = actor.lift, fade = Math.exp(-5 * dt), moved = Math.hypot(s.position.x - t.x, s.position.z - t.z); t.x = s.position.x; t.z = s.position.z;
     if (t.hold > 0) { t.hold--; actor.push.x = actor.push.z = 0; return false; }
     if (t.t === 0) { actor.push.x = t.vx; actor.push.z = t.vz; } t.t += dt;
-    if (t.phase === 'reel') {
-      // The head snaps round and the feet follow; the eyes stay on whoever did it.
-      const me = this.kit.body.me().position, to = Math.atan2(-(me.x - s.position.x), -(me.z - s.position.z)), shake = Math.sin(t.t * 19) * Math.exp(-t.t * 6) * 0.9 * Math.sign(t.vx + t.vz || 1); actor.face = to + shake; actor.gaze = true; return actor.staggerS <= 0 && s.downedS <= 0;
-    }
-    if (t.phase === 'air') {
-      // The cast takes a share of every push per tick; in the air there is nothing that brakes.
-      actor.push.x = t.vx / fade; actor.push.z = t.vz / fade; const want = Math.hypot(t.vx, t.vz) * dt; if (t.t > dt * 2.5 && want > 0.03 && moved < want * 0.3) this.splat(t, s);
-      t.h += t.up * dt - 0.5 * FALL_G * dt * dt; t.up -= FALL_G * dt;
-      if (t.h <= 0 && t.up < 0) { const hard = -t.up; t.h = 0; this.fx.land({ x: s.position.x, y: s.position.y - actor.lift + t.lift, z: s.position.z }, clamp(0.35 + hard * 0.12, 0.3, 1)); if (!t.bounced && hard > 2.4) { t.bounced = true; t.up = Math.min(2, hard * 0.38); t.vx *= 0.55; t.vz *= 0.55; t.spin *= 0.45; } else { t.phase = 'slide'; actor.push.x = t.vx * 0.8; actor.push.z = t.vz * 0.8; } }
+    if (t.phase === 'dodge') {
+      const me = this.kit.body.me().position;
+      actor.face = yawOf(me.x - s.position.x, me.z - s.position.z); actor.gaze = true;
+      const u = Math.min(1, t.t / 0.32);
+      t.h = t.power > 0.55 && (t.vx || t.vz) ? 0.18 * t.power * 4 * u * (1 - u) : 0;
       actor.lift = t.lift + t.h;
-    } else { t.spin *= Math.exp(-dt / 0.12); if (!t.dizzy && Math.hypot(actor.push.x, actor.push.z) < 0.6 && s.downedS > 0.5) { t.dizzy = true; this.fx.dizzy({ x: s.position.x, y: s.position.y + 0.55, z: s.position.z }, s.downedS); } }
-    t.yaw += t.spin * dt; actor.face = t.yaw; actor.gaze = true; entities.mutate(s.id, 'script', (e) => { e.yaw = t.yaw; }); return s.downedS <= 0;
+    } else if (t.phase === 'reel') {
+      const me = this.kit.body.me().position, to = yawOf(me.x - s.position.x, me.z - s.position.z);
+      actor.face = to + Math.sin(t.t * 19) * Math.exp(-t.t * 6) * 0.9 * Math.sign(t.vx + t.vz || 1);
+      actor.gaze = true;
+    } else {
+      if (t.phase === 'air') {
+        const want = Math.hypot(t.vx, t.vz) * dt;
+        if (!t.splatted && t.t > dt * 2.5 && want > 0.03 && moved < want * 0.3) this.splat(t, s);
+        t.h += t.up * dt - 0.5 * FALL_G * dt * dt; t.up -= FALL_G * dt;
+        if (t.h <= 0 && t.up < 0) {
+          const hard = -t.up; t.h = 0;
+          this.fx.land({ ...s.position, y: s.position.y - actor.lift + t.lift }, clamp(0.25 + hard * 0.12, 0.3, 1));
+          if (!t.bounced && hard > 2.4) {
+            t.bounced = true; t.up = Math.min(2, hard * 0.38); t.vx *= 0.55; t.vz *= 0.55; t.spin *= 0.45;
+          } else t.phase = 'slide';
+        }
+        // Cancel Cast's ground drag only for the part of flight before contact.
+        const scale = t.phase === 'air' ? 1 / fade : 0.8;
+        actor.push.x = t.vx * scale; actor.push.z = t.vz * scale;
+        actor.lift = t.lift + t.h;
+      } else {
+        t.spin *= Math.exp(-dt / 0.12);
+        if (!t.dizzy && Math.hypot(actor.push.x, actor.push.z) < 0.6 && s.downedS > 0.5) {
+          t.dizzy = true; this.fx.dizzy({ ...s.position, y: s.position.y + 0.55 }, s.downedS);
+        }
+      }
+      t.yaw += t.spin * dt; actor.face = t.yaw; actor.gaze = true;
+      entities.mutate(s.id, 'script', (e) => { e.yaw = t.yaw; });
+    }
+    // Cast cannot lower a lifted actor when its next ground query fails. Stop at the last supported position.
+    if (Math.hypot(actor.push.x, actor.push.z) > 0.02) {
+      const p = s.position, y = p.y - actor.lift;
+      const ground = this.kit.s.world.ground(p.x + actor.push.x * fade * dt, p.z + actor.push.z * fade * dt, y + 0.4);
+      if (!ground || !Number.isFinite(ground.y) || Math.abs(ground.y - y) > 0.65) {
+        actor.push.x = actor.push.z = t.vx = t.vz = 0;
+      } else if (t.accident && t.phase === 'air') {
+        // Cast's chest sweep starts inside the striking car. Carry the body through that overlap only,
+        // still sweeping against every wall and other vehicle. Consume the displacement exactly once.
+        const { physics } = this.kit.s, chest = { ...p, y: p.y + 0.9 }, dir = { x: t.vx, y: 0, z: t.vz };
+        if (physics.sphereCast(chest, dir, 0.25, 0.35, s.id) < 0.34 &&
+            physics.sphereCast(chest, dir, 0.25, 0.35, t.source) >= 0.34) {
+          entities.mutate(s.id, 'script', (e) => { e.position.x += t.vx * dt; e.position.z += t.vz * dt; });
+          actor.push.x = actor.push.z = 0;
+          t.carried = true;
+        }
+      }
+    }
+    // A place can unload during a bounce. Follow the arc back down to the last known floor in that case.
+    const p = s.position;
+    if (previousLift !== actor.lift && !this.kit.s.world.ground(p.x, p.z, p.y - actor.lift + 0.4)) {
+      entities.mutate(s.id, 'script', (e) => { e.position.y += actor.lift - previousLift; });
+    }
+    return s.downedS <= 0 && (t.phase === 'air' || t.phase === 'slide' || actor.staggerS <= 0);
+  }
+  /** Cast has now consumed the push. Publish the motion already taken while the bumper overlapped. */
+  resolve(): void {
+    const { entities } = this.kit.s;
+    for (const t of this.tumbles.values()) {
+      if (!t.carried) continue;
+      t.carried = false;
+      if (entities.get(t.actor.id)?.authority === 'script') entities.mutate(t.actor.id, 'script', (e) => {
+        e.velocity.x = (e.position.x - t.x) / FIXED_DT; e.velocity.z = (e.position.z - t.z) / FIXED_DT;
+      });
+    }
+    this.dodge();
   }
   /** Flat against a wall, and down it. */
   private splat(t: Tumble, s: Readonly<EntityState>): void {
+    t.splatted = true;
     const l = Math.hypot(t.vx, t.vz) || 1, at = { x: s.position.x + (t.vx / l) * 0.3, y: s.position.y + 1, z: s.position.z + (t.vz / l) * 0.3 }; this.fx.impact({ at, dir: { x: -t.vx, z: -t.vz }, power: 0.6, step: 0, sound: 'slam' }, false); t.vx = -t.vx * 0.12; t.vz = -t.vz * 0.12; t.up = Math.min(t.up, 0.4); t.spin *= 0.2; t.actor.push.x = t.vx; t.actor.push.z = t.vz;
     this.kit.s.entities.mutate(s.id, 'script', (e) => { e.downedS += 0.5; }); if (!t.accident) this.kit.voice.quip('행인', pick(LINES.wall, this.kit.rng), 8);
   }
-  private settle(t: Tumble): void { const a = t.actor; a.lift = t.lift; a.face = t.face; a.gaze = t.gaze; }
+  private settle(t: Tumble): void {
+    const a = t.actor;
+    a.lift = t.lift; a.face = t.face; a.gaze = t.gaze; a.push.x = a.push.z = 0;
+  }
 
   /** Up again. People of a mission go on with it; everybody else has something to say. */
   private opinion(t: Tumble, s: Readonly<EntityState>): void {
@@ -192,7 +294,7 @@ export class Reactions {
     for (const id of this.blinks.keys()) this.light(id, false);
     this.kit.cast.clear(OWNER); this.blinks.clear(); this.robbed.clear(); this.hits.length = this.taken.length = this.horns.length = this.runners.length = 0; this.knockS = 0;
   }
-  collided(e: Readonly<GameEvents['vehicle.collided']>): void { if (e.other !== null) this.hits.push(e); }
+  collided(e: Readonly<GameEvents['vehicle.collided']>): void { if (e.other !== null && Number.isFinite(e.impulse) && e.impulse > 0) this.hits.push(e); }
 
   private light(id: EntityId, on: boolean): void { if (this.kit.s.entities.get(id)) this.kit.s.entities.mutate(id, 'script', (e) => { if (on) e.tags.add(HAZARD); else e.tags.delete(HAZARD); }); }
   /** Tells src/actors whether somebody sits in a car that physics holds: 'driven' keeps a driver at a standstill, 'empty' leaves none while it rolls. */
@@ -215,6 +317,7 @@ export class Reactions {
   }
   /** Phase 'resolve', where the simulation allows hand-overs. */
   resolve(): void {
+    this.knocked.resolve();
     const { s } = this.kit, mine = this.kit.body.me().vehicle;
     for (const id of this.taken.splice(0)) {
       if (this.wrecks.has(id)) { const w = this.wrecks.get(id)!; this.wrecks.delete(id); this.light(id, false); this.seat(id, null); if (w.empty) this.robbed.add(id); }

@@ -1,4 +1,4 @@
-import { NoColorSpace, Source, SRGBColorSpace, Texture } from 'three/webgpu';
+import { NoColorSpace, SRGBColorSpace, Texture, TextureSource } from 'three/webgpu';
 import type { WebGPURenderer } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
@@ -35,6 +35,9 @@ export function createAssets(entries: readonly AssetEntry[], base: string) {
   const ktx2 = new KTX2Loader().setTranscoderPath(`${base}libs/basis/`);
   // Models are unpacked beside the game: the near model of a landmark alone keeps a processor busy for a tenth of a second.
   MeshoptDecoder.useWorkers(UNPACKERS);
+  // The loader keeps the first answer for its own program, also when that was an error: one lost connection would cost every packed picture of the game.
+  const begin = ktx2.init.bind(ktx2);
+  ktx2.init = () => { const p = begin(); p.catch(() => { if (ktx2.transcoderPending === p) ktx2.transcoderPending = null; }); return p; };
   const gltf = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
   let pending = 0, waiting = 0;
   const early = new Map<string, Promise<ArrayBuffer>>(), sizes = new Map<string, number>();
@@ -53,12 +56,13 @@ export function createAssets(entries: readonly AssetEntry[], base: string) {
    * materials that read them can stay, and with them their shaders.
    */
   const bodies = new Map<string, { t: Texture; disposed: boolean; released: boolean }>();
-  const body = (key: string, fresh: Texture): Texture => {
-    const b = bodies.get(key); if (b?.disposed && b.released) { const { t } = b; t.source = fresh.source; t.mipmaps = fresh.mipmaps; t.onUpdate = fresh.onUpdate; t.needsUpdate = true; b.disposed = b.released = false; return t; }
-    const mine = { t: fresh, disposed: false, released: false }; bodies.set(key, mine); fresh.addEventListener('dispose', () => { mine.disposed = true; empty(mine); }); return fresh;
+  /** wanted: nobody has let go of it while it was on its way. Otherwise it is only for those who still wait for it, and a newer one may be in its place. */
+  const body = (key: string, fresh: Texture, wanted: boolean): Texture => {
+    const b = bodies.get(key); if (wanted && b?.disposed && b.released) { const { t } = b; t.source = fresh.source; t.mipmaps = fresh.mipmaps; t.onUpdate = fresh.onUpdate; t.needsUpdate = true; b.disposed = b.released = false; return t; }
+    const mine = { t: fresh, disposed: false, released: !wanted }; if (wanted) bodies.set(key, mine); fresh.addEventListener('dispose', () => { mine.disposed = true; empty(mine); }); return fresh;
   };
   /** Nobody shows it any more, so the picture itself goes. */
-  const empty = (b: { t: Texture; disposed: boolean; released: boolean }): void => { if (b.disposed && b.released) { b.t.source = new Source(null); b.t.mipmaps = []; b.t.onUpdate = null; } };
+  const empty = (b: { t: Texture; disposed: boolean; released: boolean }): void => { if (b.disposed && b.released) { b.t.source = new TextureSource(null); b.t.mipmaps = []; b.t.onUpdate = null; } };
   const read = async (e: AssetEntry, url: string): Promise<unknown> => {
     switch (e.type) {
       case 'glb': return gltf.parseAsync(await bytes(url), url.slice(0, url.lastIndexOf('/') + 1));
@@ -75,15 +79,16 @@ export function createAssets(entries: readonly AssetEntry[], base: string) {
     all: () => entries,
     load<T>(id: string, lod = 0): Promise<T> {
       const e = port.entry(id), key = `${id}#${lod}`;
-      let p = cache.get(key);
-      if (!p) {
-        pending++;
-        p = read(e, address(e, lod)).then((r) => ((r as Texture | null)?.isTexture ? body(key, r as Texture) : r)).finally(() => { pending--; });
-        cache.set(key, p);
-        p.catch(() => cache.delete(key));
-      }
+      const had = cache.get(key);
+      if (had) return had as Promise<T>;
+      pending++;
+      const p: Promise<unknown> = read(e, address(e, lod)).then((r) => ((r as Texture | null)?.isTexture ? body(key, r as Texture, cache.get(key) === p) : r)).finally(() => { pending--; });
+      cache.set(key, p);
+      // An old request that fails late must not take the newer one with it.
+      p.catch(() => { if (cache.get(key) === p) cache.delete(key); });
       return p as Promise<T>;
     },
+    /** Whoever a file belongs to lets go of it here, once, however often it was loaded: several modules load ahead or anew without counting. */
     release(id) { for (const k of cache.keys()) if (k.startsWith(`${id}#`)) { cache.delete(k); const b = bodies.get(k); if (b) { b.released = true; empty(b); } } },
   };
   /** Loads and unpacks the file of a model without building anything of it, so that it is there when the model is asked for. */

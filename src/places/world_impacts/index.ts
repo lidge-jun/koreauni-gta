@@ -18,7 +18,7 @@ export function createWorldImpacts(s: Services, plan: () => Promise<Layout>): Ga
     name: 'worldImpacts', get parts(): Parts | null { return parts; },
     async init(): Promise<void> {
       const layout = await plan(), things: Thing[] = layout.props.map((p, id) => ({ ...p, id, state: 'up', since: 0, held: false })), trunks = new Grid(layout.trees), grid = new Grid(things);
-      const view = new CityView(s.scene), fx = new Fx(s, trunks), solids = new Solids(s, trunks, grid), broken = new Breakables(s, grid, solids, fx, view), trees = new Trees(s, trunks, fx, view), stock = new Stock(s, grid); parts = { things, solids, trees, broken, fx, stock, view, trunks, grid };
+      const view = new CityView(s.scene), fx = new Fx(s, trunks, layout.sections), solids = new Solids(s, trunks, grid), broken = new Breakables(s, grid, solids, fx, view), trees = new Trees(s, trunks, fx, view), stock = new Stock(s, grid); parts = { things, solids, trees, broken, fx, stock, view, trunks, grid };
       off = s.events.on('vehicle.collided', (e) => { if (!broken.collided(e)) trees.collided(e); });
     },
     tick: { control({ tick, dt }: { tick: number; dt: number }): void {

@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import type { HudState } from '../../contracts/hud.ts';
 import { gapTo, pick } from '../kit.ts';
 import type { Interactable, Kit, Marker } from '../kit.ts';
@@ -132,6 +133,7 @@ export class KioskController {
 
   interact(spot: KioskSpot): boolean {
     if (this.cooldownS > 0) return false;
+    interactionsOf(this.kit.s)?.play('kioskUse', spot.at[0] - Math.sin(spot.yaw) * 0.7, spot.at[1] - Math.cos(spot.yaw) * 0.7);
     switch (spot.kind) {
       case 'vending':
         return this.useVending(spot);

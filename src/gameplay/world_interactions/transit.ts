@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import type { HudState } from '../../contracts/hud.ts';
 import { gapTo, pick } from '../kit.ts';
 import type { Interactable, Kit, Marker } from '../kit.ts';
@@ -174,6 +175,8 @@ export class TransitController {
 
   interact(spot: TransitSpot): boolean {
     if (this.cooldownS > 0) return false;
+    interactionsOf(this.kit.s)?.play(spot.kind === 'photo_booth' ? 'photoPose' : 'kioskUse',
+      spot.at[0] - Math.sin(spot.yaw) * 0.85, spot.at[1] - Math.cos(spot.yaw) * 0.85, spot.kind === 'snack_stall' ? 'counter' : undefined);
     switch (spot.kind) {
       case 'bit':
         this.checkBit(spot);

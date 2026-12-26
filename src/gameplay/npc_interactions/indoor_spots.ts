@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { EntityKind, SIM_INDEX_LIMIT, indexOf } from '../../contracts/entity.ts';
 import type { EntityId } from '../../contracts/entity.ts';
 import type { Services } from '../../contracts/loop.ts';
@@ -795,6 +796,11 @@ export class IndoorSpotsManager {
     if (!me) return { ok: false, reason: 'no_player' };
 
     this.restCooldownS = 0.7;
+    const motion = interactionsOf(this.s);
+    if (spot.kind === 'beophu_cafe_seat' || spot.kind === 'beophu_diner_seat') motion?.play('benchSit', spot.x, spot.z);
+    else if (spot.kind === 'bakery_book' || spot.kind === 'major_shelf') motion?.play('inspectPickup', spot.x, spot.z, 'plaque');
+    else if (spot.kind === 'hospital_kiosk' || spot.kind === 'karaoke') motion?.play('kioskUse', spot.x, spot.z);
+    else motion?.play('talk', spot.x, spot.z);
 
     switch (spot.kind) {
       case 'hospital_kiosk': {

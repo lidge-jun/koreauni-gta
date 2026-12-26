@@ -5,6 +5,7 @@
  * Register right after campusMonuments in src/app/modules.ts, see patches/w9_campus_boards_wiring.patch. The prompt depends on that
  * place: src/gameplay writes the prompt of a tick first, and the animals, which come later, leave a prompt alone that is already there.
  */
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { cue } from '../../audio/cues.ts';
 import type { GameModule, ModuleFactory, Services } from '../../contracts/loop.ts';
 import { campusCodexOf } from '../../gameplay/campus_codex/module.ts';
@@ -85,6 +86,7 @@ export function createCampusBoards(s: Services, options: CampusBoardsOptions = {
   const open = (site: BoardSite): void => {
     if (!card || !collection) return;
     const { count, rewardWon } = collection.read(site);
+    interactionsOf(s)?.play('kioskUse', site.x, site.z);
     card.show(cardFor(site, { mask: collection.mask, count, rewardWon }));
     cue('page');
     if (rewardWon > 0) cue('receipt');

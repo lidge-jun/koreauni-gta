@@ -72,7 +72,9 @@ function write(record: StorageBufferAttribute, model: VehicleModel, b: Bucket, l
         });
         If(joint.equal(Joint.Fork).or(joint.equal(Joint.ForkWheel)), () => { both(forkPivot as unknown as V3, forkAxis as unknown as V3, move.z as unknown as F); });
         If(joint.equal(Joint.SteeringWheel), () => { both(wheelPivot as unknown as V3, wheelAxis as unknown as V3, move.z.mul(9) as unknown as F); });
-        If(joint.equal(Joint.DoorLeft), () => { both(pivot, Y, place.w.negate() as unknown as F); }); If(joint.equal(Joint.DoorRight), () => { both(pivot, Y, place.w.mul(0) as unknown as F); });
+        // The driver door swings out to -x. Both leaves on the right of a bus fold inward, about opposite edges.
+        If(joint.equal(Joint.DoorLeft).or(joint.equal(Joint.BusDoorFront)), () => { both(pivot, Y, place.w.negate() as unknown as F); });
+        If(joint.equal(Joint.BusDoorRear), () => { both(pivot, Y, place.w as unknown as F); });
         If(joint.equal(Joint.Stand), () => { both(pivot, X, move.w as unknown as F); });
       });
       const turn = (v: V3): V3 => { const u = q.xyz.cross(v).add(v.mul(q.w)); return v.add(q.xyz.cross(u).mul(2)) as unknown as V3; };

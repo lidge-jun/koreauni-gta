@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import type { Weather } from '../../contracts/environment.ts';
 import type { HudState } from '../../contracts/hud.ts';
 import type { InputContext } from '../../contracts/input.ts';
@@ -235,6 +236,7 @@ export class PhotoModeController {
     this.gridEnabled = false;
     this.postcardEnabled = false;
     this.active = true;
+    interactionsOf(this.#s)?.camera(true);
     this.#held.clear();
 
     // Pause gameplay & freeze world clock cleanly.
@@ -256,6 +258,7 @@ export class PhotoModeController {
   exit(): boolean {
     if (!this.active) return false;
     this.active = false;
+    interactionsOf(this.#s)?.camera(false);
     this.uiHidden = false;
     this.gridEnabled = false;
     this.postcardEnabled = false;

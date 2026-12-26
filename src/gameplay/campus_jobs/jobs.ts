@@ -1,3 +1,4 @@
+import { interactionsOf } from '../../actors/hero_interactions/types.ts';
 import { campusAnimalsOf } from '../../actors/campus_animals/module.ts';
 import { DOG_INTERACT_RADIUS_M } from '../../actors/campus_animals/types.ts';
 import { cue } from '../../audio/cues.ts';
@@ -420,6 +421,7 @@ export class CampusJobs {
   file(method: PressMethod, site = this.#fileable()): boolean {
     const g = this.#game;
     if (!g || !site || site !== this.assignment) return false;
+    if (method === 'interview') interactionsOf(this.#s)?.play('talk', site.at[0], site.at[1]);
     g.g.progress[PRESS_SITE_KEY] = 0;
     this.#lastSite = site;
     this.#interview = null;

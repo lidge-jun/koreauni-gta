@@ -13,7 +13,7 @@ import type { Look } from './looks.ts';
 import type { Stage } from './npc_cast.ts';
 import { MOVES, bonesOf } from './moves.ts';
 import type { Bones, Move, MoveSet } from './moves.ts';
-import { advance, blend, createPerson, evaluate, holding, phaseOf, resetPerson } from './person.ts';
+import { advance, blend, createPerson, evaluate, holding, phaseOf, resetPerson, smoothHeading } from './person.ts';
 import type { PersonState } from './person.ts';
 import type { PersonModel } from './person_model.ts';
 import { createPose, forwardKinematics, framesAt, sample, turnBone, writePalette } from './pose.ts';
@@ -105,11 +105,11 @@ export class Crowd {
     // A person outside the picture still throws a shadow into it when close.
     const inside = frustum.sees(a.x, a.y + 0.9, a.z, 1.3); if (!inside && a.distance >= 22) { this.fresh[slot] = 1; if (p.live >= 0) { this.liveFree.push(p.live); p.live = -1; } this.levelOf[slot] = level; this.oldLevel[slot] = -1; return; }
     if (level !== level0) { this.oldLevel[slot] = level0; this.fade[slot] = level0 < 0 ? 1 : 0; this.levelOf[slot] = level; }
-    const f = this.fade[slot] = Math.min(1, this.fade[slot]! + dt / FADE_S), rec = body.buffers.record.array as Float32Array, o = slot * REC * 4;
+    const f = this.fade[slot] = Math.min(1, this.fade[slot]! + dt / FADE_S), rec = body.buffers.record.array as Float32Array, o = slot * REC * 4, heading = smoothHeading(p, a.yaw, dt);
     for (let i = 0; i < 16; i++) rec[o + 16 + i] = rec[o + i]!;
     // Models look along +z, the game along -z.
-    const lean = p.seat ? 0 : Math.max(-0.10, Math.min(0.14, v.accel * 0.014)), tilt = p.seat ? 0 : Math.max(-0.16, Math.min(0.16, v.turn * v.speed * 0.022)); turn(this.q, a.yaw + Math.PI, -a.pitch + lean, -a.roll - tilt);
-    rec[o] = a.x - Math.sin(a.yaw) * p.shift; rec[o + 1] = a.y; rec[o + 2] = a.z - Math.cos(a.yaw) * p.shift; rec[o + 3] = p.seat ? 1 : look.scale; rec.set(this.q, o + 4);
+    const lean = p.seat ? 0 : Math.max(-0.10, Math.min(0.14, v.accel * 0.014)), tilt = p.seat ? 0 : Math.max(-0.16, Math.min(0.16, v.turn * v.speed * 0.022)); turn(this.q, heading + Math.PI, -a.pitch + lean, -a.roll - tilt);
+    rec[o] = a.x - Math.sin(heading) * p.shift; rec[o + 1] = a.y; rec[o + 2] = a.z - Math.cos(heading) * p.shift; rec[o + 3] = p.seat ? 1 : look.scale; rec.set(this.q, o + 4);
     const w = blend(p), one = set.clips[p.move], ph = phaseOf(p, p.move, true); framesAt(one, ph, this.at); const first = body.first[p.move]; rec[o + 8] = first + this.at.a; rec[o + 9] = first + this.at.b; rec[o + 10] = this.at.t;
     if (w < 1) { framesAt(set.clips[p.from], phaseOf(p, p.from, false), this.at); const g = body.first[p.from]; rec[o + 11] = 1 - w; rec[o + 12] = g + this.at.a; rec[o + 13] = g + this.at.b; rec[o + 14] = this.at.t; } else rec[o + 11] = 0;
     this.detail(p, a, v, body, slot, dt, eye); rec[o + 15] = p.live;
@@ -133,10 +133,10 @@ export class Crowd {
     const { pose, bones: b, moves } = body, rig = body.model.rig; evaluate(p, moves, b, pose);
     const k = p.near, down = p.move === 'fall' || p.move === 'lie' || p.move === 'rise' || p.move === 'cower';
     // People notice somebody running at them or standing close, look for a while and lose interest.
-    const dx = eye.x - a.x, dz = eye.z - a.z, d = Math.hypot(dx, dz), side = wrap(Math.atan2(-dx, -dz) - a.yaw), alert = eye.speed > 3.5 || d < 1.7 + p.mood * 1.2; if (alert && Math.abs(side) < 2) p.stare = 1.2 + p.mood * 2.2;
-    const looking = p.stare > 0 && !down && Math.abs(side) < 2 && (p.seat === null || p.mood < 0.5), ty = looking ? Math.max(-1.05, Math.min(1.05, side)) : v.behaviour === Behaviour.WaitCross && !HAND.has(p.move) ? Math.max(-1, Math.min(1, 1.7 * Math.sin(v.age * 0.9 + p.mood * 9))) * 0.75 : 0, eyeH = 1.55 * p.look!.scale, tp = looking ? Math.max(-0.35, Math.min(0.35, Math.atan2(eye.y - a.y - eyeH, Math.max(0.6, d)))) : 0, rate = 1 - Math.exp(-dt / 0.22); p.headYaw += (ty - p.headYaw) * rate; p.headPitch += (tp - p.headPitch) * rate;
-    if (Math.abs(p.headYaw) + Math.abs(p.headPitch) > 0.002) { turnBone(rig, pose, b.spine[2], 0, 1, 0, p.headYaw * 0.2 * k); turnBone(rig, pose, b.neck, 0, 1, 0, p.headYaw * 0.35 * k); turnBone(rig, pose, b.head, 0, 1, 0, p.headYaw * 0.4 * k); turnBone(rig, pose, b.head, 1, 0, 0, -p.headPitch * 0.8 * k); }
-    const chest = Math.sin((v.age * (0.24 + v.speed * 0.05) + p.mood) * Math.PI * 2) * (0.012 + Math.min(0.02, v.speed * 0.004)) * k; turnBone(rig, pose, b.spine[2], 1, 0, 0, -chest); turnBone(rig, pose, b.neck, 1, 0, 0, chest);
+    const bodyHeading = p.yawReady ? p.yaw : a.yaw, dx = eye.x - a.x, dz = eye.z - a.z, d = Math.hypot(dx, dz), side = wrap(Math.atan2(-dx, -dz) - bodyHeading), alert = eye.speed > 3.5 || d < 1.7 + p.mood * 1.2; if (alert && Math.abs(side) < 2) p.stare = 1.2 + p.mood * 2.2;
+    const looking = p.stare > 0 && !down && Math.abs(side) < 2 && (p.seat === null || p.mood < 0.5), ty = looking ? Math.max(-0.92, Math.min(0.92, side)) : v.behaviour === Behaviour.WaitCross && !HAND.has(p.move) ? Math.max(-0.85, Math.min(0.85, 1.7 * Math.sin(v.age * 0.9 + p.mood * 9))) * 0.75 : 0, eyeH = 1.55 * p.look!.scale, tp = looking ? Math.max(-0.30, Math.min(0.30, Math.atan2(eye.y - a.y - eyeH, Math.max(0.6, d)))) : 0, rate = 1 - Math.exp(-Math.min(0.1, Math.max(0, dt)) / 0.22); p.headYaw += (ty - p.headYaw) * rate; p.headPitch += (tp - p.headPitch) * rate;
+    if (Math.abs(p.headYaw) + Math.abs(p.headPitch) > 0.002) { turnBone(rig, pose, b.spine[1], 0, 1, 0, p.headYaw * 0.08 * k); turnBone(rig, pose, b.spine[2], 0, 1, 0, p.headYaw * 0.14 * k); turnBone(rig, pose, b.neck, 0, 1, 0, p.headYaw * 0.30 * k); turnBone(rig, pose, b.head, 0, 1, 0, p.headYaw * 0.48 * k); turnBone(rig, pose, b.head, 1, 0, 0, -p.headPitch * 0.80 * k); }
+    const chest = Math.sin((v.age * (0.24 + v.speed * 0.05) + p.mood) * Math.PI * 2) * (0.012 + Math.min(0.02, v.speed * 0.004 + p.gait * 0.004)) * k; turnBone(rig, pose, b.spine[2], 1, 0, 0, -chest); turnBone(rig, pose, b.neck, 1, 0, 0, chest);
     const live = body.buffers.live.array as Float32Array, size = body.buffers.liveStride * 4, half = LIVE * size, o = p.live * size; live.copyWithin(half + o, o, o + size); writePalette(rig, pose, live, o); if (body.buffers.record.array[slot * REC * 4 + 31]! < 0) this.copyLive(body, p.live); this.liveNow.add(body); this.stats.live++;
   }
   private copyLive(b: Body, l: number): void { const live = b.buffers.live.array as Float32Array, size = b.buffers.liveStride * 4; live.copyWithin(LIVE * size + l * size, l * size, (l + 1) * size); }
@@ -157,7 +157,7 @@ export class Crowd {
 
 /** Quaternion of a yaw about y, then a pitch about x, then a roll about z, for a body that looks along +z. */
 export function turn(o: Float32Array, yaw: number, pitch: number, roll: number): void {
-  const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2), cz = Math.cos(roll / 2), sz = Math.sin(roll / 2);
+  const y = Number.isFinite(yaw) ? yaw : 0, p = Number.isFinite(pitch) ? pitch : 0, r = Number.isFinite(roll) ? roll : 0, cy = Math.cos(y / 2), sy = Math.sin(y / 2), cx = Math.cos(p / 2), sx = Math.sin(p / 2), cz = Math.cos(r / 2), sz = Math.sin(r / 2);
   o[0] = cy * sx * cz + sy * cx * sz; o[1] = sy * cx * cz - cy * sx * sz; o[2] = cy * cx * sz - sy * sx * cz; o[3] = cy * cx * cz + sy * sx * sz;
 }
 /** All moves of a body as skinning matrices: one row per frame. */

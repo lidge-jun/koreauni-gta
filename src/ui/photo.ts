@@ -1,3 +1,4 @@
+import { interactionsOf } from '../actors/hero_interactions/types.ts';
 import type { Services } from '../contracts/loop.ts';
 import { cue } from '../audio/cues.ts';
 import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
@@ -72,11 +73,12 @@ export class Photo {
   #chip(cap: string, name: string, act: () => void, pressed: boolean | null): HTMLElement { return h('button.ku-chip', { type: 'button', tabindex: -1, 'aria-pressed': pressed === null ? null : String(pressed), onclick: act }, h('kbd', null, cap), name); }
   open(): void {
     if (!this.active) { this.#plain = this.#view.style.filter; const r = this.#s.save.read(); this.#stamped = new Set(r.status === 'ok' ? ANAM_12_LANDMARKS.filter((l) => (r.save.progress[photoStampKey(l.id)] ?? 0) > 0).map((l) => l.id) : []); }
+    interactionsOf(this.#s)?.camera(true);
     this.active = true; this.#aimAt = 0; this.#develop(); this.#zoom = 1; this.zoom(1); this.root.classList.add('on'); this.#change(true);
   }
   close(): void { if (!this.active) return; this.#rest(); this.#change(false); }
   /** Gives the canvas back the way it was found. */
-  #rest(): void { this.active = false; this.#view.style.filter = this.#plain; this.#aim(''); this.root.classList.remove('on'); }
+  #rest(): void { interactionsOf(this.#s)?.camera(false); this.active = false; this.#view.style.filter = this.#plain; this.#aim(''); this.root.classList.remove('on'); }
   zoom(f: number): void { this.#zoom = Math.min(6, Math.max(1, this.#zoom * f)); this.#lens.textContent = `${this.#zoom.toFixed(1)}배`; }
   /**
    * Asks for one picture at the end of this frame. The shutter sounds in the same task: photo_challenge wraps this method, records

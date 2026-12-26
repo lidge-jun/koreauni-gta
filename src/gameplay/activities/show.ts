@@ -114,7 +114,8 @@ export const eagle: ActivityKind = {
         voice.say([['수리-9', line(kit, 'eagle.bye')]], true); void def;
         return { ok: true, score: run.t, bonus: (p.hits - hits) * 1500, notes: hits === 0 ? ['무피격 격파!'] : [] };
       },
-      collided() {},
+      // The last pin can fall in the tick that starts a gust; inside a mission the next step would walk against it for ever.
+      dispose() { body.wind = { x: 0, z: 0 }; },
     };
   },
 };
@@ -165,6 +166,7 @@ export const cheer: ActivityKind = {
         void beat;
         return roar >= p.need && streak >= 4 ? { ok: true, score: run.t, bonus: best * 100, notes: [`최고 연속 ${best}번`] } : null;
       },
+      dispose() { body.unfreeze(); },
     };
   },
 };

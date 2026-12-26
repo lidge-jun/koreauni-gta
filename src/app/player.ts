@@ -73,6 +73,15 @@ export function createPlayer(s: Services, rig: CameraRig): { control: PlayerCont
     rig.shake(Math.min(0.25, impact * 0.02));
     s.events.emit('entity.damaged', { target: me.id, source: null, amount: Math.min(45, impact * 2.5), cause: 'fall' });
   };
+  /** The vehicle was taken away with the player in it. They stand where they last were. */
+  const strand = (me: Readonly<EntityState>): void => {
+    const ride = me.vehicle!, p = { ...me.position };
+    s.entities.mutate(me.id, 'script', (e) => { e.vehicle = null; e.velocity = { x: 0, y: 0, z: 0 }; });
+    s.entities.setAuthority(me.id, 'physics');
+    s.physics.createCharacter(me.id, p, me.yaw);
+    s.input.setContext('foot');
+    s.events.emit('vehicle.exited', { vehicle: ride, actor: me.id });
+  };
   const control: PlayerControl = {
     spawn(p, yaw) {
       const id = s.entities.spawn(EntityKind.Player, { authority: 'physics', archetype: 'player', position: p, yaw });
@@ -104,7 +113,9 @@ export function createPlayer(s: Services, rig: CameraRig): { control: PlayerCont
     exit() {
       const me = s.entities.get(s.entities.playerId);
       if (!me || me.vehicle === null) return false;
-      const v = s.entities.get(me.vehicle)!, [l, w] = ARCHETYPES[v.archetype as ArchetypeKey].size, c = s.physics.vehicle(v.id);
+      const v = s.entities.get(me.vehicle);
+      if (!v) { strand(me); return true; }
+      const [l, w] = ARCHETYPES[v.archetype as ArchetypeKey].size, c = s.physics.vehicle(v.id);
       const speed = Math.hypot(v.velocity.x, v.velocity.z);
       if (speed > BAIL_FROM) return bail(v, speed);
       const left = { x: -Math.cos(v.yaw), z: Math.sin(v.yaw) }, back = { x: Math.sin(v.yaw), z: Math.cos(v.yaw) };
@@ -155,9 +166,11 @@ export function createPlayer(s: Services, rig: CameraRig): { control: PlayerCont
         resolve() {
           const me = s.entities.get(s.entities.playerId);
           if (!me || me.vehicle === null) return;
-          const v = s.entities.get(me.vehicle), thrown = (s.physics.vehicle(me.vehicle) ?? s.physics.character(me.vehicle))?.thrown;
+          const v = s.entities.get(me.vehicle);
+          if (!v) { strand(me); return; }
+          const thrown = (s.physics.vehicle(me.vehicle) ?? s.physics.character(me.vehicle))?.thrown;
           if (thrown) { eject(thrown.velocity, thrown.impact); return; }
-          if (v) s.entities.mutate(me.id, 'script', (e) => { e.position = { ...v.position }; e.yaw = v.yaw; e.velocity = { ...v.velocity }; });
+          s.entities.mutate(me.id, 'script', (e) => { e.position = { ...v.position }; e.yaw = v.yaw; e.velocity = { ...v.velocity }; });
         },
       },
     },

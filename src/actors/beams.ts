@@ -23,7 +23,7 @@ const FLIES: ReadonlySet<string> = new Set(['drone', 'eagle']);
 /** Shapes of the light on the ground. */
 const Spill = { Pool: 0, Head: 1, Streak: 2 } as const;
 const put = (a: Float32Array, o: number, x: number, y: number, z: number, w: number): void => { a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = w; };
-interface Batch { mesh: Mesh; parts: InstancedBufferAttribute[]; data: Float32Array[]; n: number; max: number }
+interface Batch { mesh: Mesh; parts: InstancedBufferAttribute[]; data: Float32Array[]; range: { start: number; count: number }; n: number; max: number }
 /** Who a lamp belongs to and as what: 1 headlamps, 2 beacon. */
 interface Spot { light: SpotLight; owner: number; role: number; power: number; goal: number; /** candela at full power */ full: number; /** 0 headlamp, 1 beacon */ round: { value: number } }
 interface Near { d: number; v: Visual | null; c: CarState | null; taken: boolean }
@@ -48,13 +48,13 @@ export class Beams {
   }
   private batch(max: number, material: MeshBasicNodeMaterial, count: number): Batch {
     const g = new InstancedBufferGeometry(), plane = new PlaneGeometry(2, 2); g.setAttribute('position', plane.getAttribute('position')); g.setAttribute('uv', plane.getAttribute('uv')); g.setIndex(plane.index); const parts = Array.from({ length: count }, (_, i) => { const a = new InstancedBufferAttribute(new Float32Array(max * 4), 4); g.setAttribute('i' + i, a); return a; }), data = parts.map((a) => a.array as Float32Array);
-    g.instanceCount = 0; const mesh = new Mesh(g, material); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; this.root.add(mesh); return { mesh, parts, data, n: 0, max };
+    g.instanceCount = 0; const mesh = new Mesh(g, material); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; this.root.add(mesh); return { mesh, parts, data, range: { start: 0, count: 0 }, n: 0, max };
   }
   begin(): void { this.glow.n = this.patch.n = 0; for (const n of this.near) clear(n); clear(this.own); clear(this.siren); this.haze.value = Math.min(1, this.s.environment.rain * 1.2 + this.s.environment.wetness * 0.25); }
 
   car(v: Visual, c: CarState, own: boolean): void {
     if (v.distance > 260 || !c.kit) return; const m = c.kit.model, cam = this.s.camera.position, small = glowShare(m.span), ground = !FLIES.has(v.key), d = v.distance;
-    const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), ex = cam.x - v.x, ez = cam.z - v.z, l = Math.hypot(ex, ez) || 1, facing = (ex * fx + ez * fz) / l, night = this.s.environment.night;
+    const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), ex = cam.x - v.x, ez = cam.z - v.z, l = Math.sqrt(ex * ex + ez * ez) || 1, facing = (ex * fx + ez * fz) / l, night = this.s.environment.night;
     // By day a lamp has to stand out against a street that is many times brighter.
     const day = 1 + (1 - night) * 1.7, { spots } = m, seen = this.ahead(v, m.span);
     if (c.head > 0.02 && m.headlamps.length > 0) {
@@ -68,7 +68,7 @@ export class Beams {
       if (seen && back > 0.05) for (const h of m.tailLamps) { if (c.tail > 0.03) this.star(v, c, h, (0.15 + d * 0.005) * small, c.tail * back * 0.11, RED, false); if (c.brake > 0.03) this.star(v, c, h, (0.24 + d * 0.0095) * (0.55 + c.brake * 0.6) * small, c.brake * back ** 0.6 * 1.15 * day, RED, ground); }
       if (ground && d < 70) this.road(v, c, 0, m.wheelBase / 2 + 2.6 + c.brake * 0.5, 1.7 + c.brake * 0.9, 1.2 + c.brake * 0.5, (c.brake * 0.085 + c.tail * 0.009) * night, RED, Spill.Pool);
     }
-    if (c.reverse > 0.03) { if (seen && back > 0.05) for (const h of spots.reverse) this.star(v, c, h, (0.17 + d * 0.007) * small, c.reverse * back * 0.8 * day, CLEAR, ground); if (ground && d < 60) this.road(v, c, 0, m.wheelBase / 2 + 3, 2, 1.3, c.reverse * 0.05 * night, CLEAR, Spill.Pool); }
+    if (c.reverse > 0.03 && spots.reverse.length) { if (seen && back > 0.05) for (const h of spots.reverse) this.star(v, c, h, (0.17 + d * 0.007) * small, c.reverse * back * 0.8 * day, CLEAR, ground); if (ground && d < 60) this.road(v, c, 0, m.wheelBase / 2 + 3, 2, 1.3, c.reverse * 0.05 * night, CLEAR, Spill.Pool); }
     if (seen) for (let side = 0; side < 2; side++) { const lit = side ? c.blinkR : c.blinkL; if (lit > 0.03) for (const h of side ? spots.right : spots.left) { const k = (h.z < 0 ? facing : -facing) * 0.75 + 0.35; if (k > 0.05) this.star(v, c, h, (0.18 + d * 0.0085) * small, lit * Math.min(1, k) * 1.05 * day, AMBER, ground); } }
     if (seen && spots.sign && c.tail > 0.03 && d > 7) this.star(v, c, spots.sign, 0.3 + d * 0.005, c.tail * 0.3, SIGN, false);
     if (c.beacon !== 0 && spots.beacon.length > 0) this.beacon(v, c, seen, day, night);
@@ -92,9 +92,18 @@ export class Beams {
     const hit = far * up / (up + eye), sine = (up + eye) / Math.hypot(far, up + eye), share = 0.04 + 0.96 * (1 - sine) ** 5, length = Math.min(9, 0.5 + hit * 1.05), yaw = Math.atan2(-dx, -dz), pitch = v.pitch * Math.cos(yaw - v.yaw), at = Math.min(far - 0.5, hit + length * 0.25), k = power * share * wet * 0.8; if (k < 0.002) return;
     const o = q.n++ * 4; put(q.data[0]!, o, x + dx / far * at, v.y + 0.04 + Math.sin(pitch) * at, z + dz / far * at, yaw); put(q.data[1]!, o, pitch, length, 0.07 + size * 0.3, Spill.Streak); put(q.data[2]!, o, hue[0] * k, hue[1] * k, hue[2] * k, 0);
   }
-  private road(v: Visual, c: CarState, x: number, z: number, length: number, wide: number, power: number, hue: Hue, shape: number): void { const q = this.patch; if (q.n >= q.max || power < 0.0004) return; this.p.set(x, 0.05, z); this.traffic.toWorld(v, c, this.p, this.at); const o = q.n++ * 4; put(q.data[0]!, o, this.at.x, this.at.y, this.at.z, v.yaw); put(q.data[1]!, o, v.pitch, length, wide, shape); put(q.data[2]!, o, hue[0] * power, hue[1] * power, hue[2] * power, 0); }
+  private road(v: Visual, c: CarState, x: number, z: number, length: number, wide: number, power: number, hue: Hue, shape: number): void {
+    const q = this.patch;
+    if (q.n >= q.max || power < 0.0004) return;
+    // The pool lies on the street, independent of the sprung body. A fork-mounted light sweeps with the bars.
+    const yaw = v.yaw + (shape === Spill.Head && c.kit!.model.forkLamp ? c.steer : 0);
+    const along = z * Math.cos(v.pitch), sin = Math.sin(yaw), cos = Math.cos(yaw), o = q.n++ * 4;
+    put(q.data[0]!, o, v.x + x * cos + along * sin, v.y + 0.05 - z * Math.sin(v.pitch), v.z + along * cos - x * sin, yaw);
+    put(q.data[1]!, o, v.pitch, length, wide, shape); put(q.data[2]!, o, hue[0] * power, hue[1] * power, hue[2] * power, 0);
+  }
 
   end(dt: number): void {
+    dt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0;
     const { near, siren } = this;
     // The beacon takes the place of the farthest of the near headlamps.
     if (siren.v) { let worst = near[0]!; for (const n of near) if ((n.v ? n.d : Infinity) > (worst.v ? worst.d : Infinity)) worst = n; clear(worst); }
@@ -114,7 +123,13 @@ export class Beams {
   }
   private headlamp(s: Spot, v: Visual, c: CarState, own: boolean): void {
     // Straight ahead at the height of the lamp: where the light ends is part of the pattern.
-    const m = c.kit!.model, h = m.headlamps[0], y = h ? h.y : 0.7; this.p.set(0, y, h ? h.z - 0.1 : -2); s.light.position.copy(this.traffic.toWorld(v, c, this.p, this.at)); this.p.z -= 16; s.light.target.position.copy(this.traffic.toWorld(v, c, this.p, this.to));
+    const m = c.kit!.model, h = m.headlamps[0], z = h.z - 0.1;
+    this.p.set(0, h.y, z);
+    if (m.forkLamp) this.traffic.steerPoint(c, this.p);
+    this.traffic.toWorld(v, c, this.p, s.light.position);
+    this.p.set(0, h.y, z - 16);
+    if (m.forkLamp) this.traffic.steerPoint(c, this.p);
+    this.traffic.toWorld(v, c, this.p, s.light.target.position);
     s.full = (own ? 3800 : 2200) * (m.twoWheeler ? 0.6 : 1); s.light.intensity = s.power * s.full; s.light.angle = CONE; s.light.color.copy(this.warm); s.round.value = 0;
   }
   /** From the roof down on the street and the walls: red sweeps over the left side, blue over the right one. */
@@ -122,7 +137,13 @@ export class Beams {
     const h = c.kit!.model.spots.beacon[0]!, red = c.beacon > 0, turn = (red ? 1 : -1) * (1.1 + 0.6 * Math.sin(v.age * 2.6)); this.p.set(0, h.y + 0.35, h.z); s.light.position.copy(this.traffic.toWorld(v, c, this.p, this.at)); this.p.x -= Math.sin(turn) * 8; this.p.z -= Math.cos(turn) * 8; this.p.y -= 3.6; s.light.target.position.copy(this.traffic.toWorld(v, c, this.p, this.to));
     s.light.intensity = s.power * Math.abs(c.beacon) * 420 * (0.25 + 0.75 * this.s.environment.night); s.light.angle = SIREN_CONE; s.light.color.copy(red ? this.red : this.blue); s.round.value = 1;
   }
-  private send(b: Batch): void { const g = b.mesh.geometry as InstancedBufferGeometry; g.instanceCount = b.n; b.mesh.visible = b.n > 0; if (b.n > 0) for (const a of b.parts) { a.clearUpdateRanges(); a.addUpdateRange(0, b.n * 4); a.needsUpdate = true; } }
+  private send(b: Batch): void {
+    const g = b.mesh.geometry as InstancedBufferGeometry;
+    g.instanceCount = b.n; b.mesh.visible = b.n > 0;
+    if (b.n === 0) return;
+    b.range.count = b.n * 4;
+    for (const a of b.parts) { a.updateRanges[0] = b.range; a.needsUpdate = true; }
+  }
   /** For tests and measurements. */
   lamps(): readonly Readonly<{ owner: number; role: number; power: number; light: SpotLight }>[] { return this.spots; }
   counts(): { glows: number; patches: number } { return { glows: this.glow.n, patches: this.patch.n }; }
