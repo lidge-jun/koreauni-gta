@@ -102,6 +102,7 @@ import { createModule as campusViewpoints } from '../../src/places/campus_viewpo
 import { VIEW_SITES } from '../../src/places/campus_viewpoints/sites.ts';
 import { sizeOf, STANDS as CHAMSARI_STANDS } from '../../src/places/chamsari_life/sites.ts';
 import { GROUND, KINDS as HOSPITAL_KINDS, PROPS as HOSPITAL_PROPS } from '../../src/places/hospital_district/generated/district.ts';
+import { createModule as kuCeremonialFlags } from '../../src/places/ku_ceremonial_flags/module.ts';
 import { createModule as kuHeroProps } from '../../src/places/ku_hero_props/module.ts';
 import { PROP_SITES as HERO_PROP_SITES, PROPS as HERO_PROPS } from '../../src/places/ku_hero_props/sites.ts';
 import {
@@ -660,9 +661,9 @@ onMap('16. nothing that forty neighbouring modules draw comes closer than 2 m', 
     ['campus_club_fair', campusClubFair], ['anam_cafe_patios', anamCafePatios], ['campus_bike_stations', campusBikeStations], ['anam_subway_craft', anamSubwayCraft], ['ku_signature_props', kuSignatureProps],
     ['campus_busking', campusBusking], ['campus_history_walk', campusHistoryWalk], ['campus_running_club', campusRunningClub], ['campus_cat_shelters', campusCatShelters],
     ['anam_v4_props_b2', anamV4PropsB2], ['campus_sports_craft', campusSportsCraft], ['campus_hidden_tigers', campusHiddenTigers], ['anam_drift_zones', anamDriftZones], ['anam_street_banners', anamStreetBanners], ['anam_night_lanterns', anamNightLanterns],
-    ['ku_hero_props', kuHeroProps], ['campus_photo_frames', campusPhotoFrames], ['anam_smart_crosswalks', anamSmartCrosswalks], ['anam_rooftop_signs', anamRooftopSigns], ['campus_lost_and_found', campusLostAndFound], ['anam_taxi_dispatch', anamTaxiDispatch],
+    ['ku_hero_props', kuHeroProps], ['campus_photo_frames', campusPhotoFrames], ['ku_ceremonial_flags', kuCeremonialFlags], ['anam_smart_crosswalks', anamSmartCrosswalks], ['anam_rooftop_signs', anamRooftopSigns], ['campus_lost_and_found', campusLostAndFound], ['anam_taxi_dispatch', anamTaxiDispatch],
   ];
-  assert.equal(modules.length, 40);
+  assert.equal(modules.length, 41);
   const corners = [new Vector3(), new Vector3(), new Vector3()] as const, m = new Matrix4();
   for (const [name, create] of modules) {
     // Paint of road_craft lies on the carriageway, which test 04 keeps clear.

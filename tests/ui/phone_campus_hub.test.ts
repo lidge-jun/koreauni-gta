@@ -15,7 +15,9 @@ import type { SaveV1 } from '../../src/contracts/save.ts';
 import { BEST_STREAK_KEY, DONE_KEY } from '../../src/gameplay/anam_delivery_express/catalog.ts';
 import { COMPLETE_KEY as DRIFT_COMPLETE, COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, recordKey as driftKey, TOTAL_STARS as DRIFT_STARS } from '../../src/gameplay/anam_drift_zones/catalog.ts';
 import { COMPLETE_KEY, recordKey, SPEED_TRAPS } from '../../src/gameplay/anam_speed_traps/catalog.ts';
+import { BEST_STREAK_KEY as TAXI_STREAK_KEY, DONE_KEY as TAXI_KEY, TITLE as TAXI_TITLE, TITLE_RIDES } from '../../src/gameplay/anam_taxi_dispatch/catalog.ts';
 import { ALL_FOUND, COMPLETE_TITLE as TIGER_TITLE, FOUND_KEY, TIGER_SITES, TIGER_TOTAL } from '../../src/gameplay/campus_hidden_tigers/catalog.ts';
+import { ALL_FOUND as ALL_ITEMS, FOUND_KEY as ITEMS_KEY, ITEM_TOTAL, LOST_FOUND_TITLE, LOST_ITEMS } from '../../src/gameplay/campus_lost_and_found/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { COURSES, recordKey as runKey } from '../../src/gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY } from '../../src/gameplay/campus_shuttle_travel/catalog.ts';
@@ -27,7 +29,7 @@ import { FED_KEY } from '../../src/places/campus_cat_shelters/sites.ts';
 import { ALL_VISITED, BOOTH_COUNT, BOOTH_SITES, VISITED_KEY } from '../../src/places/campus_club_fair/sites.ts';
 import { READ_KEY as HISTORY_KEY } from '../../src/places/campus_history_walk/sites.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT } from '../../src/places/campus_viewpoints/sites.ts';
-import { campusActivities, campusCulture, campusFair, campusOutings, campusRunClub, campusTrophies, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
+import { campusActivities, campusCulture, campusFair, campusOutings, campusRunClub, campusServices, campusTrophies, RUNCLUB_STAR_TOTAL, STALLS_KEY } from '../../src/ui/phone_apps/campus_hub.ts';
 import { CAMPUS_LOCK_NOTICE, CAMPUS_TIMES, CAMPUS_WEATHERS, CampusHub, createModule } from '../../src/ui/phone_apps/index.ts';
 import type { PhoneAppsRuntime } from '../../src/ui/phone_apps/index.ts';
 import { PHONE_APPS_CSS } from '../../src/ui/phone_apps/styles.ts';
@@ -754,5 +756,89 @@ test('tab: shows golden tigers and drift zones on one line each, their titles on
   assert.deepEqual([mine(), titles()], [['황금 호랑이 상 0 / 10', '안암 드리프트 존 0 / 12★'], []]);
   assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|null|-\d/);
   assert.deepEqual(nodes(), before, 'the lines are written again and never rebuilt');
+  t.mod.dispose();
+});
+
+// ---- V8: lost things and the call taxi
+
+const NO_SERVICES = { lostFound: { count: 0, total: 10, title: null }, taxi: { done: 0, bestStreak: 0, title: null } };
+
+test('services: counts the lost things that were brought back, and only all ten give the title', () => {
+  assert.deepEqual([ITEMS_KEY, ITEM_TOTAL, LOST_FOUND_TITLE], ['lost_found.mask', 10, '안암의 수호천사']);
+  assert.deepEqual(campusServices({}), NO_SERVICES);
+  for (let n = 0; n <= 10; n++) assert.deepEqual(campusServices({ [ITEMS_KEY]: (1 << n) - 1 }), { ...NO_SERVICES, lostFound: { count: n, total: 10, title: n === 10 ? LOST_FOUND_TITLE : null } });
+  for (let i = 0; i < 10; i++) {
+    assert.equal(campusServices({ [ITEMS_KEY]: 1 << i }).lostFound.count, 1);
+    assert.deepEqual(campusServices({ [ITEMS_KEY]: ALL_ITEMS & ~(1 << i) }).lostFound, { count: 9, total: 10, title: null });
+  }
+});
+
+test('services: takes the two counters of the call taxi as they are, and ten rides give the title', () => {
+  assert.deepEqual([TAXI_KEY, TAXI_STREAK_KEY, TITLE_RIDES, TAXI_TITLE], ['taxi.done', 'taxi.bestStreak', 10, '안암 베스트 드라이버']);
+  for (const [done, best, title] of [[1, 1, null], [9, 9, null], [10, 2, TAXI_TITLE], [11, 0, TAXI_TITLE], [128, 41, TAXI_TITLE], [0, 12, null], [999_999_999, 999_999_999, TAXI_TITLE]] as const) {
+    assert.deepEqual(campusServices({ [TAXI_KEY]: done, [TAXI_STREAK_KEY]: best }), { ...NO_SERVICES, taxi: { done, bestStreak: best, title } });
+  }
+  assert.deepEqual(campusServices({ [DONE_KEY]: 50, [BEST_STREAK_KEY]: 20, 'taxi.earned': 90_000 }), NO_SERVICES, 'deliveries and fares are no rides');
+});
+
+test('services: values that no game could have written, and a save that cannot be read, count as nothing and spoil nothing else', () => {
+  const good = { [ITEMS_KEY]: 0b111, [TAXI_KEY]: 12, [TAXI_STREAK_KEY]: 5 }, want = campusServices(good);
+  assert.deepEqual(want, { lostFound: { count: 3, total: 10, title: null }, taxi: { done: 12, bestStreak: 5, title: TAXI_TITLE } });
+  for (const bad of [...NOT_NUMBERS, 0.5, 10.5, 1e300, 2 ** 53, 2 ** 40 + 1, true as unknown as number]) {
+    assert.deepEqual(campusServices({ ...good, [ITEMS_KEY]: bad }), { ...want, lostFound: NO_SERVICES.lostFound }, String(bad));
+    assert.deepEqual(campusServices({ ...good, [TAXI_KEY]: bad }), { ...want, taxi: { done: 0, bestStreak: 5, title: null } }, String(bad));
+    assert.deepEqual(campusServices({ ...good, [TAXI_STREAK_KEY]: bad }), { ...want, taxi: { ...want.taxi, bestStreak: 0 } }, String(bad));
+  }
+  assert.deepEqual(campusServices({ ...good, [ITEMS_KEY]: ALL_ITEMS + 1 }).lostFound, NO_SERVICES.lostFound);
+  assert.equal(campusServices({ [TAXI_KEY]: 1_000_000_000 }).taxi.done, 0, 'beyond the limit of the counter');
+  const { s, store } = world(), hub = new CampusHub(s);
+  assert.deepEqual(campusServices(hub.saved()), NO_SERVICES);
+  store(good);
+  assert.deepEqual(campusServices(hub.saved()), want);
+  for (const read of [() => ({ status: 'corrupt' }), () => { throw new Error('storage is blocked'); }]) {
+    Object.assign(s.save, { read });
+    assert.deepEqual(campusServices(hub.saved()), NO_SERVICES);
+  }
+});
+
+test('services: the other summaries keep their form and do not look at them', () => {
+  const saved = { [ITEMS_KEY]: ALL_ITEMS, [TAXI_KEY]: 50, [TAXI_STREAK_KEY]: 20 }, hub = new CampusHub(world().s);
+  const others = (v: Record<string, number>): object[] => [hub.progress(v), campusActivities(v), campusOutings(v), campusFair(v), campusRunClub(v), campusCulture(v), campusTrophies(v)];
+  assert.deepEqual(others(saved), others({}));
+  assert.deepEqual(others({}).map((v) => Object.keys(v)), [['codex', 'photos', 'badges', 'records'], ['boards', 'stalls', 'speed'], ['shuttle', 'views', 'quiz'], ['booths'], ['runs'], ['history', 'busking', 'cats', 'delivery'], ['tigers', 'drift']]);
+  assert.deepEqual(hub.progress({}), ZERO);
+  assert.deepEqual(campusTrophies({}), NO_TROPHIES);
+});
+
+test('tab: shows lost things and the call taxi on one line each above the golden tigers, with their titles right below once they are earned', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  const nodes = (): El[] => page.ui.all().filter((e) => e.classList.contains('pa-campus-line')), lines = (): string[] => nodes().map((e) => e.children.map((c) => c.textContent).join(' ')), before = nodes();
+  /** What the card shows from top to bottom. An empty title takes no room. */
+  const card = (): string[] => nodes().find((e) => e.textContent.startsWith('분실물'))!.parentNode!.children.map((e) => (e.classList.contains('pa-campus-line') ? e.children.map((c) => c.textContent).join(' ') : e.textContent)).filter((v) => v !== '');
+  const show = (progress: Record<string, number>): string[] => { t.store(progress); const at = t.reads(); t.frame(1); assert.equal(t.reads() - at, 1, 'one look reads the saved game once'); return card(); };
+  assert.deepEqual(card(), ['분실물 찾기 0 / 10', '안암 콜택시 0건 · 최고 0연속']);
+  assert.deepEqual(lines().slice(-16, -13), ['분실물 찾기 0 / 10', '안암 콜택시 0건 · 최고 0연속', '황금 호랑이 상 0 / 10']);
+  const row = nodes().find((e) => e.textContent.startsWith('분실물'))!.parentNode!;
+  assert.deepEqual([row.className, ...row.children.map((e) => e.className)], ['pa-campus-row', 'pa-campus-line', 'pa-campus-note', 'pa-campus-line', 'pa-campus-note'], 'the same parts as the card of the tigers');
+  assert.deepEqual(row.children.filter((e) => e.children.length > 0).map((e) => e.children.map((c) => [c.tagName, c.className])), [[['H4', ''], ['SPAN', 'pa-campus-count']], [['H4', ''], ['SPAN', 'pa-campus-count']]]);
+  assert.deepEqual(show({ [ITEMS_KEY]: 0b10_1001_0111, [TAXI_KEY]: 9, [TAXI_STREAK_KEY]: 4 }), ['분실물 찾기 6 / 10', '안암 콜택시 9건 · 최고 4연속']);
+  assert.deepEqual(show({ [ITEMS_KEY]: ALL_ITEMS, [TAXI_KEY]: 9, [TAXI_STREAK_KEY]: 4 }), ['분실물 찾기 10 / 10', '칭호 안암의 수호천사', '안암 콜택시 9건 · 최고 4연속']);
+  assert.deepEqual(show({ [ITEMS_KEY]: ALL_ITEMS - 1, [TAXI_KEY]: 10, [TAXI_STREAK_KEY]: 4 }), ['분실물 찾기 9 / 10', '안암 콜택시 10건 · 최고 4연속', '칭호 안암 베스트 드라이버']);
+  assert.deepEqual(show({ [ITEMS_KEY]: ALL_ITEMS, [TAXI_KEY]: 128, [TAXI_STREAK_KEY]: 41 }), ['분실물 찾기 10 / 10', '칭호 안암의 수호천사', '안암 콜택시 128건 · 최고 41연속', '칭호 안암 베스트 드라이버']);
+  assert.deepEqual(show({ [ITEMS_KEY]: NaN, [TAXI_KEY]: Infinity, [TAXI_STREAK_KEY]: -3, 'boards.read': 1 }), ['분실물 찾기 0 / 10', '안암 콜택시 0건 · 최고 0연속']);
+  assert.ok(lines().includes('고대 게시판 열람 1 / 8'));
+  assert.doesNotMatch(t.one('.pa-campus').textContent, /NaN|undefined|null|Infinity|-\d/);
+  assert.deepEqual(nodes(), before, 'the lines are written again and never rebuilt');
+  t.mod.dispose();
+});
+
+test('tab: never says what is still lost, where it lies or what the posts hint at', async () => {
+  const t = await phone(); t.view.openStandalone('campus');
+  assert.equal(LOST_ITEMS.length, 10);
+  for (const mask of [0, 0b1, 0b10_1010_1010, ALL_ITEMS - 1, ALL_ITEMS]) {
+    t.store({ [ITEMS_KEY]: mask }); t.frame(1);
+    const page_ = t.one('.pa-campus'), text = [page_.textContent, ...page_.all().flatMap((e) => [...e.attrs.values(), ...Object.values(e.dataset)])].join('\n');
+    for (const q of LOST_ITEMS) for (const secret of [q.name, q.zone, q.hint, q.ownerReply, String(q.x), String(q.z)]) assert.ok(!text.includes(secret), q.id + ': ' + secret);
+  }
   t.mod.dispose();
 });

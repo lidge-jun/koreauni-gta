@@ -100,7 +100,7 @@ export const UMBRELLA_SITES = sites('umbrella_stand', [
 ]);
 export const TABLE_SITES = sites('picnic_table', [
   ['minju_plaza', '민주광장 북쪽 외곽 포장 쉼터', -108, 91, -2.288, 0],
-  ['main_hall', '본관 동편 잔디밭', -122.5, -142.75, -0.965, 0],
+  ['main_hall', '본관 동편 잔디밭', -118, -140.5, -0.965, 0],
   ['aegineung', '애기능 동산 동쪽 산책로 옆 쉼터 잔디', -626, 434, 1.97, 0],
   ['science_plaza', '사이언스플라자 북동편 자연계 녹지', -575, 486, -1.373, 0],
 ]);

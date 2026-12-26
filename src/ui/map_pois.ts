@@ -3,8 +3,10 @@
  * subway stations, the bus stops, the food stalls, the speed cameras, the notice boards, the places for jobs and sports, the stops of
  * the campus shuttle that can be ridden, the viewpoints, the places of the quiz, the tents of the club fair, the public bike stations,
  * the café terraces, the starts of the running club, the crimson food trucks, the panels of the history walk, the stages of the buskers,
- * the cat shelters, the pickup places of the delivery job, the drift zones, the sports grounds, the coffee kiosks and the payphones.
- * The golden tiger statues of campus_hidden_tigers are left out on purpose. They are hidden, and a mark would give them away.
+ * the cat shelters, the pickup places of the delivery job, the drift zones, the sports grounds, the coffee kiosks, the payphones, the
+ * stands of the call taxi, the crimson photo arches and the street murals.
+ * The golden tiger statues and the lost things of the students are left out on purpose. They are there to be searched for, and a mark
+ * would give them away.
  * No coordinate is written down here, so a landmark that moves takes its mark on the map with it.
  */
 import type { SavePort } from '../contracts/save.ts';
@@ -12,6 +14,7 @@ import type { WorldQuery } from '../contracts/world.ts';
 import { BEST_STREAK_KEY, countOf, DONE_KEY, PICKUP_HUBS } from '../gameplay/anam_delivery_express/catalog.ts';
 import { DRIFT_ZONES, MAX_STARS as DRIFT_STARS, recordKey as driftKey, recordOf as driftRecord, starsOf as driftStars } from '../gameplay/anam_drift_zones/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor } from '../gameplay/anam_speed_traps/catalog.ts';
+import { BEST_STREAK_KEY as TAXI_STREAK_KEY, countOf as countRides, DONE_KEY as TAXI_KEY, STANDS } from '../gameplay/anam_taxi_dispatch/catalog.ts';
 import { BARISTA_KEY, JOB_SPOTS, PRESS_KEY, PRESS_SITE_KEY, PRESS_SITES, START_TEXT, STUDY_KEY, type JobKind } from '../gameplay/campus_jobs/catalog.ts';
 import { countSolved, PROMPT_TEXT as QUIZ_PROMPT, QUESTION_COUNT, QUIZ_SPOTS, readMask as solvedMask, SOLVED_KEY } from '../gameplay/campus_quiz/catalog.ts';
 import { clockText, COURSES, LIMIT_SHARE, recordKey as runKey, recordOf, STAR_WON, starsOf, tenthsOf, type Course } from '../gameplay/campus_running_club/catalog.ts';
@@ -20,6 +23,7 @@ import { HOOPS, SPORT_SPOTS, SPRINT, STAIRS, type SportSpot } from '../gameplay/
 import { ANAM_12_LANDMARKS, photoStampKey } from '../gameplay/photo_challenge/catalog.ts';
 import { DISTRICT_LABELS, PATIO_SITES, type PatioSite } from '../places/anam_cafe_patios/sites.ts';
 import { STALL_SITES, TASTED_KEY, tastedMask, won } from '../places/anam_food_stalls/sites.ts';
+import { MURAL_SITES, pointOf as beforeMural, type MuralSite, type MuralZone } from '../places/anam_street_murals/sites.ts';
 import { KIOSK_SITES, PAYPHONE_SITES } from '../places/anam_v4_props_b2/sites.ts';
 import { BIKE_STATIONS } from '../places/campus_bike_stations/sites.ts';
 import { BOARD_SITES, READ_KEY, readMask } from '../places/campus_boards/sites.ts';
@@ -31,6 +35,7 @@ import { BOOTH_SITES, VISITED_KEY, visitedMask } from '../places/campus_club_fai
 import { HISTORY_SITES, READ_KEY as HISTORY_KEY, readMask as historyMask } from '../places/campus_history_walk/sites.ts';
 import { HISTORY_STORIES } from '../places/campus_history_walk/stories.ts';
 import { MODULE_NAME as MONUMENTS, MONUMENT_418_SITE } from '../places/campus_monuments/sites.ts';
+import { PHOTO_FRAME_SITES } from '../places/campus_photo_frames/sites.ts';
 import { PROP_SITES as SPORT_SITES } from '../places/campus_sports_craft/sites.ts';
 import { LINES } from '../places/campus_transit/routes.ts';
 import { LOOK_PROMPT, SEEN_KEY, seenMask, VIEW_SITES } from '../places/campus_viewpoints/sites.ts';
@@ -39,7 +44,7 @@ import type { StationId } from '../places/landmark_craft/subway_exits.ts';
 import { clock } from './format.ts';
 
 export type PoiGroup = 'photo12' | 'transit' | 'night' | 'campus';
-export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio' | 'runclub' | 'truck' | 'history' | 'busking' | 'cat' | 'delivery' | 'drift' | 'arena' | 'coffee' | 'payphone';
+export type PoiKind = 'photo' | 'exit' | 'stop' | 'stall' | 'speed' | 'board' | 'cafe' | 'study' | 'press' | 'sport' | 'shuttle' | 'view' | 'quiz' | 'club' | 'bike' | 'patio' | 'runclub' | 'truck' | 'history' | 'busking' | 'cat' | 'delivery' | 'drift' | 'arena' | 'coffee' | 'payphone' | 'taxi' | 'photo_frame' | 'mural';
 export interface MapPoi {
   readonly id: string; readonly group: PoiGroup; readonly kind: PoiKind;
   readonly name: string; /** second line in the list */ readonly note: string;
@@ -152,7 +157,19 @@ export const arenaPois = (): MapPoi[] => [...new Set(SPORT_SITES.map((s) => s.zo
 export const coffeePois = (): MapPoi[] => KIOSK_SITES.map((s) => ({ id: s.id, group: 'campus', kind: 'coffee', name: `${placeIn(s.label)} 커피 키오스크`, note: s.label, x: s.x, z: s.z, number: null, words: ['길거리 커피 키오스크', s.label] }));
 /** The four payphone booths. */
 export const payphonePois = (): MapPoi[] => PAYPHONE_SITES.map((s) => ({ id: s.id, group: 'campus', kind: 'payphone', name: `${placeIn(s.label)} 공중전화 부스`, note: s.label, x: s.x, z: s.z, number: null, words: ['공중전화 박스', s.label] }));
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...driftPois(), ...arenaPois(), ...coffeePois(), ...payphonePois(), ...runClubPois(), ...truckPois()];
+const taxiId = (id: string): string => `taxi_${id}`, frameId = (id: string): string => `photoframe_${id}`, muralId = (id: string): string => `mural_${id}`;
+/** The four stands where passengers of the call taxi wait. A car has to stop there, so the mark is on the road like that of a speed camera. The other stops are destinations and named by the passenger. */
+export const taxiPois = (): MapPoi[] => STANDS.map((s) => ({ id: taxiId(s.id), group: 'campus', kind: 'taxi', name: `${s.label} 택시 승차장`, note: '안암 콜택시', x: s.at[0], z: s.at[1], number: null, words: ['안암 콜택시', '콜택시 승차장', '택시 승차장', s.label] }));
+/** The four crimson photo arches, each with the landmark that stands behind it in the picture. */
+export const photoFramePois = (): MapPoi[] => PHOTO_FRAME_SITES.map((s) => ({ id: frameId(s.id), group: 'campus', kind: 'photo_frame', name: `${s.title} 포토 아치`, note: `크림슨 포토 아치 · 배경 ${s.view.name}`, x: s.x, z: s.z, number: null, words: ['크림슨 포토 아치', '포토존', s.title, s.view.name] }));
+const MURAL_PLACES: Readonly<Record<MuralZone, string>> = { chamsari: DISTRICT_LABELS.chamsari, beophu: DISTRICT_LABELS.beophu, godae_front: DISTRICT_LABELS.godae_ap, campus_edge: '캠퍼스' };
+/** Murals of one zone are numbered in the order of their catalogue, like the terraces. */
+const muralName = (s: MuralSite): string => `${MURAL_PLACES[s.zone]} 벽화 ${MURAL_SITES.filter((q) => q.zone === s.zone).indexOf(s) + 1}`;
+/** Metres from the wall to the mark. A mural lies on the outline of its building, and what lies in there is marked at the nearest street, up to ten metres off. */
+const MURAL_FRONT_M = 1;
+/** The ten street murals, each with the wall it is painted on. The mark lies on the pavement right before the paint. */
+export const muralPois = (): MapPoi[] => MURAL_SITES.map((s) => { const [x, z] = beforeMural(s, 0, MURAL_FRONT_M); return { id: muralId(s.id), group: 'campus', kind: 'mural', name: muralName(s), note: `안암 거리 벽화 · ${s.label}`, x, z, number: null, words: ['안암 거리 벽화', `${MURAL_PLACES[s.zone]} 벽화`, s.label] }; });
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...driftPois(), ...arenaPois(), ...coffeePois(), ...payphonePois(), ...taxiPois(), ...photoFramePois(), ...muralPois(), ...runClubPois(), ...truckPois()];
 
 /** What the saved game says about a place. */
 export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }
@@ -168,7 +185,9 @@ function runState(c: Course, v: unknown): PoiState {
 }
 /** A counter of the deliveries. A number too large to have been counted one by one is damaged and counts as nothing. */
 const tally = (v: unknown): number => { const n = countOf(v); return Number.isSafeInteger(n) ? n : 0; };
-/** State of every place that has one, by its id on the map. Exits, stops, bike stations, terraces, food trucks, sports grounds, coffee kiosks and payphones have none. */
+/** A counter of the call taxi. The game writes whole numbers up to a limit, so a value that its own count would change is damaged and counts as nothing. */
+const rideCount = (v: unknown): number => { const n = countRides(v); return n === v ? n : 0; };
+/** State of every place that has one, by its id on the map. Exits, stops, bike stations, terraces, food trucks, sports grounds, coffee kiosks, payphones, photo arches and murals have none. */
 export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   const p = progressIn(save), out = new Map<string, PoiState>(), stamped = stamps(p), tasted = tastedMask(p[TASTED_KEY]), read = readMask(p[READ_KEY]);
   for (const l of ANAM_12_LANDMARKS) { const done = stamped.has(l.id); out.set(l.id, { done, text: done ? '촬영 완료' : '미촬영' }); }
@@ -199,6 +218,8 @@ export function statesIn(save: Pick<SavePort, 'read'>): Map<string, PoiState> {
   // Like the rides of the shuttle, deliveries are counted together and never finished, so a pickup place has no golden edge.
   const delivered = `완료 ${tally(p[DONE_KEY])}건 · 최고 ${tally(p[BEST_STREAK_KEY])}연속`;
   for (const s of PICKUP_HUBS) out.set(deliveryId(s.id), { done: false, text: delivered });
+  const driven = rideCount(p[TAXI_KEY]), streak = rideCount(p[TAXI_STREAK_KEY]);
+  for (const s of STANDS) out.set(taxiId(s.id), { done: false, text: driven > 0 || streak > 0 ? `완료 ${driven}건 · 최고 ${streak}연속` : '기록 없음' });
   return out;
 }
 

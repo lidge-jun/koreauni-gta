@@ -18,11 +18,11 @@ const MAX = 5;
 /** Size of a mark and height of a name on the sheet, pixels. */
 const SEAL = 22, LINE = 18;
 /** Pixels per metre from which places carry their names. */
-const NAMED: Readonly<Record<PoiKind, number>> = { photo: 1.1, stop: 1.9, exit: 1.9, stall: 1.1, speed: 1.1, board: 1.5, cafe: 1.5, study: 1.5, press: 1.9, sport: 1.1, shuttle: 1.5, view: 1.1, quiz: 1.5, club: 1.1, bike: 1.5, patio: 1.9, runclub: 1.1, truck: 1.1, history: 1.5, busking: 1.1, cat: 1.5, delivery: 1.1, drift: 1.1, arena: 1.1, coffee: 1.5, payphone: 1.9 };
+const NAMED: Readonly<Record<PoiKind, number>> = { photo: 1.1, stop: 1.9, exit: 1.9, stall: 1.1, speed: 1.1, board: 1.5, cafe: 1.5, study: 1.5, press: 1.9, sport: 1.1, shuttle: 1.5, view: 1.1, quiz: 1.5, club: 1.1, bike: 1.5, patio: 1.9, runclub: 1.1, truck: 1.1, history: 1.5, busking: 1.1, cat: 1.5, delivery: 1.1, drift: 1.1, arena: 1.1, coffee: 1.5, payphone: 1.9, taxi: 1.1, photo_frame: 1.1, mural: 1.5 };
 /** Kinds that look for room on the sheet after all others, so that no seal or name from before gives way to one of them. */
 const LAST: ReadonlySet<PoiKind> = new Set(['history', 'busking', 'cat', 'delivery']);
 /** Kinds that came to the map later still. They are painted with the rest and take only the room that every other seal and name of their layer has left. */
-const NEWEST: ReadonlySet<PoiKind> = new Set(['drift', 'arena', 'coffee', 'payphone']);
+const NEWEST: ReadonlySet<PoiKind> = new Set(['drift', 'arena', 'coffee', 'payphone', 'taxi', 'photo_frame', 'mural']);
 /** Pixels per metre from which a seal with no room beside its place may move aside by two widths. Further out that would be too many metres. */
 const ROOMY = 1.1, ASIDE = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1]] as const;
 /** Milliseconds between two looks at the progress in the saved game, and most results of a search. */
@@ -54,8 +54,11 @@ const STADIUM = 'M4.4 1.4 9 3.1 6 4.7V8H4.4ZM15.8 1.4l4.6 1.7-3 1.6V8h-1.6ZM12 6
 const KIOSK = 'M3.4 2.4h17.2l1.8 5.4H1.6ZM3 9.2h2v9.4h14V9.2h2v12.4H3ZM8 10h7.2v1.2h.8a2.1 2.1 0 0 1 0 4.2h-1a3 3 0 0 1-2.4 1.6h-2A2.8 2.8 0 0 1 8 14.2ZM15.2 12.4v1.8h.7a.9.9 0 0 0 0-1.8Z';
 const PAYPHONE = 'M2.8 1.2h18.4v3.6H2.8ZM4.2 6.2h15.6v16.6H4.2ZM7.2 8.6c-.4 6.6 3.2 11.4 9.6 11.6v-3.8l-3.2-1-1.2 1.2a7.6 7.6 0 0 1-2.2-3.4l1.4-1-.6-3.6Z';
 const LENS = 'M10.5 3.5a7 7 0 1 0 4.2 12.6l4.6 4.6 1.8-1.8-4.6-4.6A7 7 0 0 0 10.5 3.5Zm0 2.4a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2Z';
+const TAXI = 'M9.4 2.4h5v2.4h-5ZM7.4 5.8h8.4l3.2 4.6 3.4 1v6h-1.9a2.7 2.7 0 0 1-5.4 0H8.9a2.7 2.7 0 0 1-5.4 0H1.6v-5.8l2.8-1.2ZM8.4 7.6 6.6 10.6h4.2V7.6ZM12.6 7.6v3h4.2l-2-3Z';
+const ARCH = 'M2.2 21.4V10.8a9.8 9 0 0 1 19.6 0v10.6h-3.6V11a6.2 5.8 0 0 0-12.4 0v10.4ZM12 9.4a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6ZM8 21.4v-2.6a4 3.6 0 0 1 8 0v2.6Z';
+const ROLLER = 'M2.4 2.8h15v5.8h-15ZM18.6 4.4h3v7.4h-8v2h1.4v7.8h-4.2v-7.8h.8V9.8h8V6.4h-1Z';
 /** Drawing of each kind, null for an exit, which shows its number. Landmarks and what belongs to the campus have square seals, the rest round ones. What is still to do at night is crimson like a landmark. */
-const DRAWN: Readonly<Record<PoiKind, string | null>> = { photo: CAMERA, exit: null, stop: BUS, stall: STALL, speed: GAUGE, board: NOTICES, cafe: CUP, study: BOOK, press: PAPER, sport: BALL, shuttle: BUS, view: BINOCULARS, quiz: QUESTION, club: TENT, bike: BIKE, patio: PAPER_CUP, runclub: STOPWATCH, truck: TRUCK, history: PLAQUE, busking: GUITAR, cat: CAT, delivery: SCOOTER, drift: FLAG, arena: STADIUM, coffee: KIOSK, payphone: PAYPHONE };
+const DRAWN: Readonly<Record<PoiKind, string | null>> = { photo: CAMERA, exit: null, stop: BUS, stall: STALL, speed: GAUGE, board: NOTICES, cafe: CUP, study: BOOK, press: PAPER, sport: BALL, shuttle: BUS, view: BINOCULARS, quiz: QUESTION, club: TENT, bike: BIKE, patio: PAPER_CUP, runclub: STOPWATCH, truck: TRUCK, history: PLAQUE, busking: GUITAR, cat: CAT, delivery: SCOOTER, drift: FLAG, arena: STADIUM, coffee: KIOSK, payphone: PAYPHONE, taxi: TAXI, photo_frame: ARCH, mural: ROLLER };
 const ROUND: ReadonlySet<PoiKind> = new Set(['exit', 'stop', 'stall', 'speed']), RED: ReadonlySet<PoiKind> = new Set(['photo', 'stall', 'speed']);
 
 const STYLE_ID = 'ku-map-explorer';
@@ -234,7 +237,7 @@ export class MapScreen {
     const rows = asked ? search([...markers.map((m) => m.row), ...halls(), ...pois(), ...this.#named(away, show)], query).slice(0, RESULTS)
       : [...markers.filter((m) => this.#shown.has(m.kind)).slice(0, 30).map((m) => m.row), ...(this.#open ? halls() : []), ...pois(this.#groups)].sort((a, b) => a.d - b.d);
     this.#first = asked ? rows[0] ?? null : null; this.#listName.textContent = asked ? `검색 결과 ${rows.length}곳` : '가까운 곳';
-    this.#list.replaceChildren(...(rows.length ? rows.map((q) => h('li', null, h('button.place', { type: 'button', onclick: q.go }, q.glyph(), h('span.mx-label', null, q.label, q.mark ? h('i', { 'aria-hidden': 'true' }, ` ${q.mark}`) : null, q.note ? h('small', null, q.note) : null), h('small', null, distance(q.d))))) : [h('li.empty', null, asked ? `'${query.trim()}'에 맞는 곳이 없습니다. 건물, 역, 셔틀, 전망대, 동아리, 러닝 크루, 푸드트럭, 따릉이, 역사 산책, 버스킹, 고양이, 배달, 드리프트, 체육시설, 커피 키오스크, 공중전화나 카페 이름으로 찾아 보세요.` : '표시할 곳이 없습니다. 위에서 종류를 켜거나 지도를 직접 눌러 주세요.')]));
+    this.#list.replaceChildren(...(rows.length ? rows.map((q) => h('li', null, h('button.place', { type: 'button', onclick: q.go }, q.glyph(), h('span.mx-label', null, q.label, q.mark ? h('i', { 'aria-hidden': 'true' }, ` ${q.mark}`) : null, q.note ? h('small', null, q.note) : null), h('small', null, distance(q.d))))) : [h('li.empty', null, asked ? `'${query.trim()}'에 맞는 곳이 없습니다. 건물, 역, 셔틀, 전망대, 동아리, 러닝 크루, 푸드트럭, 따릉이, 역사 산책, 버스킹, 고양이, 배달, 드리프트, 체육시설, 커피 키오스크, 공중전화, 콜택시, 포토 아치, 벽화나 카페 이름으로 찾아 보세요.` : '표시할 곳이 없습니다. 위에서 종류를 켜거나 지도를 직접 눌러 주세요.')]));
   }
   /** Buildings, streets and parks that have a name on the sheet and no mark of their own. */
   #named(away: (x: number, z: number) => number, show: (x: number, z: number) => void): Row[] {

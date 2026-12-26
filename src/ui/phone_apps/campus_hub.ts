@@ -4,9 +4,11 @@ import type { Services } from '../../contracts/loop.ts';
 import { BEST_STREAK_KEY, countOf, DONE_KEY } from '../../gameplay/anam_delivery_express/catalog.ts';
 import { COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, recordKey as driftKey, recordOf as driftRecord, starsOf as driftStars, TOTAL_STARS as DRIFT_STAR_TOTAL } from '../../gameplay/anam_drift_zones/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TOTAL_STARS } from '../../gameplay/anam_speed_traps/catalog.ts';
+import { BEST_STREAK_KEY as TAXI_STREAK_KEY, countOf as countRides, DONE_KEY as TAXI_KEY, TITLE as TAXI_TITLE, TITLE_RIDES } from '../../gameplay/anam_taxi_dispatch/catalog.ts';
 import { CODEX_COUNT } from '../../gameplay/campus_codex/catalog.ts';
 import { COMPLETE_TITLE as TIGER_TITLE, countOf as countTigers, FOUND_KEY as TIGERS_KEY, maskOf as tigerMask, TIGER_TOTAL } from '../../gameplay/campus_hidden_tigers/catalog.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../gameplay/campus_jobs/catalog.ts';
+import { countOf as countItems, FOUND_KEY as ITEMS_KEY, ITEM_TOTAL, LOST_FOUND_TITLE, maskOf as itemMask } from '../../gameplay/campus_lost_and_found/catalog.ts';
 import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
 import { COURSES, recordKey as runKey, recordOf, STAR_WON, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY, ridesOf } from '../../gameplay/campus_shuttle_travel/catalog.ts';
@@ -98,6 +100,13 @@ export interface CampusTrophies {
   readonly drift: { readonly stars: number; readonly total: number; readonly title: string | null };
 }
 
+export interface CampusServices {
+  /** Lost things brought back. What is still missing and where it lies is left to the posts on 에브리타임. */
+  readonly lostFound: { readonly count: number; readonly total: number; readonly title: string | null };
+  /** Passengers who arrived, and most of them in a row without a failed ride. */
+  readonly taxi: { readonly done: number; readonly bestStreak: number; readonly title: string | null };
+}
+
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /** Boards, food stalls and speed cameras. All of it is in the saved game, so it does not matter whether their modules are there. */
@@ -161,6 +170,22 @@ export function campusTrophies(saved: Saved): CampusTrophies {
   return {
     tigers: { count, total: TIGER_TOTAL, title: count === TIGER_TOTAL ? TIGER_TITLE : null },
     drift: { stars, total: DRIFT_STAR_TOTAL, title: stars === DRIFT_STAR_TOTAL ? DRIFT_TITLE : null },
+  };
+}
+
+/** A counter of the call taxi. The game writes whole numbers up to a limit, so a value that its own count would change is damaged and counts as nothing. */
+const rides = (v: unknown): number => {
+  const n = countRides(v);
+  return n === v ? n : 0;
+};
+
+/** Lost things brought back and rides of the call taxi, read from the saved game in the same way. Each gives its title once it is earned. */
+export function campusServices(saved: Saved): CampusServices {
+  const count = countItems(itemMask(saved[ITEMS_KEY]));
+  const done = rides(saved[TAXI_KEY]);
+  return {
+    lostFound: { count, total: ITEM_TOTAL, title: count === ITEM_TOTAL ? LOST_FOUND_TITLE : null },
+    taxi: { done, bestStreak: rides(saved[TAXI_STREAK_KEY]), title: done >= TITLE_RIDES ? TAXI_TITLE : null },
   };
 }
 
@@ -295,6 +320,10 @@ export class CampusPanel {
   readonly #codex: Meter;
   readonly #photos = new Meter('안암 12경');
   readonly #badges: Meter;
+  readonly #lostFound = new Cell(h('span.pa-campus-count', null));
+  readonly #lostFoundTitle = new Cell(h('p.pa-campus-note', null));
+  readonly #taxi = new Cell(h('span.pa-campus-count', null));
+  readonly #taxiTitle = new Cell(h('p.pa-campus-note', null));
   readonly #tigers = new Cell(h('span.pa-campus-count', null));
   readonly #tigerTitle = new Cell(h('p.pa-campus-note', null));
   readonly #drift = new Cell(h('span.pa-campus-count', null));
@@ -343,6 +372,7 @@ export class CampusPanel {
       h('section', { 'aria-label': '고대 생활 현황' },
         h('h3', null, '고대 생활 현황'),
         this.#codex.root, this.#photos.root, this.#badges.root,
+        h('div.pa-campus-row', null, line('분실물 찾기', this.#lostFound), this.#lostFoundTitle.el, line('안암 콜택시', this.#taxi), this.#taxiTitle.el),
         h('div.pa-campus-row', null, line('황금 호랑이 상', this.#tigers), this.#tigerTitle.el, line('안암 드리프트 존', this.#drift), this.#driftTitle.el),
         h('div.pa-campus-row', null, line('고대 120년 역사 산책', this.#history), line('어쿠스틱 버스킹 응원', this.#busking), line('고양이 급식소 돌봄', this.#cats), line('안암 배달 알바', this.#delivery)),
         h('div.pa-campus-row', null, line('러닝 크루 타임어택', this.#runs), line('동아리 박람회', this.#booths), line('고대 게시판 열람', this.#boards), line('안암 야식 포차', this.#stalls), line('스피드 단속', this.#speed),
@@ -393,12 +423,17 @@ export class CampusPanel {
     const { runs } = campusRunClub(saved);
     const { history, busking, cats, delivery } = campusCulture(saved);
     const { tigers, drift } = campusTrophies(saved);
+    const { lostFound, taxi } = campusServices(saved);
     this.#codex.set(codex.count, codex.total);
     this.#rank.text(codex.title ? '칭호 ' + codex.title : '칭호 없음');
     this.#openCodex.disabled = !codex.connected;
     this.#photos.set(photos.count, photos.total);
     this.#badges.set(badges.count, badges.total);
     this.#hint.text(badges.nearestZone ? '가까운 배지: ' + badges.nearestZone + ' 방면' : badges.count >= badges.total ? '배지를 모두 찾았습니다' : '');
+    this.#lostFound.text(lostFound.count + ' / ' + lostFound.total);
+    this.#lostFoundTitle.text(lostFound.title ? '칭호 ' + lostFound.title : '');
+    this.#taxi.text(taxi.done + '건 · 최고 ' + taxi.bestStreak + '연속');
+    this.#taxiTitle.text(taxi.title ? '칭호 ' + taxi.title : '');
     this.#tigers.text(tigers.count + ' / ' + tigers.total);
     this.#tigerTitle.text(tigers.title ? '칭호 ' + tigers.title : '');
     this.#drift.text(drift.stars + ' / ' + drift.total + '★');
