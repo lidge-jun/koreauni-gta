@@ -78,6 +78,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['campus_running_club.rings', always],
   ['anam_delivery_express', always],
   ['campus_hidden_tigers', always],
+  ['campus_lost_and_found', always],
   ['anam_subway_craft', always],
   ['campus_club_fair', always],
   ['campus_cat_shelters', always],
@@ -106,7 +107,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
  */
 const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
   'campus_transit', 'road_craft', 'campus_photo_frames', 'campus_festival', 'campus_boards', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
-  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_sports_craft', 'anam_smart_crosswalks', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_rooftop_signs',
+  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_smart_crosswalks', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_rooftop_signs',
 ]);
 
 /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */

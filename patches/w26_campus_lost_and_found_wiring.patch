@@ -1,0 +1,38 @@
+diff --git a/src/app/modules.ts b/src/app/modules.ts
+index 7503ed7..867aa60 100644
+--- a/src/app/modules.ts
++++ b/src/app/modules.ts
+@@ -89,10 +89,11 @@ import { createModule as campusRunningClub } from '../gameplay/campus_running_cl
+ import { createModule as campusQuiz } from '../gameplay/campus_quiz/module.ts';
+ import { createModule as anamDeliveryExpress } from '../gameplay/anam_delivery_express/module.ts';
+ import { createModule as campusHiddenTigers } from '../gameplay/campus_hidden_tigers/module.ts';
++import { createModule as campusLostAndFound } from '../gameplay/campus_lost_and_found/module.ts';
+ import { createModule as ui } from '../ui/module.ts';
+ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
+ 
+ const sim = createSimModule();
+ 
+ /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
+-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, anamDriftZones, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusRunningClub, campusQuiz, anamDeliveryExpress, campusHiddenTigers, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, anamSubwayCraft, campusMonuments, campusBoards, anamFoodStalls, nightCampus, campusFestival, campusClubFair, campusCatShelters, weatherLife, campusBikeStations, campusClocks, campusBusking, beophuDistrict, anamCafePatios, campusHistoryWalk, campusPhotoFrames, skylineCraft, anamAlleyCraft, anamNightLanterns, anamBusShelters, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, campusSportsCraft, anamStreetBanners, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, kuSignatureProps, anamV4PropsB2, kuHeroProps, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx, campusLifeSfx];
++export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, anamDriftZones, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusRunningClub, campusQuiz, anamDeliveryExpress, campusHiddenTigers, campusLostAndFound, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, scienceBeophuCraft, landmarkCraft, anamSubwayCraft, campusMonuments, campusBoards, anamFoodStalls, nightCampus, campusFestival, campusClubFair, campusCatShelters, weatherLife, campusBikeStations, campusClocks, campusBusking, beophuDistrict, anamCafePatios, campusHistoryWalk, campusPhotoFrames, skylineCraft, anamAlleyCraft, anamNightLanterns, anamBusShelters, campusTransit, roadCraft, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, campusSportsCraft, anamStreetBanners, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, kuSignatureProps, anamV4PropsB2, kuHeroProps, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx, campusLifeSfx];
+diff --git a/src/render/detail_warmup.ts b/src/render/detail_warmup.ts
+index d18eab3..e8e9d60 100644
+--- a/src/render/detail_warmup.ts
++++ b/src/render/detail_warmup.ts
+@@ -78,6 +78,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
+   ['campus_running_club.rings', always],
+   ['anam_delivery_express', always],
+   ['campus_hidden_tigers', always],
++  ['campus_lost_and_found', always],
+   ['anam_subway_craft', always],
+   ['campus_club_fair', always],
+   ['campus_cat_shelters', always],
+@@ -104,7 +105,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
+  */
+ const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
+   'campus_transit', 'road_craft', 'campus_photo_frames', 'campus_festival', 'campus_boards', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
+-  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_sports_craft', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners',
++  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners',
+ ]);
+ 
+ /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */
