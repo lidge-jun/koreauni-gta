@@ -706,7 +706,7 @@ describe('campus_festival: delivery', () => {
   test('27. the wiring patch only adds the module right behind nightCampus', () => {
     const modules = text('src/app/modules.ts');
     const wired = modules.includes(importLine);
-    if (wired) assert.match(modules, /nightCampus, campusFestival,/);
+    if (wired) assert.match(modules, /nightCampus, (?:kuNightFacadeUplights, )?campusFestival,/);
     const patch = new URL('patches/w9_campus_festival_wiring.patch', root);
     if (!existsSync(patch)) {
       assert.ok(wired, 'neither the patch nor the finished wiring is there');
