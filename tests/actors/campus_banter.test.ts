@@ -687,7 +687,7 @@ test('26. at least 180 lines: the first ninety untouched, 60 beside sights, 15 a
   const near = LINES_V2.filter((l) => l.near), about = LINES_V2.filter((l) => l.deed), day = LINES_V2.filter((l) => !l.near && !l.deed);
   assert.ok(near.length >= 60 && about.length >= 15 && day.length >= 15, [near.length, about.length, day.length].join(' '));
   for (const mark of LANDMARKS) assert.ok(near.filter((l) => l.near!.mark === mark).length >= 5, mark);
-  for (const text of ['응원단 소리 우렁차다!', '호영회 사진 멋지네', '푸드트럭 줄 길다', '와플 냄새 진짜 좋다', '어, 고려대 불멸의 호랑이다!', '12경 다 찍은 분!']) assert.ok(LINES_V2.some((l) => l.text === text), text);
+  for (const text of ['응원단 소리 우렁차다!', '호영회 사진 멋지네', '푸드트럭 줄 길다', '와플 냄새 진짜 좋다', '어, 크림슨 안암의 영원한 전설!', '12경 다 찍은 분!']) assert.ok(LINES_V2.some((l) => l.text === text), text);
   // Everything can be heard at some hour: no line has conditions that exclude each other.
   const everything = new Set(LINES_V2.flatMap((l) => l.deed ?? []));
   for (const line of LINES_V2) {
@@ -753,7 +753,7 @@ test('28. prices, bus colours and numbers are those of the modules that own them
   assert.ok(LINES_V2.filter((l) => l.text.includes('273번')).length >= 3 && LINES_V2.filter((l) => l.text.includes('144번')).length >= 3);
 
   assert.ok(v2('bike.left').text.includes(BIKES_PER_STATION + '대'));
-  assert.equal(v2('known.legend_there').text, '어, ' + CODEX_RANKS.at(-1)!.title + '다!');
+  assert.equal(v2('known.legend_there').text, '어, ' + CODEX_RANKS.at(-1)!.title + '!');
   assert.ok(v2('known.legend_codex').text.includes(CODEX_RANKS.at(-1)!.at + '종'));
   assert.ok(v2('known.photo_all').text.startsWith(ANAM_12_LANDMARKS.length + '경'));
   assert.ok(v2('known.speed_stars').text.includes(TOTAL_STARS + '개'));
@@ -997,7 +997,7 @@ test('38. the third set comes on top: the 221 lines before it are the same to th
   assert.equal(LINES.length, 221);
   // Numbers and the highest title of the codex belong to other modules, which may change them. Everything else is as it was written.
   const written = LINES.map((l) => ({ ...l, text: l.text.replaceAll(CODEX_RANKS.at(-1)!.title, '*').replace(/\d+(?:,\d+)*/g, '#') }));
-  assert.equal(createHash('sha256').update(JSON.stringify(written)).digest('hex'), 'bc2ea5e4575141c23422b4962de451f18d5cb44da8a943617a96d1183b77a983');
+  assert.equal(createHash('sha256').update(JSON.stringify(written)).digest('hex'), '0b53cfc7905160c1b5bd79d3d7cb69e7747b94e83c6e864ec8971aafbee81889');
   assert.ok(LINES_V3.length >= 75, String(LINES_V3.length));
   assert.deepEqual(LINES_ALL, [...LINES, ...LINES_V3]);
   for (const l of LINES) assert.ok(l.spot === undefined && l.stage === undefined && l.fame === undefined, l.id);
@@ -1630,9 +1630,9 @@ test('70. damaged values under the new keys make nobody famous and take nothing 
 
 test('71. titles and counts of the newer collections are those of the modules that give them', () => {
   const top = CODEX_RANKS.at(-1)!.title;
-  assert.equal(top, '고려대 불멸의 호랑이');
-  assert.equal(v4('fame.codex_arrives').text, '와, ' + top + ' 떴다!');
-  assert.equal(v4('fame.codex_who').text, '저분이 ' + top + '래');
+  assert.equal(top, '크림슨 안암의 영원한 전설');
+  assert.equal(v4('fame.codex_arrives').text, '와, ' + top + '!');
+  assert.equal(v4('fame.codex_who').text, top + '이래');
   assert.equal(v4('fame.tiger_title').text, TIGER_TITLE + '다!');
   assert.equal(v4('fame.drift_title').text, DRIFT_TITLE + ' 떴다!');
   assert.ok(v4('fame.trivia_title').text.includes(QUIZ_MILESTONES.at(-1)!.title));

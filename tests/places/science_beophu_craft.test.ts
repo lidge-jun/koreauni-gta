@@ -687,7 +687,7 @@ test('23. the wiring adds one import and one entry right after campusFlora', () 
   const patchUrl = new URL('patches/w9_science_beophu_craft_wiring.patch', ROOT_URL);
   if (mods.includes('scienceBeophuCraft')) {
     assert.ok(mods.includes(importLine));
-    assert.ok(mods.includes('campusFlora, scienceBeophuCraft,'));
+    assert.match(mods, /campusFlora, (?:campusAutumnCarpet, )?scienceBeophuCraft,/);
   } else assert.ok(existsSync(patchUrl), 'the module is neither wired nor is there a patch for it');
   if (!existsSync(patchUrl)) return;
   const lines = readFileSync(patchUrl, 'utf8').split('\n');

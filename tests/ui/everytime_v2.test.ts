@@ -121,7 +121,7 @@ const DEEDS: Readonly<Record<string, Deed>> = {
   shuttle: { topic: 'shuttle_ride', where: STOPS[3]!.at, after: { [RIDES_KEY]: 1 }, sign: () => {}, says: ['하나스퀘어', '고대셔틀'] },
   view: { topic: 'viewpoint', where: at(VIEW_SITES[1]!), after: { [SEEN_KEY]: 0b10 }, sign: press, says: ['인촌기념관 언덕 전망'] },
   quiz: { topic: 'quiz_solve', where: [-124, -123], after: { [SOLVED_KEY]: 1 }, sign: paid('quiz:right'), says: ['본관 앞', '역사 문제', '1/30문항'] },
-  codex: { topic: 'codex_rank', where: [0, 0], after: { [CODEX_RANK_KEY]: 1, ...ranks(5) }, sign: paid('campus_codex_rank'), says: ['‘안암 통학러’', '68종 중에 5종'] },
+  codex: { topic: 'codex_rank', where: [0, 0], after: { [CODEX_RANK_KEY]: 1, ...ranks(5) }, sign: paid('campus_codex_rank'), says: ['‘안암 통학러’', '76종 중에 5종'] },
   photo: { topic: 'photo_stamp', where: [0, 0], after: { [photoStampKey('tiger_statue')]: 1 }, sign: paid('photo12_stamp'), says: ['호상', '안암 12경'] },
   barista: { topic: 'campus_job', where: JOB_SPOTS[1]!.at, after: { [BARISTA_KEY]: 1 }, sign: paid(BARISTA_REASON), says: ['안암역 카페 테라스'] },
   study: { topic: 'campus_job', where: JOB_SPOTS[2]!.at, after: { [STUDY_KEY]: 1 }, sign: paid(STUDY_REASON), says: ['중앙도서관 앞 라운지'] },
@@ -234,18 +234,18 @@ test('facts: the lines at the shelters are the ones that stop there', () => {
 
 test('facts: the numbers in the posts are those of the modules', () => {
   const { length: events } = (JSON.parse(readFileSync(new URL('../../public/content/events/world_events.json', import.meta.url), 'utf8')) as { events: unknown[] }).events;
-  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 68, 68, 12, 6, 4, 6, 40, 40]);
+  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 76, 76, 12, 6, 4, 6, 40, 40]);
   const facts: readonly (readonly [CampusTopic, string])[] = [
     ['board_read', '게시판 8곳 완독'], ['food_stall', '포차 5곳 다 돈'], ['speed_trap', '단속 6곳 별 18개'], ['shuttle_ride', '정류장 6곳'], ['viewpoint', '전망대 5곳 다 본'],
-    ['quiz_solve', '퀴즈 30문항 완독자'], ['quiz_solve', '10문항 넘긴'], ['codex_rank', '68종 중에'], ['photo_stamp', '안암 12경 완주'], ['campus_sport', '운동 3종 전부'],
+    ['quiz_solve', '퀴즈 30문항 완독자'], ['quiz_solve', '10문항 넘긴'], ['codex_rank', '76종 중에'], ['photo_stamp', '안암 12경 완주'], ['campus_sport', '운동 3종 전부'],
     ['campus_life', '대여소 6곳'], ['campus_life', '시계탑 4기'], ['campus_life', '승차대 6기'], ['campus_life', '40종'], ['campus_life', '게시판 8곳'], ['campus_weather_night', '5곳 중에'],
   ];
   for (const [topic, text] of facts) assert.ok(said(topic, text), topic + ': ' + text);
 });
 
 test('facts: titles, menus, bike stations and notices are quoted as they are written in the game', () => {
-  assert.equal(CODEX_RANKS.at(-1)!.title, '고려대 불멸의 호랑이');
-  assert.ok(said('codex_rank', '최고 칭호 ‘고려대 불멸의 호랑이’'));
+  assert.equal(CODEX_RANKS.at(-1)!.title, '크림슨 안암의 영원한 전설');
+  assert.ok(said('codex_rank', '최고 칭호 ‘크림슨 안암의 영원한 전설’'));
   assert.deepEqual([BIKE_STATIONS[0]!.number, BIKE_STATIONS.at(-1)!.number], ['#1304', '#1322']);
   assert.ok(said('campus_life', '정문 따릉이 #1308')); assert.ok(said('campus_life', '#1315에서 빌려서 #1304에 반납'));
   for (const q of STALL_SITES) assert.ok(touring().posts('food_stall').some((p) => wordsOf(p).includes(q.menu) && p.place === q.place), q.menu);
@@ -284,7 +284,7 @@ test('deed: the last one of a set gets a post of its own', () => {
     [{ [SEEN_KEY]: ALL_SEEN - 1 }, { [SEEN_KEY]: ALL_SEEN }, 'viewpoint', /5곳 다 본/],
     [{ [SOLVED_KEY]: 0b1_1111_1111 }, { [SOLVED_KEY]: 0b11_1111_1111 }, 'quiz_solve', /10문항 넘긴/],
     [{ [SOLVED_KEY]: ALL_SOLVED - 1 }, { [SOLVED_KEY]: ALL_SOLVED }, 'quiz_solve', /30문항 완독자/],
-    [{ ...FULL, [CODEX_RANK_KEY]: 8 }, { [CODEX_RANK_KEY]: 9 }, 'codex_rank', /최고 칭호 ‘고려대 불멸의 호랑이’/],
+    [{ ...FULL, [CODEX_RANK_KEY]: 9 }, { [CODEX_RANK_KEY]: 10 }, 'codex_rank', /최고 칭호 ‘크림슨 안암의 영원한 전설’/],
     [{ ...FULL, [photoStampKey('main_gate')]: 0 }, { [photoStampKey('main_gate')]: 1 }, 'photo_stamp', /12경 완주/],
     [{ ...FULL, [recordKey('gaeunsa_curve')]: 400 }, { [recordKey('gaeunsa_curve')]: 650 }, 'speed_trap', /6곳 별 18개/],
     [{ ...FULL, [ALL3_KEY]: 0, 'sports.stairs': 0 }, { [ALL3_KEY]: 1, 'sports.stairs': 50 }, 'campus_sport', /계단까지 다 깬/],

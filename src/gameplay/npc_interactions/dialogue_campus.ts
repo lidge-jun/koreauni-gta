@@ -122,7 +122,7 @@ const knows = (deed: DeedId, roles: Role | readonly Role[], text: string): Recog
 export const RECOGNITIONS: readonly Recognition[] = [
   knows('legend', ['student_m', 'student_f', 'student_padding'], `헐, ‘${LEGEND}’ 맞죠? 고대 생활 도감 ${CODEX_COUNT}종 얘기만 나오면 다들 그 이름을 대던데, 실물은 처음 봐요!`),
   knows('legend', 'cheerleader', `‘${LEGEND}’ 등장! 민주광장 응원석 맨 앞줄은 비워 뒀어요. 다 같이 이름 한 번 외쳐 드릴까요?`),
-  knows('legend', 'graduate', `‘${LEGEND}’라니, 저는 졸업할 때까지 못 단 칭호예요. 학사모 던지기 전에 사인 한 장 받아 둘게요!`),
+  knows('legend', 'graduate', `‘${LEGEND}’이라니, 저는 졸업할 때까지 못 단 칭호예요. 학사모 던지기 전에 사인 한 장 받아 둘게요!`),
   knows('legend', 'professor', `자네가 그 ‘${LEGEND}’인가? 교수회관에서도 자네 이야기가 나왔네. 이제 전공 책도 그만큼 채워 보게.`),
   knows('titled', ['student_m', 'student_f', 'student_padding'], `생활 도감 칭호가 벌써 상위권이던데요? 저는 아직 ‘${ROOKIE}’라서 마주칠 때마다 괜히 인사드리고 싶어요.`),
   knows('titled', 'cheerleader', '도감 상위 칭호 단 분이죠? 걸음걸이에서 티가 나요. 응원단에 딱 필요한 기세인데, 민주광장에서 한 번 뛰어 볼래요?'),

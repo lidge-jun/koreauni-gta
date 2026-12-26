@@ -114,12 +114,12 @@ export const RECOGNITIONS_V4: readonly RecognitionV4[] = [
   knows('quiz_scholar', 'barista', `상식 퀴즈 ${QUESTION_COUNT}문항을 끝까지 맞히셨다면서요? ‘${SCHOLAR}’을 위한 커피는 진하게 내려 드릴게요. 오늘은 머리를 쉬게 해 주세요.`),
 
   knows('codex_immortal', 'guard', `‘${IMMORTAL}’ 칭호를 받으신 분이군요. 도감 ${CODEX_COUNT}종 중 ${TOP_AT}종 이상을 채우셨다니, 순찰 도는 저보다 길을 잘 아시겠습니다.`),
-  knows('codex_immortal', 'doctor', `도감 최고 칭호 ‘${IMMORTAL}’를 받으셨다고요? 의사로서 불멸까지는 보증 못 합니다. 건강 검진은 제때 받으세요.`),
-  knows('codex_immortal', 'nurse', `‘${IMMORTAL}’라면서요? 이름은 불멸이어도 잠은 주무셔야 해요. 도감을 ${TOP_AT}종 이상 채우느라 고생 많으셨어요!`),
-  knows('codex_immortal', 'shopkeeper', `도감에서 제일 높은 ‘${IMMORTAL}’가 우리 골목에 떴네! 칭호 ${TITLES}개를 차례로 다 거쳤다면서요? 오늘은 곱빼기로 줄게요.`),
-  knows('codex_immortal', 'rider', `도감 ${TITLES}번째 칭호 ‘${IMMORTAL}’를 다셨다면서요? 온 동네를 배달로 도는 저도 아직 반을 못 채웠어요. 코스 좀 짜 주세요!`),
-  knows('codex_immortal', 'barista', `‘${IMMORTAL}’가 저희 단골이라니 영광이에요! 도감 최고 칭호를 단 분께는 컵에 이름 대신 호랑이를 그려 드려요.`),
-  knows('codex_immortal', 'ta', `도감 ${CODEX_COUNT}종 중에 ${TOP_AT}종 이상이라니, 제 논문 참고 문헌보다 많네요. ‘${IMMORTAL}’가 되는 법으로 논문 한 편 써 주세요.`),
+  knows('codex_immortal', 'doctor', `도감 최고 칭호 ‘${IMMORTAL}’을 받으셨다고요? 의사로서 영원까지는 보증 못 합니다. 건강 검진은 제때 받으세요.`),
+  knows('codex_immortal', 'nurse', `‘${IMMORTAL}’이라면서요? 이름은 영원해도 잠은 주무셔야 해요. 도감을 ${TOP_AT}종 이상 채우느라 고생 많으셨어요!`),
+  knows('codex_immortal', 'shopkeeper', `도감에서 제일 높은 ‘${IMMORTAL}’이 우리 골목에 떴네! 칭호 ${TITLES}개를 차례로 다 거쳤다면서요? 오늘은 곱빼기로 줄게요.`),
+  knows('codex_immortal', 'rider', `도감 ${TITLES}번째 칭호 ‘${IMMORTAL}’을 다셨다면서요? 온 동네를 배달로 도는 저도 아직 반을 못 채웠어요. 코스 좀 짜 주세요!`),
+  knows('codex_immortal', 'barista', `‘${IMMORTAL}’이 저희 단골이라니 영광이에요! 도감 최고 칭호를 단 분께는 컵에 이름 대신 호랑이를 그려 드려요.`),
+  knows('codex_immortal', 'ta', `도감 ${CODEX_COUNT}종 중에 ${TOP_AT}종 이상이라니, 제 논문 참고 문헌보다 많네요. ‘${IMMORTAL}’이 되는 법으로 논문 한 편 써 주세요.`),
 ];
 
 // ---- news, rumours and tips

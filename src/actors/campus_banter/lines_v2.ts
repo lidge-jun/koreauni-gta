@@ -221,7 +221,7 @@ const known = (deed: NonNullable<BanterLine['deed']>, rows: readonly (readonly [
 
 const ABOUT_PLAYER: readonly BanterLine[] = [
   ...known('legend', [
-    ['legend_there', `어, ${LEGEND.title}다!`],
+    ['legend_there', `어, ${LEGEND.title}!`],
     ['legend_first', '레전드 실물 처음 봐!'],
     ['legend_codex', `도감 ${LEGEND.at}종 채운 분이래`],
     ['legend_hello', '레전드한테 인사해 볼까?', STUDENT],

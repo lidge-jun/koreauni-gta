@@ -648,11 +648,11 @@ test('save: damaged counters count as nothing, pay nothing by themselves and are
 test('late: without pay when the time is over, and the row of rides ends', async () => {
   await withRig({}, (r) => {
     r.begin(); r.finish();
-    const ride = r.begin(station), paid = r.paid.length;
+    const ride = r.begin(station), paid = r.fares().length;
     r.run(ride.limitS - 0.5);
     assert.ok(r.taxi.active);
     r.run(0.6);
-    assert.deepEqual([r.taxi.active, r.taxi.receipt!.failure, r.taxi.receipt!.paid, r.paid.length, r.taxi.streak, r.taxi.doneCount], [null, 'late', 0, paid, 0, 1]);
+    assert.deepEqual([r.taxi.active, r.taxi.receipt!.failure, r.taxi.receipt!.paid, r.fares().length, r.taxi.streak, r.taxi.doneCount], [null, 'late', 0, paid, 0, 1]);
   });
 });
 

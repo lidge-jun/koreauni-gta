@@ -120,7 +120,7 @@ test('V4-3. 기존 대사와 겹치지 않고, V2와 V3 목록은 한 글자도 
   // Taken from main 154e127, before dialogue_campus_v4.ts existed.
   assert.equal(
     createHash('sha256').update(plain(JSON.stringify([CAMPUS_LINES, RECOGNITIONS, CAMPUS_LINES_V3, RECOGNITIONS_V3]))).digest('hex'),
-    'd5355dcb4d1cb111fce3fa0d7b5a102d611e61f04045d3ba2898bddcd826bcb0',
+    'c9520baede93c5b2083e52f40131f28ea519ba4d902dd61abcc4764f5f32d155',
   );
 });
 
@@ -185,8 +185,8 @@ const says = (form: RegExp, right: number): void => {
 const someone = (form: RegExp): void => { assert.ok(TEXTS.some((t) => form.test(t)), 'nobody says ' + form); };
 
 test('V4-8. 업적: 수량과 칭호가 네 모듈과 맞고, 칭호를 부르는 사람은 그 업적을 말한다', () => {
-  assert.deepEqual([TIGER_TITLE, DRIFT_TITLE, MILESTONES.at(-1)!.title, CODEX_RANKS.at(-1)!.title], ['고대 황금호랑이 수호자', '안암 드리프트 킹', '민족고대 석학', '고려대 불멸의 호랑이']);
-  assert.deepEqual([TIGER_TOTAL, ZONE_COUNT, TOTAL_STARS, NOVICE_STARS, QUESTION_COUNT, CODEX_COUNT, CODEX_RANKS.length, TOP_RANK], [10, 4, 12, 3, 30, 68, 10, 9]);
+  assert.deepEqual([TIGER_TITLE, DRIFT_TITLE, MILESTONES.at(-1)!.title, CODEX_RANKS.at(-1)!.title], ['고대 황금호랑이 수호자', '안암 드리프트 킹', '민족고대 석학', '크림슨 안암의 영원한 전설']);
+  assert.deepEqual([TIGER_TOTAL, ZONE_COUNT, TOTAL_STARS, NOVICE_STARS, QUESTION_COUNT, CODEX_COUNT, CODEX_RANKS.length, TOP_RANK], [10, 4, 12, 3, 30, 76, 11, 10]);
   const titles: readonly (readonly [DeedIdV4, string])[] = [
     ['tiger_all', TIGER_TITLE], ['drift_king', DRIFT_TITLE], ['quiz_scholar', MILESTONES.at(-1)!.title], ['codex_immortal', CODEX_RANKS.at(-1)!.title],
   ];
@@ -310,7 +310,7 @@ test('V4-13. 황금 호랑이: 종소리가 유일한 힌트이고, 어디에 �
 });
 
 test('V4-14. 돌발 이벤트와 도감: 종 수, 동시 진행 수, 칭호 단계, 분류 이름이 각 모듈과 맞는다', () => {
-  assert.deepEqual([EVENT_COUNT, CODEX_COUNT, MOST_ACTIVE], [40, 68, 2]);
+  assert.deepEqual([EVENT_COUNT, CODEX_COUNT, MOST_ACTIVE], [40, 76, 2]);
   const events = LINES.filter((l) => TOPICS.events.test(l.text)), codex = LINES.filter((l) => TOPICS.codex.test(l.text));
   const kinds = (list: typeof LINES): number[] => list.flatMap((l) => [...l.text.matchAll(/(\d+)종/g)].map((m) => Number(m[1])));
   assert.ok(kinds(events).length >= 6 && kinds(events).every((n) => n === EVENT_COUNT));
@@ -520,7 +520,7 @@ test('V4-27. 하위 호환: deedsV4가 없는 호출은 V3와 글자 하나, 난
     }
   }
   // Taken from main 154e127, before dialogue_campus_v4.ts existed.
-  assert.deepEqual([calls, hash.digest('hex')], [34089, '8b5822a0928e83e88c85c9b5da4befb4fbec3ba020dfb128bf2648100330dbf0']);
+  assert.deepEqual([calls, hash.digest('hex')], [34089, '1ad9d11de74eb68ea90ce99ae952e9e6b7d501fd22a2c044e962579cf5c7b99b']);
 });
 
 // ---- in the running module

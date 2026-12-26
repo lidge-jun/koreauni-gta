@@ -48,6 +48,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   // The subway exits beside LG-POSCO are part of the first view of the game.
   ['landmark_craft', (mesh: Object3D) => LANDMARK_DEFERRED_RE.test(mesh.name)],
   ['campus_flora', always],
+  ['campus_autumn_carpet', always],
   ['night_campus', always],
   ['weather_life', always],
   ['campus_transit', always],

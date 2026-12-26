@@ -251,8 +251,8 @@ const ABOUT_PLAYER: readonly BanterLine[] = [
     ['trivia_none_left', '이제 낼 퀴즈가 없는 분이야'],
   ]),
   ...known('codex_top', [
-    ['codex_arrives', '와, ' + TOP_TITLE + ' 떴다!'],
-    ['codex_who', '저분이 ' + TOP_TITLE + '래'],
+    ['codex_arrives', '와, ' + TOP_TITLE + '!'],
+    ['codex_who', TOP_TITLE + '이래'],
     ['codex_highest', '도감 최고 칭호를 땄대'],
     ['codex_filled', '도감을 저만큼 채우다니'],
     ['codex_awe', '최고 칭호는 처음 본다'],

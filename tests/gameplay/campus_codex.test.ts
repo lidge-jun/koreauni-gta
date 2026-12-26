@@ -53,6 +53,11 @@ import { TrapLedger } from '../../src/gameplay/anam_speed_traps/ledger.ts';
 import { ALL_FOUND, FOUND_KEY, TIGER_SITES, TIGER_TOTAL } from '../../src/gameplay/campus_hidden_tigers/catalog.ts';
 import { TigerController } from '../../src/gameplay/campus_hidden_tigers/controller.ts';
 import { tigerBlockOf } from '../../src/gameplay/campus_hidden_tigers/guards.ts';
+import { BEST_STREAK_KEY as TAXI_STREAK_KEY, DONE_KEY as TAXI_KEY, EARNED_KEY as TAXI_EARNED_KEY, STANDS, TITLE as TAXI_TITLE, TITLE_RIDES } from '../../src/gameplay/anam_taxi_dispatch/catalog.ts';
+import { TaxiController } from '../../src/gameplay/anam_taxi_dispatch/controller.ts';
+import type { TaxiSynth } from '../../src/gameplay/anam_taxi_dispatch/synth.ts';
+import { ALL_FOUND as ALL_RETURNED, FOUND_KEY as LOST_FOUND_KEY, ITEM_TOTAL, LOST_ITEMS } from '../../src/gameplay/campus_lost_and_found/catalog.ts';
+import { LostFoundController } from '../../src/gameplay/campus_lost_and_found/module.ts';
 import { BARISTA_KEY, PRESS_KEY, STUDY_KEY } from '../../src/gameplay/campus_jobs/catalog.ts';
 import { ALL_SOLVED, QUESTION_COUNT, QUIZ_SPOTS, SOLVED_KEY } from '../../src/gameplay/campus_quiz/catalog.ts';
 import { QuizController } from '../../src/gameplay/campus_quiz/controller.ts';
@@ -73,6 +78,8 @@ import { createWorldInteractions, worldInteractionsOf } from '../../src/gameplay
 import { createInput } from '../../src/input/keyboard.ts';
 import { ALL_TASTED, COMPLETE_TITLE as STALL_TITLE, STALL_SITES, TASTED_KEY } from '../../src/places/anam_food_stalls/sites.ts';
 import { taste } from '../../src/places/anam_food_stalls/tasting.ts';
+import { pointOf as signPoint, ROOF_SIGNS } from '../../src/places/anam_rooftop_signs/sites.ts';
+import { CROSSWALK_SITES } from '../../src/places/anam_smart_crosswalks/sites.ts';
 import { BoardCollection } from '../../src/places/campus_boards/collection.ts';
 import { ALL_READ, BOARD_SITES, COLLECTION_TITLE, READ_KEY } from '../../src/places/campus_boards/sites.ts';
 import { createCampusBusking } from '../../src/places/campus_busking/module.ts';
@@ -87,6 +94,7 @@ import { read as readPanel } from '../../src/places/campus_history_walk/visits.t
 import { MIST_SITES } from '../../src/places/campus_living_fx/sites.ts';
 import { MONUMENT_418_SITE } from '../../src/places/campus_monuments/sites.ts';
 import { CHEER_KEY, CheerSpot } from '../../src/places/campus_festival/cheer.ts';
+import { PHOTO_FRAME_SITES } from '../../src/places/campus_photo_frames/sites.ts';
 import { createCampusViewpoints } from '../../src/places/campus_viewpoints/module.ts';
 import { ALL_SEEN, SEEN_KEY, VIEW_COUNT, VIEW_SITES } from '../../src/places/campus_viewpoints/sites.ts';
 import { SITES as WATER_SITES } from '../../src/places/water_craft/sites.ts';
@@ -184,15 +192,15 @@ function fakeWindow(): { win: EventTarget & { __campusCodex?: CampusCodexAPI }; 
 
 // ---- catalog
 
-test('catalog: 68 milestones, 18/6/15/19/10 per category', () => {
-  assert.equal(CODEX_MILESTONES.length, 68);
-  assert.equal(CODEX_COUNT, 68);
-  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [18, 6, 15, 19, 10]);
+test('catalog: 76 milestones, 19/6/18/21/12 per category', () => {
+  assert.equal(CODEX_MILESTONES.length, 76);
+  assert.equal(CODEX_COUNT, 76);
+  assert.deepEqual(CODEX_CATEGORIES.map((c) => CODEX_MILESTONES.filter((m) => m.category === c.id).length), [19, 6, 18, 21, 12]);
 });
 
 test('catalog: ids and titles are unique and no id is taken by the bookkeeping keys', () => {
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 68);
-  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 68);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.id)).size, 76);
+  assert.equal(new Set(CODEX_MILESTONES.map((m) => m.title)).size, 76);
   const kept = [CODEX_RANK_KEY, CODEX_EARNED_KEY, CODEX_MISSIONS_KEY];
   for (const m of CODEX_MILESTONES) {
     assert.match(m.id, /^[a-z0-9_]+$/);
@@ -398,13 +406,14 @@ test('rewards: an entry pays once, also after a reload', async () => {
   second.mod.dispose();
 });
 
-test('titles: ten titles at 0, 5, 11, 18, 23, 32, 40, 48, 56 and 64 entries', () => {
+test('titles: eleven titles at 0, 5, 11, 18, 23, 32, 40, 48, 56, 64 and 72 entries', () => {
   assert.deepEqual(CODEX_RANKS.map((r) => [r.title, r.at, r.bonusWon]), [
     ['새내기 아기호랑이', 0, 0], ['안암 통학러', 5, 1000], ['참살이 터줏대감', 11, 2000], ['민주광장 핵인싸', 18, 3000],
     ['안암 전설 호랑이', 23, 5000], ['안암의 전설', 32, 8000], ['크림슨 마스터', 40, 12_000],
     ['안암 레전드', 48, 15_000], ['고대 백년 수호자', 56, 20_000], ['고려대 불멸의 호랑이', 64, 25_000],
+    ['크림슨 안암의 영원한 전설', 72, 30_000],
   ]);
-  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6], [47, 6], [48, 7], [52, 7], [55, 7], [56, 8], [60, 8], [63, 8], [64, 9], [68, 9]] as const) assert.equal(rankIndexFor(n), want, String(n));
+  for (const [n, want] of [[0, 0], [4, 0], [5, 1], [10, 1], [11, 2], [17, 2], [18, 3], [22, 3], [23, 4], [25, 4], [31, 4], [32, 5], [36, 5], [39, 5], [40, 6], [44, 6], [47, 6], [48, 7], [52, 7], [55, 7], [56, 8], [60, 8], [63, 8], [64, 9], [68, 9], [71, 9], [72, 10], [76, 10]] as const) assert.equal(rankIndexFor(n), want, String(n));
 });
 
 test('titles: the entry that completes a step promotes and pays the bonus once', async () => {
@@ -598,7 +607,7 @@ test('API: window.__campusCodex works and dispose() can run twice', async () => 
     const b = bench(), { mod, api } = await start(b);
     assert.equal(w.win.__campusCodex, api);
     assert.equal(api.moduleName, 'campus_codex');
-    assert.equal(api.milestones.length, 68);
+    assert.equal(api.milestones.length, 76);
     assert.equal(api.toggle(), true);
     api.select('night');
     assert.equal(api.tab, 'night');
@@ -694,6 +703,13 @@ const V6: readonly (readonly [string, string, string, number])[] = [
   ['delivery_first', '안암 퀵배달 첫 완료', 'life', 1000], ['delivery_pro', '참살이 번개 라이더', 'life', 3000],
   ['drift_first', '안암 드리프트 첫 별점', 'photo', 1000], ['drift_king', '안암 드리프트 킹', 'photo', 4000],
 ];
+const V7: readonly (readonly [string, string, string, number])[] = [
+  ['photo_frame_visit', '1905 크림슨 포토 아치', 'explore', 1000],
+  ['lost_found_first', '캠퍼스 분실물 첫 전달', 'life', 1000], ['lost_found_all', '안암 분실물 수호천사', 'life', 4000],
+  ['taxi_first', '안암 콜택시 첫 운행', 'life', 1000],
+  ['taxi_streak', '안암 콜택시 3연속 베테랑', 'photo', 2000], ['taxi_master', '안암 베스트 드라이버', 'photo', 4000],
+  ['smart_crosswalk_night', '밤길의 LED 바닥신호등', 'night', 1000], ['rooftop_signs_night', '안암 야경 옥상 네온', 'night', 1000],
+];
 /** Marks of a save that finished the 44 entries of the first three versions. */
 const v3Marks = (): Record<string, number> => Object.fromEntries([...RELEASED, ...ADDED, ...V3].map(([id]) => [codexKey(id), 1]));
 const releasedMarks = (): Record<string, number> => Object.fromEntries(RELEASED.map(([id]) => [codexKey(id), 1]));
@@ -706,20 +722,20 @@ test('compatibility: the 44 entries of the first three versions keep id, title, 
     const m = milestoneById(id);
     assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
   }
-  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V4, ...V5, ...V6].map(([id]) => id)));
+  assert.deepEqual(new Set(CODEX_MILESTONES.map((m) => m.id)), new Set([...frozen, ...V4, ...V5, ...V6, ...V7].map(([id]) => id)));
 });
 
 test('compatibility: every version adds its entries behind the older ones of their category', () => {
   const categories = RELEASED_CATEGORIES.flatMap(([c, n]) => Array.from({ length: n }, () => c));
-  const released = [...RELEASED.map(([id], i) => [id, categories[i]!] as const), ...[...ADDED, ...V3, ...V4, ...V5, ...V6].map(([id, , category]) => [id, category] as const)];
+  const released = [...RELEASED.map(([id], i) => [id, categories[i]!] as const), ...[...ADDED, ...V3, ...V4, ...V5, ...V6, ...V7].map(([id, , category]) => [id, category] as const)];
   assert.deepEqual(CODEX_MILESTONES.map((m) => m.id), CODEX_CATEGORIES.flatMap((c) => released.filter(([, category]) => category === c.id).map(([id]) => id)));
 });
 
-test('compatibility: a finished 25-entry save loads as 25 of 68, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 25-entry save loads as 25 of 76, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...releasedMarks(), [CODEX_RANK_KEY]: 4 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 68, '안암 전설 호랑이', '안암의 전설', 7]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [25, 76, '안암 전설 호랑이', '안암의 전설', 7]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1040,12 +1056,12 @@ test('running Game: reading a board, eating at a stall and passing a camera unlo
   game.dispose();
 });
 
-test('compatibility: a finished 36-entry save loads as 36 of 68, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 36-entry save loads as 36 of 76, keeps its title and is not paid again', async () => {
   const old = Object.fromEntries([...RELEASED, ...ADDED].map(([id]) => [codexKey(id), 1]));
   const b = bench(saveWith({ ...old, [CODEX_RANK_KEY]: 5 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 68, '안암의 전설', '크림슨 마스터', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [36, 76, '안암의 전설', '크림슨 마스터', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1290,11 +1306,11 @@ test('running Game: a real shuttle ride, a view and a right answer unlock at onc
   game.dispose();
 });
 
-test('compatibility: a finished 44-entry save loads as 44 of 68, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 44-entry save loads as 44 of 76, keeps its title and is not paid again', async () => {
   const b = bench(saveWith({ ...v3Marks(), [CODEX_RANK_KEY]: 6 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [44, 68, '크림슨 마스터', '안암 레전드', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [44, 76, '크림슨 마스터', '안암 레전드', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1545,12 +1561,12 @@ test('running Game: a real booth, panel, run and tip unlock at once and reach th
   game.dispose();
 });
 
-test('compatibility: a finished 52-entry save loads as 52 of 68, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 52-entry save loads as 52 of 76, keeps its title and is not paid again', async () => {
   assert.equal(Object.keys(v4Marks()).length, 52);
   const b = bench(saveWith({ ...v4Marks(), [CODEX_RANK_KEY]: 7 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [52, 68, '안암 레전드', '고대 백년 수호자', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [52, 76, '안암 레전드', '고대 백년 수호자', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1794,12 +1810,12 @@ test('running Game: a real statue, shelter, delivery and drift unlock at once an
   game.dispose();
 });
 
-test('compatibility: a finished 60-entry save loads as 60 of 68, keeps its title and is not paid again', async () => {
+test('compatibility: a finished 60-entry save loads as 60 of 76, keeps its title and is not paid again', async () => {
   assert.equal(Object.keys(v5Marks()).length, 60);
   const b = bench(saveWith({ ...v5Marks(), [CODEX_RANK_KEY]: 8 })), { mod, api } = await start(b);
   assert.equal(api.scan(), null);
   const snap = api.snapshot();
-  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [60, 68, '고대 백년 수호자', '고려대 불멸의 호랑이', 4]);
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [60, 76, '고대 백년 수호자', '고려대 불멸의 호랑이', 4]);
   b.flush();
   assert.deepEqual(b.paid, []);
   mod.dispose();
@@ -1829,7 +1845,7 @@ test('titles: 고려대 불멸의 호랑이 comes with the 64th entry and pays 2
   const last = second.api.scan();
   assert.deepEqual([ids(last), last?.count, last?.promotedTo, last?.rewardWon, last?.bonusWon], [['delivery_first'], 64, '고려대 불멸의 호랑이', 1000, 25_000]);
   const snap = second.api.snapshot();
-  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [9, '고려대 불멸의 호랑이', null, 0]);
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [9, '고려대 불멸의 호랑이', '크림슨 안암의 영원한 전설', 8]);
   const card = campusCodexOf(top.s)!.drawer.cards.at(-1)!;
   assert.deepEqual([card.kind, card.title], ['rank', '고려대 불멸의 호랑이']);
   assert.match(card.note, /₩25,000/);
@@ -1907,18 +1923,18 @@ async function onPage(save: SaveV1 | null, body: (r: {
 }
 const titles = (ui: PageElement): string[] => ui.all('ccx-title').map((e) => e.textContent);
 
-test('drawer: the head shows n / 68, the title and a bar with a mark for every title', async () => {
+test('drawer: the head shows n / 76, the title and a bar with a mark for every title', async () => {
   await onPage(saveWith({ ...marks(17), [CODEX_RANK_KEY]: 2 }), ({ api, ui }) => {
     assert.equal(api.open(), true);
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '17 / 68');
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '17 / 76');
     assert.equal(ui.all('ccx-rank')[0]!.textContent, '참살이 터줏대감');
     assert.equal(ui.all('ccx-next')[0]!.textContent, '다음 칭호 민주광장 핵인싸까지 1개');
     const { attributes } = ui.all('ccx-track')[0]!;
-    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '17', '68']);
-    assert.equal(ui.all('ccx-fill')[0]!.style.transform, 'scaleX(0.25)');
-    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 68) * 100 + '%'));
-    assert.equal(ui.all('ccx-mark').length, 9);
-    assert.equal(ui.all('ccx-item').length, 68);
+    assert.deepEqual([attributes.role, attributes['aria-valuenow'], attributes['aria-valuemax']], ['progressbar', '17', '76']);
+    assert.equal(ui.all('ccx-fill')[0]!.style.transform, 'scaleX(' + 17 / 76 + ')');
+    assert.deepEqual(ui.all('ccx-mark').map((m) => m.attributes.style), CODEX_RANKS.slice(1).map((k) => 'left:' + (k.at / 76) * 100 + '%'));
+    assert.equal(ui.all('ccx-mark').length, 10);
+    assert.equal(ui.all('ccx-item').length, 76);
   });
 });
 
@@ -1926,7 +1942,7 @@ test('drawer: a click on a chip shows its category only, with its own count', as
   await onPage(saveWith(marks(3)), ({ api, ui }) => {
     api.open();
     const chips = ui.all('ccx-tab');
-    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/68', '캠퍼스 탐방3/18', '동물 친구0/6', '미식·생활0/15', '포토·활동0/19', '밤과 계절0/10']);
+    assert.deepEqual(chips.map((c) => c.textContent), ['전체3/76', '캠퍼스 탐방3/19', '동물 친구0/6', '미식·생활0/18', '포토·활동0/21', '밤과 계절0/12']);
     CODEX_CATEGORIES.forEach((c, i) => {
       chips[i + 1]!.click();
       assert.equal(api.tab, c.id);
@@ -1934,20 +1950,20 @@ test('drawer: a click on a chip shows its category only, with its own count', as
       assert.deepEqual(chips.map((q) => q.attributes['aria-selected'] === 'true'), chips.map((_, k) => k === i + 1));
     });
     chips[0]!.click();
-    assert.equal(titles(ui).length, 68);
+    assert.equal(titles(ui).length, 76);
   });
 });
 
 test('drawer: 미달성만 보기 hides finished entries in every category and stays on when the drawer opens again', async () => {
-  await onPage(saveWith(marks(18)), ({ b, api, ui }) => {
+  await onPage(saveWith(marks(19)), ({ b, api, ui }) => {
     api.open();
     const only = (): PageElement => ui.all('ccx-only')[0]!;
     assert.deepEqual([only().tag, only().attributes.role, only().attributes['aria-checked'], only().textContent], ['button', 'switch', 'false', '미달성만 보기']);
     only().click();
     assert.equal(api.pendingOnly, true);
     assert.equal(only().attributes['aria-checked'], 'true');
-    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(18).map((m) => m.title));
-    assert.equal(ui.all('ccx-count')[0]!.textContent, '18 / 68', 'the count is that of the whole codex');
+    assert.deepEqual(titles(ui), CODEX_MILESTONES.slice(19).map((m) => m.title));
+    assert.equal(ui.all('ccx-count')[0]!.textContent, '19 / 76', 'the count is that of the whole codex');
     api.select('explore');
     assert.deepEqual(titles(ui), []);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '이 분류는 모두 기록했습니다.');
@@ -1964,12 +1980,12 @@ test('drawer: 미달성만 보기 hides finished entries in every category and s
   });
 });
 
-test('drawer: with all 68 entries the list of missing ones says so', async () => {
-  await onPage(saveWith({ ...marks(68), [CODEX_RANK_KEY]: 9 }), ({ api, ui }) => {
+test('drawer: with all 76 entries the list of missing ones says so', async () => {
+  await onPage(saveWith({ ...marks(76), [CODEX_RANK_KEY]: 10 }), ({ api, ui }) => {
     api.open();
     api.showPendingOnly(true);
     assert.equal(ui.all('ccx-none')[0]!.textContent, '도감을 모두 채웠습니다.');
-    assert.equal(ui.all('ccx-rank')[0]!.textContent, '고려대 불멸의 호랑이');
+    assert.equal(ui.all('ccx-rank')[0]!.textContent, '크림슨 안암의 영원한 전설');
     assert.equal(ui.all('ccx-next')[0]!.textContent, '모든 칭호를 얻었습니다');
   });
 });
@@ -2025,4 +2041,311 @@ test('wiring: src/app/modules.ts registers campusCodex right after photoChalleng
   const modules = readFileSync(root + 'src/app/modules.ts', 'utf8');
   assert.match(modules, /^import \{ createModule as campusCodex \} from '\.\.\/gameplay\/campus_codex\/module\.ts';$/m);
   assert.match(modules, /^export const MODULES.*photoChallenge, (?:tigerBadges, )?campusCodex, /m);
+});
+
+// ---- version 7: lost property, call taxi, photo arches, LED crossings, rooftop signs
+
+const v6Marks = (): Record<string, number> => ({ ...v5Marks(), ...Object.fromEntries(V6.map(([id]) => [codexKey(id), 1])) });
+/** Everything that lost property and call taxi can leave in a save, with exactly ten rides and three in a row. */
+const allDone7 = (): Record<string, number> => ({ [LOST_FOUND_KEY]: ALL_RETURNED, [TAXI_KEY]: TITLE_RIDES, [TAXI_STREAK_KEY]: 3 });
+const V7_COUNTED = ['lost_found_first', 'lost_found_all', 'taxi_first', 'taxi_streak', 'taxi_master'];
+const V7_COUNTS = ['lost_found_all', 'taxi_streak', 'taxi_master'];
+/** The three entries of places: where they open, how far, and whether they wait for the night. */
+const V7_PLACES = [
+  { id: 'photo_frame_visit', zones: ZONES.photoFrames, r: 12, night: false },
+  { id: 'smart_crosswalk_night', zones: ZONES.smartCrosswalks, r: 14, night: true },
+  { id: 'rooftop_signs_night', zones: ZONES.rooftopSigns, r: 30, night: true },
+] as const;
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+test('version 7: the eight new entries have their title, category, reward and target', () => {
+  assert.equal(V7.length, 8);
+  for (const [id, title, category, won] of V7) {
+    const m = milestoneById(id);
+    assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
+  }
+  const target = (id: string): number | null => { const r = milestoneById(id)!.rule; return r.kind === 'count' ? r.target : null; };
+  assert.deepEqual(V7.map(([id]) => target(id)), [null, 1, 10, 1, 3, 10, null, null]);
+  assert.deepEqual([ITEM_TOTAL, ALL_RETURNED, TITLE_RIDES], [10, 1023, 10]);
+  assert.deepEqual([LOST_FOUND_KEY, TAXI_KEY, TAXI_STREAK_KEY], ['lost_found.mask', 'taxi.done', 'taxi.bestStreak']);
+  assert.equal(milestoneById('taxi_master')!.title, TAXI_TITLE);
+});
+
+test('version 7: the entries of versions 3 to 6 keep title, category, reward and order', () => {
+  for (const [id, title, category, won] of [...V3, ...V4, ...V5, ...V6]) {
+    const m = milestoneById(id);
+    assert.deepEqual([m?.title, m?.category, m?.rewardWon], [title, category, won], id);
+  }
+  const fresh = new Set(V7.map(([id]) => id)), old = CODEX_MILESTONES.filter((m) => !fresh.has(m.id));
+  assert.equal(old.length, 68);
+  assert.deepEqual(CODEX_CATEGORIES.map((c) => old.filter((m) => m.category === c.id).length), [18, 6, 15, 19, 10]);
+  assert.deepEqual(new Set(old.map((m) => codexKey(m.id))), new Set(Object.keys(v6Marks())));
+});
+
+test('version 7: saved items and rides unlock at the first scan, one below stays shut', async () => {
+  const one = ['lost_found_first'], both = ['lost_found_first', 'lost_found_all'];
+  const cases: [Record<string, number>, string[]][] = [
+    [{ [LOST_FOUND_KEY]: 0 }, []], ...LOST_ITEMS.map((q): [Record<string, number>, string[]] => [{ [LOST_FOUND_KEY]: 1 << q.index }, one]),
+    // The mask is a set: nine items stay nine, whichever is missing and however large the number is.
+    ...LOST_ITEMS.map((q): [Record<string, number>, string[]] => [{ [LOST_FOUND_KEY]: ALL_RETURNED & ~(1 << q.index) }, one]),
+    [{ [LOST_FOUND_KEY]: 10 }, one], [{ [LOST_FOUND_KEY]: ALL_RETURNED }, both],
+    [{ [TAXI_KEY]: 0 }, []], [{ [TAXI_KEY]: 1 }, ['taxi_first']], [{ [TAXI_KEY]: 9 }, ['taxi_first']],
+    [{ [TAXI_KEY]: 10 }, ['taxi_first', 'taxi_master']], [{ [TAXI_KEY]: 400 }, ['taxi_first', 'taxi_master']],
+    [{ [TAXI_STREAK_KEY]: 0 }, []], [{ [TAXI_STREAK_KEY]: 2 }, []], [{ [TAXI_STREAK_KEY]: 3 }, ['taxi_streak']], [{ [TAXI_STREAK_KEY]: 12 }, ['taxi_streak']],
+    [{ [TAXI_KEY]: 5, [TAXI_STREAK_KEY]: 2 }, ['taxi_first']],
+    // The fares, the row of the delivery job and the golden tigers are none of them.
+    [{ [TAXI_EARNED_KEY]: 90_000, [BEST_STREAK_KEY]: 9 }, []], [{ [FOUND_KEY]: 1 }, ['hidden_tiger_first']],
+  ];
+  for (const [progress, want] of cases) {
+    const b = bench(saveWith(progress)), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), want, JSON.stringify(progress));
+    mod.dispose();
+  }
+});
+
+test('version 7: the drawer counts items, the best row and rides', async () => {
+  const b = bench(saveWith({ [LOST_FOUND_KEY]: 0b10_0110_0101, [TAXI_KEY]: 7, [TAXI_STREAK_KEY]: 2 })), { mod, api } = await start(b);
+  assert.deepEqual(V7_COUNTS.map((id) => item(api, id)), [[5, 10], [2, 3], [7, 10]]);
+  assert.deepEqual(['photo_frame_visit', 'smart_crosswalk_night', 'rooftop_signs_night'].map((id) => item(api, id)), [[0, 1], [0, 1], [0, 1]]);
+  mod.dispose();
+});
+
+test('version 7: damaged values of a stored save unlock nothing and leave the other entries alone', async () => {
+  for (const bad of [-1, -5, -1023, 0.5, -0.5, -(2 ** 40)]) {
+    const b = bench(saveWith({ [LOST_FOUND_KEY]: bad, [TAXI_KEY]: bad, [TAXI_STREAK_KEY]: bad, printed_report: 1 })), { mod, api } = await start(b);
+    assert.deepEqual(ids(api.scan()), ['print_report'], String(bad));
+    assert.deepEqual(V7_COUNTS.map((id) => item(api, id)[0]), [0, 0, 0], String(bad));
+    mod.dispose();
+  }
+  // A mask out of range is no set at all.
+  for (const bad of [ALL_RETURNED + 1, 2 * ALL_RETURNED + 1, ALL_RETURNED + 0.5, 1.5, 2 ** 32 + ALL_RETURNED, 2 ** 40 + 1, Number.MAX_VALUE]) {
+    const b = bench(saveWith({ [LOST_FOUND_KEY]: bad })), { mod, api } = await start(b);
+    assert.equal(api.scan(), null, String(bad));
+    assert.deepEqual(item(api, 'lost_found_all'), [0, 10], String(bad));
+    mod.dispose();
+  }
+  // Parts of a ride do not count.
+  const b = bench(saveWith({ [TAXI_KEY]: 9.9, [TAXI_STREAK_KEY]: 2.9 })), { mod, api } = await start(b);
+  assert.deepEqual(ids(api.scan()), ['taxi_first']);
+  assert.deepEqual(V7_COUNTS.map((id) => item(api, id)[0]), [0, 2, 9]);
+  mod.dispose();
+});
+
+test('version 7: NaN, Infinity and other things in a running Game unlock nothing, and a repaired value counts again', async () => {
+  const b = bench(saveWith()), game = new Game(b.s, content()), { mod, api } = await start(b);
+  game.script({ tick: 1, dt: 1 / 60, timeS: 0 });
+  step(mod);
+  const { money } = game.g, count = api.snapshot().count;
+  for (const bad of [NaN, Infinity, -Infinity, '1023', '10', null, undefined, {}, [1], true]) {
+    Object.assign(game.g.progress, { [LOST_FOUND_KEY]: bad, [TAXI_KEY]: bad, [TAXI_STREAK_KEY]: bad });
+    assert.equal(api.scan(), null, String(bad));
+    for (const id of V7_COUNTED) assert.deepEqual([api.isUnlocked(id), item(api, id)[0]], [false, 0], id + ' ' + String(bad));
+  }
+  assert.deepEqual([game.g.money, api.snapshot().count], [money, count]);
+  Object.assign(game.g.progress, allDone7());
+  assert.deepEqual(ids(api.scan()), V7_COUNTED);
+  mod.dispose();
+  game.dispose();
+});
+
+test('version 7: the zones are the sites of their modules', () => {
+  assert.deepEqual(ZONES.photoFrames, PHOTO_FRAME_SITES.map(({ x, z }) => ({ x, z, r: 12 })));
+  assert.deepEqual(ZONES.smartCrosswalks, CROSSWALK_SITES.map(({ at: [x, z] }) => ({ x, z, r: 14 })));
+  assert.deepEqual([ZONES.photoFrames.length, ZONES.smartCrosswalks.length], [4, 16]);
+  for (const [i, q] of CROSSWALK_SITES.entries()) for (const [x, z] of q.strips) assert.ok(apart({ x, z }, ZONES.smartCrosswalks[i]!) < 12, q.id + ' has a strip outside');
+  // Two signs hang over the middle of 참살이길, where night_chamsari is the entry of the night.
+  const [middle] = ZONES.chamsari, kept = ROOF_SIGNS.filter((q) => q.id !== 'karaoke' && q.id !== 'comics');
+  assert.deepEqual(ZONES.rooftopSigns, kept.map((q) => { const [x, z] = signPoint(q, 0, 8); return { x, z, r: 30 }; }));
+  assert.equal(ZONES.rooftopSigns.length, 14);
+  assert.deepEqual(new Set(kept.map((q) => q.zone)), new Set(ROOF_SIGNS.map((q) => q.zone)), 'every street keeps a sign');
+  for (const q of ZONES.rooftopSigns) assert.ok(apart(q, middle!) > q.r);
+  for (const { id, zones, night } of V7_PLACES) assert.deepEqual(milestoneById(id)!.rule, night ? { kind: 'zone', zones, night: NIGHT_LEVEL } : { kind: 'zone', zones }, id);
+});
+
+test('version 7: every arch, crossing and sign opens its entry inside its circle, on foot or not, and not a metre outside', async () => {
+  for (const { id, zones, r, night } of V7_PLACES) for (const [i, q] of zones.entries()) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const b = bench(), { mod, api } = await start(b), { environment, entities } = b.s, name = id + ' ' + i;
+    if (i % 2 === 1) entities.mutate(entities.playerId, 'physics', (e) => { e.vehicle = 99 as EntityId; });
+    if (night) {
+      b.moveTo(q.x, q.z);
+      api.scan();
+      assert.equal(api.isUnlocked(id), false, name + ' by day');
+      environment.setClock(NIGHT);
+    }
+    const out = { x: q.x + dx * (r + 1), z: q.z + dz * (r + 1) };
+    if (zones.every((k) => apart(k, out) > k.r)) {
+      b.moveTo(out.x, out.z);
+      api.scan();
+      assert.equal(api.isUnlocked(id), false, name + ' from outside');
+    }
+    b.moveTo(q.x + dx * (r - 0.5), q.z + dz * (r - 0.5));
+    assert.ok(ids(api.scan()).includes(id), name);
+    mod.dispose();
+  }
+});
+
+test('version 7: the arches open by night too, the other two wait for the night level', async () => {
+  const dark = bench(), { mod, api } = await start(dark);
+  dark.s.environment.setClock(NIGHT);
+  dark.moveTo(ZONES.photoFrames[3]!.x, ZONES.photoFrames[3]!.z);
+  assert.ok(ids(api.scan()).includes('photo_frame_visit'));
+  mod.dispose();
+  for (const { id, zones } of V7_PLACES.slice(1)) {
+    const b = bench(), run = await start(b), { environment } = b.s;
+    b.moveTo(zones[0]!.x, zones[0]!.z);
+    run.api.scan();
+    let minute = NOON;
+    while (environment.night < NIGHT_LEVEL) {
+      assert.equal(run.api.scan(), null, id);
+      environment.setClock(++minute);
+    }
+    assert.deepEqual(ids(run.api.scan()), [id]);
+    run.mod.dispose();
+  }
+});
+
+test('world.json: the places of version 7 are open ground, and a street passes the crossings and signs', { skip: existsSync(worldUrl) ? false : 'public/data/world.json is not here' }, () => {
+  type Ring = [number, number][];
+  const w = JSON.parse(readFileSync(worldUrl, 'utf8')) as { buildings: { id: string; ring: Ring }[]; roads: { pts: Ring }[] };
+  const inRing = (x: number, z: number, ring: Ring): boolean => {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i]!, [c, d] = ring[j]!; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) hit = !hit; }
+    return hit;
+  };
+  const gap = (x: number, z: number, pts: Ring): number => Math.min(...pts.slice(1).map(([c, d], i) => {
+    const [a, b] = pts[i]!, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1)));
+    return Math.hypot(x - a - t * (c - a), z - b - t * (d - b));
+  }));
+  // Arches stand on lawns beside the footpaths, so only the way to them has to be short.
+  for (const [name, zones, most] of [['arches', ZONES.photoFrames, 16], ['crossings', ZONES.smartCrosswalks, 1], ['signs', ZONES.rooftopSigns, 6]] as const) for (const q of zones) {
+    assert.equal(w.buildings.find((b) => inRing(q.x, q.z, b.ring))?.id, undefined, name);
+    assert.ok(w.roads.some((r) => gap(q.x, q.z, r.pts) < most), name + ' have no way to them');
+  }
+});
+
+test('version 7: each new entry pays its reward once, also after a reload', async () => {
+  const [arch, crossing, sign] = V7_PLACES.map((q) => q.zones[0]!), day = NOON;
+  const cases: [string, Record<string, number>, { x: number; z: number }, number][] = [
+    ['photo_frame_visit', {}, arch!, day],
+    ['lost_found_first', { [LOST_FOUND_KEY]: 1 }, FAR, day], ['lost_found_all', { [LOST_FOUND_KEY]: ALL_RETURNED, [codexKey('lost_found_first')]: 1 }, FAR, day],
+    ['taxi_first', { [TAXI_KEY]: 1 }, FAR, day], ['taxi_streak', { [TAXI_STREAK_KEY]: 3 }, FAR, day], ['taxi_master', { [TAXI_KEY]: 10, [codexKey('taxi_first')]: 1 }, FAR, day],
+    ['smart_crosswalk_night', {}, crossing!, NIGHT], ['rooftop_signs_night', {}, sign!, NIGHT],
+  ];
+  assert.deepEqual(cases.map(([id]) => id), V7.map(([id]) => id));
+  for (const [id, progress, at, clock] of cases) {
+    const reward = V7.find((v) => v[0] === id)![3];
+    const b = bench(saveWith(progress)), first = await start(b);
+    b.s.environment.setClock(clock);
+    b.moveTo(at.x, at.z);
+    const u = first.api.scan();
+    assert.deepEqual([ids(u), u?.rewardWon, u?.bonusWon], [[id], reward, 0], id);
+    assert.equal(first.api.scan(), null, id);
+    b.flush();
+    assert.deepEqual(b.paid, [{ delta: reward, reason: CODEX_REWARD_REASON }], id);
+    first.mod.dispose();
+
+    const again = bench(null, b.storage), second = await start(again);
+    again.s.environment.setClock(clock);
+    again.moveTo(at.x, at.z);
+    assert.equal(second.api.isUnlocked(id), true, id);
+    assert.equal(second.api.scan(), null, id);
+    again.flush();
+    assert.deepEqual(again.paid, [], id);
+    second.mod.dispose();
+  }
+});
+
+test('running Game: real finds and taxi rides unlock at once and reach the save', async () => {
+  const b = bench(saveWith()), game = new Game(b.s, content()), { mod, api } = await start(b), { entities } = b.s;
+  let tick = 0;
+  const run = (): void => { const c = { tick: ++tick, dt: 1 / 60, timeS: tick / 60 }; game.script(c); step(mod, 0.5, tick); game.resolve(c); b.flush(); };
+  const opened = (): string[] => V7_COUNTED.filter((id) => api.isUnlocked(id));
+  run();
+  assert.deepEqual(opened(), []);
+
+  const finds = new LostFoundController(b.s);
+  finds.attach(game);
+  const pick = (i: number): void => { b.moveTo(LOST_ITEMS[i]!.x, LOST_ITEMS[i]!.z); assert.equal(finds.collect(i)?.item.index, i, 'the item is blocked'); run(); };
+  pick(4);
+  assert.deepEqual(opened(), ['lost_found_first']);
+  for (const { index } of LOST_ITEMS) if (index !== 4 && index !== 9) pick(index);
+  assert.deepEqual([opened(), item(api, 'lost_found_all')], [['lost_found_first'], [9, 10]], 'the last item is missing');
+  pick(9);
+  assert.deepEqual(opened(), ['lost_found_first', 'lost_found_all']);
+  finds.dispose();
+
+  const silent = { boarded() {}, arrived() {}, failed() {}, hurry() {}, knocked() {} } as unknown as TaxiSynth, taxi = new TaxiController(b.s, silent);
+  taxi.attach(game);
+  const car = entities.spawn(EntityKind.Vehicle, { authority: 'physics', archetype: 'taxi', position: { x: 0, y: 0, z: 0 }, yaw: 0, health: 100 });
+  entities.mutate(entities.playerId, 'physics', (e) => { e.vehicle = car; });
+  const park = ([x, z]: readonly [number, number]): void => { b.moveTo(x, z); entities.mutate(car, 'physics', (e) => { e.position = { x, y: 0, z }; }); };
+  const board = (n: number): void => { const stand = STANDS[n % STANDS.length]!; park(stand.at); assert.equal(taxi.start(stand.id), true, 'the ride is blocked: ' + taxi.blocked()); };
+  const arrive = (n: number): void => { board(n); park(taxi.active!.to.at); assert.equal(taxi.arrive(), true); run(); };
+  board(0); taxi.cancel('quit'); run();
+  assert.equal(api.isUnlocked('taxi_first'), false, 'a ride that was given up');
+  arrive(1);
+  assert.deepEqual([taxi.doneCount, api.isUnlocked('taxi_first'), api.isUnlocked('taxi_streak')], [1, true, false]);
+  arrive(2);
+  board(3); taxi.cancel('quit'); run();
+  arrive(3);
+  assert.deepEqual([taxi.doneCount, taxi.bestStreak, api.isUnlocked('taxi_streak')], [3, 2, false], 'three rides, but never three in a row');
+  arrive(4); arrive(5);
+  assert.deepEqual([taxi.doneCount, taxi.bestStreak, api.isUnlocked('taxi_streak'), api.isUnlocked('taxi_master')], [5, 3, true, false]);
+  for (let n = 6; n <= 9; n++) arrive(n);
+  assert.deepEqual([taxi.doneCount, api.isUnlocked('taxi_master'), item(api, 'taxi_master')], [9, false, [9, 10]]);
+  arrive(10);
+  taxi.dispose();
+
+  assert.deepEqual(opened(), V7_COUNTED);
+  for (const id of opened()) assert.equal(b.stored().progress[codexKey(id)], 1, id);
+  const { money } = game.g;
+  run();
+  assert.equal(game.g.money, money);
+  assert.equal(b.stored().player.money, money);
+  mod.dispose();
+  game.dispose();
+});
+
+test('compatibility: a finished 68-entry save loads as 68 of 76, keeps its title and is not paid again', async () => {
+  assert.equal(Object.keys(v6Marks()).length, 68);
+  const b = bench(saveWith({ ...v6Marks(), [CODEX_RANK_KEY]: 9 })), { mod, api } = await start(b);
+  assert.equal(api.scan(), null);
+  const snap = api.snapshot();
+  assert.deepEqual([snap.count, snap.total, snap.title, snap.nextTitle, snap.toNext], [68, 76, '고려대 불멸의 호랑이', '크림슨 안암의 영원한 전설', 4]);
+  b.flush();
+  assert.deepEqual(b.paid, []);
+  mod.dispose();
+});
+
+test('titles: 크림슨 안암의 영원한 전설 comes with the 72nd entry and pays 30,000 won once, also after a reload', async () => {
+  const b = bench(saveWith({ ...v6Marks(), [CODEX_RANK_KEY]: 9, [LOST_FOUND_KEY]: ALL_RETURNED, [TAXI_KEY]: 1 })), first = await start(b);
+  const u = first.api.scan();
+  assert.deepEqual([u?.count, u?.promotedTo, u?.bonusWon, u?.rewardWon], [71, null, 0, 6000]);
+  assert.deepEqual([first.api.snapshot().title, first.api.snapshot().toNext], ['고려대 불멸의 호랑이', 1]);
+  first.mod.dispose();
+
+  const near = b.stored(), top = bench({ ...near, progress: { ...near.progress, [TAXI_STREAK_KEY]: 3 } }), second = await start(top);
+  const last = second.api.scan();
+  assert.deepEqual([ids(last), last?.count, last?.promotedTo, last?.rewardWon, last?.bonusWon], [['taxi_streak'], 72, '크림슨 안암의 영원한 전설', 2000, 30_000]);
+  const snap = second.api.snapshot();
+  assert.deepEqual([snap.rankIndex, snap.title, snap.nextTitle, snap.toNext], [10, '크림슨 안암의 영원한 전설', null, 0]);
+  const card = campusCodexOf(top.s)!.drawer.cards.at(-1)!;
+  assert.deepEqual([card.kind, card.title], ['rank', '크림슨 안암의 영원한 전설']);
+  assert.match(card.note, /₩30,000/);
+  assert.equal(second.api.scan(), null);
+  top.flush();
+  assert.deepEqual(top.paid.filter((p) => p.reason === CODEX_RANK_REASON), [{ delta: 30_000, reason: CODEX_RANK_REASON }]);
+  assert.equal(top.stored().progress[CODEX_RANK_KEY], 10);
+  second.mod.dispose();
+
+  // The last four entries bring their rewards, but no second bonus.
+  const save = top.stored(), again = bench({ ...save, progress: { ...save.progress, ...allDone7() } }), third = await start(again), { environment } = again.s;
+  assert.equal(third.api.snapshot().title, '크림슨 안암의 영원한 전설');
+  assert.deepEqual(ids(third.api.scan()), ['taxi_master']);
+  environment.setClock(NIGHT);
+  for (const { id, zones } of V7_PLACES) { again.moveTo(zones[0]!.x, zones[0]!.z); assert.deepEqual(ids(third.api.scan()), [id]); }
+  assert.deepEqual([third.api.snapshot().count, third.api.snapshot().total, third.api.scan()], [76, 76, null]);
+  again.flush();
+  assert.deepEqual(again.paid.map((p) => [p.delta, p.reason]), [4000, 1000, 1000, 1000].map((n) => [n, CODEX_REWARD_REASON]));
+  third.mod.dispose();
 });
