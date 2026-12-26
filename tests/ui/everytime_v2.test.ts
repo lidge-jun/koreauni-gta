@@ -1181,3 +1181,382 @@ test('v4 talk: somebody at a goal, the bars, a kiosk, a lantern stone or a phone
     assert.equal(w.feed.posts[0]!.title, V4_TALK.find((p) => p.at!.join() === at(q).join())!.title, q.id);
   }
 });
+// ==== V5: things found for their owners, call taxis, and talk about photo arches, murals, roof signs, lit crossings, fallen leaves, banners and plaza props
+
+import { BEST_STREAK_KEY as TAXI_STREAK_KEY, comboBonus as taxiBonus, DONE_KEY as TAXI_KEY, EARNED_KEY, PAY_REASON as FARE_REASON, STANDS, TAXI_STOPS, TITLE as TAXI_TITLE, TITLE_RIDES } from '../../src/gameplay/anam_taxi_dispatch/catalog.ts';
+import { ALL_FOUND as ALL_RETURNED, FIND_REASON as RETURN_REASON, FOUND_KEY as LOST_KEY, ITEM_TOTAL, LOST_FOUND_TITLE, LOST_ITEMS, spotOf as lostSpot } from '../../src/gameplay/campus_lost_and_found/catalog.ts';
+import { glowOf as neonOf, ROOF_SIGNS, ZONE_LABELS as ROOF_LABELS } from '../../src/places/anam_rooftop_signs/sites.ts';
+import { CROSSWALK_SITES } from '../../src/places/anam_smart_crosswalks/sites.ts';
+import { DESIGNS as BANNER_DESIGNS } from '../../src/places/anam_street_banners/atlas.ts';
+import { BANNER_SITES } from '../../src/places/anam_street_banners/sites.ts';
+import { DESIGNS as MURAL_DESIGNS } from '../../src/places/anam_street_murals/atlas.ts';
+import { MURAL_SITES } from '../../src/places/anam_street_murals/sites.ts';
+import { CARPET_SITES, DISTRICT_LABELS as CARPET_LABELS } from '../../src/places/campus_autumn_carpet/sites.ts';
+import { HEADLINE } from '../../src/places/campus_photo_frames/sign.ts';
+import { FRAME_COUNT, lightStrength, PHOTO_FRAME_SITES } from '../../src/places/campus_photo_frames/sites.ts';
+import { SHUTTLE_BUS_SITES } from '../../src/places/ku_hero_props/sites.ts';
+import { BOLLARD_SITES, UMBRELLA_SITES } from '../../src/places/ku_plaza_props_b4/sites.ts';
+import { CAMPUS_V5_TALK, CAMPUS_V5_TOPICS } from '../../src/ui/phone_apps/everytime_campus.ts';
+
+const V5: readonly CampusTopic[] = CAMPUS_V5_TOPICS;
+const V5_POSTS = V5.flatMap((t) => CAMPUS_SCRIPTS[t].posts), V5_TALK = [...CAMPUS_V5_TALK.campus_life, ...CAMPUS_V5_TALK.campus_weather_night];
+const OLD_TALK = [...DAILY.flatMap((t) => CAMPUS_SCRIPTS[t].posts), ...V4_TALK];
+const V5_FULL: Progress = { [LOST_KEY]: ALL_RETURNED, [TAXI_KEY]: 14, [TAXI_STREAK_KEY]: 6, [EARNED_KEY]: 60_000 };
+const [TUMBLER, CARD] = [LOST_ITEMS.at(-1)!, LOST_ITEMS[0]!];
+const V5_DEEDS: Readonly<Record<string, Deed>> = {
+  lost: { topic: 'lost_and_found', where: lostSpot(LOST_ITEMS[4]!), after: { [LOST_KEY]: 1 << 4 }, sign: paid(RETURN_REASON), says: ['호랑이 키링', '4.18기념관'] },
+  angel: { topic: 'lost_and_found', before: { [LOST_KEY]: ALL_RETURNED - (1 << 9) }, where: lostSpot(TUMBLER), after: { [LOST_KEY]: ALL_RETURNED }, sign: paid(RETURN_REASON), says: ['텀블러', '참살이길 카페거리', '안암의 수호천사', '10개'] },
+  fare: { topic: 'taxi_dispatch', where: TAXI_STOPS[4]!.at, after: { [TAXI_KEY]: 1, [TAXI_STREAK_KEY]: 1 }, sign: paid(FARE_REASON), says: ['하나스퀘어 앞', '콜택시'] },
+  combo: { topic: 'taxi_dispatch', before: { [TAXI_KEY]: 4, [TAXI_STREAK_KEY]: 2 }, where: TAXI_STOPS[6]!.at, after: { [TAXI_KEY]: 5, [TAXI_STREAK_KEY]: 3 }, sign: paid(FARE_REASON), says: ['3연속', '참살이길 초입'] },
+  master: { topic: 'taxi_dispatch', before: { [TAXI_KEY]: 9, [TAXI_STREAK_KEY]: 5 }, where: TAXI_STOPS[7]!.at, after: { [TAXI_KEY]: 10, [TAXI_STREAK_KEY]: 6 }, sign: paid(FARE_REASON), says: ['10번', '화정체육관 진입로', '안암 베스트 드라이버'] },
+};
+
+let v5Told: readonly FeedPost[] | null = null;
+/** Many short games: every item as the first and as the last one, then every stop with an ordinary ride, a combo and the title. */
+function tellingV5(): readonly FeedPost[] {
+  if (v5Told) return v5Told;
+  const told: FeedPost[] = [], play = (before: Progress, after: Progress, where: readonly [number, number]): void => { told.push(...once(before, after, where)); };
+  for (const q of LOST_ITEMS) { play({}, { [LOST_KEY]: 1 << q.index }, lostSpot(q)); play({ [LOST_KEY]: ALL_RETURNED - (1 << q.index) }, { [LOST_KEY]: ALL_RETURNED }, lostSpot(q)); }
+  for (const q of TAXI_STOPS) for (const [n, row] of [[1, 1], [5, 3], [TITLE_RIDES, 4]] as const) play({ [TAXI_KEY]: n - 1, [TAXI_STREAK_KEY]: row - 1 }, { [TAXI_KEY]: n, [TAXI_STREAK_KEY]: row }, q.at);
+  return v5Told = told;
+}
+const kindOf = (p: FeedPost): string => CAMPUS_SCRIPTS[p.topic as CampusTopic].posts.find((q) => new RegExp('^' + q.title.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+') + '$').test(p.title))!.kind;
+
+// ---- V5 words
+
+test('v5 words: every post, comment, board and cooldown of V1 to V4 is letter for letter the same', () => {
+  const before = [...CAMPUS_TOPICS, ...V3, ...V4], old = { scripts: before.map((t) => CAMPUS_SCRIPTS[t]), talk: CAMPUS_V4_TALK, templates: before.map((t) => FEED_TEMPLATES[t]) };
+  assert.equal(before.length, 20);
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), '893644fdbe4244ca0df7d4714b6372eb5a2a4b94e2164e348ac6c59c595f1ba0');
+  assert.deepEqual([Object.keys(CAMPUS_SCRIPTS).length, Object.keys(FEED_TEMPLATES).length, V4.length], [16, 34, 4]);
+});
+
+test('v5 words: two new topics with ten posts, both known to the feed', () => {
+  assert.deepEqual(V5, ['lost_and_found', 'taxi_dispatch']);
+  const count = (t: CampusTopic): Record<string, number> => { const n: Record<string, number> = {}; for (const p of CAMPUS_SCRIPTS[t].posts) n[p.kind] = (n[p.kind] ?? 0) + 1; return n; };
+  assert.deepEqual(count('lost_and_found'), { one: 3, all: 2 });
+  assert.deepEqual(count('taxi_dispatch'), { ride: 2, combo: 1, master: 2 });
+  for (const t of V5) {
+    assert.ok(['자유게시판', '실시간 제보', '캠퍼스 목격', '교통·생활'].includes(FEED_TEMPLATES[t].board), t);
+    assert.ok(FEED_TEMPLATES[t].cooldownS >= 20, t);
+    assert.deepEqual(FEED_TEMPLATES[t].posts, CAMPUS_SCRIPTS[t].posts.map((p) => [p.title, p.body]));
+    assert.deepEqual(FEED_TEMPLATES[t].comments, CAMPUS_SCRIPTS[t].posts.flatMap((p) => p.comments));
+  }
+});
+
+test('v5 words: Korean, short enough for the phone, 2 or 3 comments, and nothing said twice', () => {
+  const seen = new Set<string>(), fresh = (text: string): void => { assert.ok(!seen.has(text), 'twice: ' + text); seen.add(text); };
+  for (const t of OLD_TOPICS) { for (const p of FEED_TEMPLATES[t].posts) p.forEach(fresh); for (const c of FEED_TEMPLATES[t].comments) seen.add(c); }
+  for (const p of [...[...CAMPUS_TOPICS, ...V3, ...V4].flatMap((t) => CAMPUS_SCRIPTS[t].posts), ...V4_TALK]) for (const text of [p.title, p.body, ...p.comments]) seen.add(text);
+  for (const p of [...V5_POSTS, ...V5_TALK]) {
+    [p.title, p.body, ...p.comments].forEach(fresh);
+    assert.ok(p.title.length >= 8 && p.title.length <= 44, p.title);
+    assert.ok(p.body.length >= 12 && p.body.length <= 90, p.body);
+    assert.ok(p.comments.length === 2 || p.comments.length === 3, p.title);
+    for (const c of p.comments) assert.ok(c.length >= 4 && c.length <= 40, c);
+    for (const text of [p.title, p.body, ...p.comments]) { assert.match(text, /[가-힣]/); assert.equal(text, text.trim().replace(/ {2,}/g, ' ')); }
+  }
+});
+
+test('v5 words: every written post can come up, and none has a gap', () => {
+  const told = tellingV5();
+  assert.equal(told.length, 2 * ITEM_TOTAL + 3 * TAXI_STOPS.length, 'one post for every deed');
+  for (const p of told) {
+    assert.doesNotMatch(wordsOf(p) + p.place, /[{}]|undefined|NaN|Infinity|‘’|\(\)|null| {2,}/, wordsOf(p));
+    assert.ok(p.title.length <= 60 && p.body.length <= 110, p.title + '\n' + p.body);
+  }
+  const pattern = (text: string): RegExp => new RegExp('^' + text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+') + '$');
+  for (const t of V5) for (const p of CAMPUS_SCRIPTS[t].posts) assert.ok(told.some((q) => q.topic === t && pattern(p.title).test(q.title) && pattern(p.body).test(q.body)), t + ': ' + p.title);
+  const known: Partial<Record<CampusTopic, readonly string[]>> = { lost_and_found: ['place', 'name', 'count', 'total'], taxi_dispatch: ['place', 'done', 'streak'] };
+  for (const t of V5) for (const p of CAMPUS_SCRIPTS[t].posts) for (const [, name] of wordsIn(p).matchAll(/\{(\w+)\}/g)) assert.ok(known[t]!.includes(name!), t + ': ' + name);
+});
+
+// ---- V5 facts
+
+test('v5 facts: a return names its own item, place and number', () => {
+  assert.deepEqual([ITEM_TOTAL, LOST_FOUND_TITLE], [10, '안암의 수호천사']);
+  tellingV5().filter((p) => p.topic === 'lost_and_found').forEach((p, i) => {
+    const q = LOST_ITEMS[Math.floor(i / 2)]!, words = wordsOf(p);
+    assert.equal(p.place, q.zone); assert.ok(words.includes('‘' + q.name + '’'), words);
+    assert.equal(kindOf(p), i % 2 ? 'all' : 'one');
+  });
+  // The three wordings one after the other. Each says which return it was.
+  const says = [/분실물 10개 중에 4개째/, /4\/10/, /물건이 4개래요/];
+  for (const q of LOST_ITEMS.slice(3, 6)) {
+    const before = LOST_ITEMS.filter((o) => o !== q).slice(0, 3).reduce((n, o) => n | (1 << o.index), 0);
+    assert.match(once({ [LOST_KEY]: before }, { [LOST_KEY]: before | (1 << q.index) }, lostSpot(q))[0]!.body, says[q.index % 3]!);
+  }
+  const all = CAMPUS_SCRIPTS.lost_and_found.posts.filter((p) => p.kind === 'all').map(wordsIn);
+  for (const words of all) { assert.ok(words.includes(LOST_FOUND_TITLE)); assert.ok(words.includes(ITEM_TOTAL + '개') || words.includes('{total}개')); }
+});
+
+test('v5 facts: nobody gives away an item that is still lost', () => {
+  for (const q of LOST_ITEMS) for (const before of [0, 0b11, 0b1010101010, 0b0101010101].map((m) => m & ~(1 << q.index))) {
+    const mask = before | (1 << q.index), post = once({ [LOST_KEY]: before }, { [LOST_KEY]: mask }, lostSpot(q))[0]!, words = wordsOf(post) + '\n' + post.place;
+    for (const o of LOST_ITEMS.filter((r) => (mask & (1 << r.index)) === 0)) for (const secret of [o.name, o.zone, o.hint, o.ownerReply]) assert.ok(!words.includes(secret), secret + ' in ' + words);
+  }
+  // What is written down beforehand names none of them, neither the reactions nor the everyday talk.
+  for (const p of V5_POSTS) for (const o of LOST_ITEMS) for (const secret of [o.name, o.zone, o.hint]) assert.ok(!wordsIn(p).includes(secret), secret);
+  for (const p of V5_TALK) for (const o of LOST_ITEMS) { assert.ok(!wordsIn(p).includes(o.name), o.name); assert.ok(Math.hypot(p.at![0] - o.x, p.at![1] - o.z) > 10, p.title); }
+});
+
+test('v5 facts: a ride names the stop beside the player, and the numbers of the taxi are its own', () => {
+  assert.deepEqual([STANDS.length, TITLE_RIDES, TAXI_TITLE], [4, 10, '안암 베스트 드라이버']);
+  const told = tellingV5().filter((p) => p.topic === 'taxi_dispatch');
+  told.forEach((p, i) => { const q = TAXI_STOPS[Math.floor(i / 3)]!; assert.equal(p.place, q.label); assert.ok(wordsOf(p).includes(q.label), wordsOf(p)); assert.equal(kindOf(p), ['ride', 'combo', 'master'][i % 3]); });
+  const ride = CAMPUS_SCRIPTS.taxi_dispatch.posts.filter((p) => p.kind === 'ride').map(wordsIn).join('\n'), master = CAMPUS_SCRIPTS.taxi_dispatch.posts.filter((p) => p.kind === 'master').map(wordsIn);
+  assert.ok(ride.includes('승강장이 ' + STANDS.length + '곳') && ride.includes(STANDS[0]!.label + ' 말고'));
+  assert.ok(STANDS.some((q) => q.label.includes('역 앞')), 'a comment says so');
+  assert.ok(master[0]!.includes('운행 ' + TITLE_RIDES + '번 채운')); for (const words of master) assert.ok(words.includes('‘' + TAXI_TITLE + '’'));
+  const nth = (n: number, stop: number): string => once({ [TAXI_KEY]: n - 1 }, { [TAXI_KEY]: n }, TAXI_STOPS[stop]!.at)[0]!.body;
+  assert.match(nth(7, 0), /운행 7번 하셨대/); assert.match(nth(TITLE_RIDES, 1), /10번째 운행/);
+  assert.match(once({ [TAXI_KEY]: 3, [TAXI_STREAK_KEY]: 1 }, { [TAXI_KEY]: 7, [TAXI_STREAK_KEY]: 5 })[0]!.title, /콜택시 5연속/);
+});
+
+test('v5 facts: keys, titles, names and coordinates are not written a second time in the feed', () => {
+  const source = readFileSync(new URL('../../src/ui/phone_apps/everytime_campus.ts', import.meta.url), 'utf8');
+  const theirs = [
+    LOST_KEY, TAXI_KEY, TAXI_STREAK_KEY, "'taxi.", "'lost_found", LOST_FOUND_TITLE, TAXI_TITLE, ...LOST_ITEMS.map((q) => q.name), ...TAXI_STOPS.map((q) => q.label).filter((label) => !OLD_TALK.some((p) => wordsIn(p).includes(label))),
+    ...ROOF_SIGNS.map((q) => q.name), ...PHOTO_FRAME_SITES.map((q) => String(q.x)), ...BANNER_SITES.map((q) => q.label), ...CARPET_SITES.map((q) => q.label),
+    ITEM_TOTAL + '개', TITLE_RIDES + '번', STANDS.length + '곳', FRAME_COUNT + '곳', MURAL_SITES.length + '점', ROOF_SIGNS.length + '개', CROSSWALK_SITES.length + '곳', CARPET_SITES.length + '그루', BANNER_SITES.length + '장', SHUTTLE_BUS_SITES.length + '대라고',
+  ];
+  for (const text of theirs) assert.ok(!source.includes(text), text);
+  for (const p of V5_TALK) for (const v of p.at!) if (!Number.isInteger(v)) assert.ok(!source.includes(String(v)), String(v));
+});
+
+// ---- V5 deeds
+
+for (const [name, d] of Object.entries(V5_DEEDS)) {
+  test('v5 deed: ' + name + ' is on the feed after 2 to 5 seconds, with comments and likes', () => {
+    for (const phase of [0, 0.4, 1.1, 1.6, 7.3]) {
+      const w = new World({ ...d.before });
+      w.go(d.where); w.run(0.2 + phase);
+      const start = w.now;
+      act(w, d);
+      w.run(5 + DT);
+      assert.deepEqual(w.deeds.map((p) => p.topic), [d.topic], 'phase ' + phase);
+      const { post, at: when } = w.out.find((q) => q.post.topic === d.topic)!, { likes } = post;
+      assert.ok(when - start >= 2 && when - start <= 5 + DT, String(when - start));
+      w.run(25);
+      assert.ok(post.comments.length >= 2 && post.comments.length <= 3, String(post.comments.length));
+      assert.ok(post.likes > likes);
+      const own = CAMPUS_SCRIPTS[d.topic].posts.filter((p) => p.kind === kindOf(post)).flatMap((p) => p.comments);
+      for (const c of post.comments) assert.ok(own.includes(c.text), c.text);
+      for (const part of d.says) assert.ok((wordsOf(post) + '\n' + post.place).includes(part as string), part + ' in ' + wordsOf(post));
+    }
+  });
+}
+
+test('v5 deed: two returns one after the other are two posts in other words, the same one again is none', () => {
+  const w = new World(); w.run(1);
+  for (const mask of [0b1, 0b11, 0b111, 0b111, 0b011, 0b111]) { w.progress[LOST_KEY] = mask; w.pay(RETURN_REASON, 1500); w.run(8); }
+  const posts = w.posts('lost_and_found');
+  assert.deepEqual(posts.map((p) => p.place), LOST_ITEMS.slice(0, 3).map((q) => q.zone));
+  assert.equal(new Set(posts.map((p) => p.title.replace(/‘.*’/, ''))).size, 3);
+});
+
+test('v5 deed: the whole set is told once, also when several items come back at once', () => {
+  const w = new World({ [LOST_KEY]: ALL_RETURNED - (1 << CARD.index) - (1 << TUMBLER.index) }); w.run(1);
+  w.progress[LOST_KEY] = ALL_RETURNED; w.press(); w.run(30); w.press(); w.run(30);
+  assert.deepEqual(w.posts('lost_and_found').map(kindOf), ['all']);
+});
+
+test('v5 deed: every ride is told, the first full combo and the tenth ride in words of their own', () => {
+  const rides = (streakAt: (n: number) => number): string[] => {
+    const w = new World(); w.run(1);
+    for (let n = 1; n <= 12; n++) { w.go(TAXI_STOPS[n % 8]!.at); w.progress[TAXI_KEY] = n; w.progress[TAXI_STREAK_KEY] = streakAt(n); w.pay(FARE_REASON, 4000); w.run(40); }
+    assert.equal(w.posts('taxi_dispatch').length, 12);
+    return w.posts('taxi_dispatch').map(kindOf);
+  };
+  const combo = [1, 2, 3, 4].find((n) => taxiBonus(n) === taxiBonus(99))!;
+  assert.equal(combo, 3);
+  assert.deepEqual(rides((n) => n), ['ride', 'ride', 'combo', 'ride', 'ride', 'ride', 'ride', 'ride', 'ride', 'master', 'ride', 'ride']);
+  assert.deepEqual(rides((n) => Math.min(n, 2)), Array.from({ length: 12 }, (_, i) => (i === 9 ? 'master' : 'ride')));
+  assert.deepEqual(rides((n) => (n < 10 ? Math.min(n, 2) : 3)), Array.from({ length: 12 }, (_, i) => (i === 9 ? 'master' : 'ride')), 'the title is the greater deed');
+});
+
+test('v5 deed: rides within the cooldown are one post, and both wordings take turns', () => {
+  const w = new World(); w.run(1);
+  for (let n = 1; n <= 3; n++) { w.progress[TAXI_KEY] = n; w.pay(FARE_REASON, 4000); w.run(8); }
+  assert.equal(w.posts('taxi_dispatch').length, 1);
+  w.run(30); w.progress[TAXI_KEY] = 4; w.pay(FARE_REASON, 4000); w.run(6);
+  assert.equal(new Set(w.posts('taxi_dispatch').map((p) => p.title.includes('친절'))).size, 2);
+});
+
+test('v5 deed: both at once come one after the other, and leave the topics of before alone', () => {
+  const w = new World({ ...FULL, ...V3_FULL, ...V4_FULL });
+  w.run(1); Object.assign(w.progress, V5_FULL); w.press(); w.run(10);
+  assert.deepEqual(w.deeds.map((p) => p.topic).sort(), [...V5].sort());
+  assert.equal(new Set(w.out.map((q) => q.at)).size, w.out.length);
+  // A delivery and a shuttle ride are kept under names much like those of the taxi.
+  assert.deepEqual(once({}, { [DONE_KEY]: 1, [BEST_STREAK_KEY]: 1 }).map((p) => p.topic), ['delivery_express']);
+  assert.deepEqual(once({}, { [FOUND_KEY]: 1 }).map((p) => p.topic), ['hidden_tigers']);
+});
+
+test('v5 deed: the same seed and the same deeds give the same feed', () => {
+  const play = (): unknown => { const w = new World(); for (const d of Object.values(V5_DEEDS)) { act(w, d); w.run(12); } return w.out; };
+  assert.deepEqual(play(), play());
+});
+
+// ---- V5 baseline and broken saves
+
+test('v5 baseline: an old save says nothing, only what is added is told, and a new game starts from nothing', () => {
+  const w = new World({ ...V5_FULL });
+  for (let i = 0; i < 40; i++) { w.press(); w.run(1); }
+  assert.deepEqual(w.deeds, []);
+  assert.deepEqual(once({ [LOST_KEY]: 0b00111, [TAXI_KEY]: 5 }, { [LOST_KEY]: 0b01111 }).map((p) => [p.topic, p.place]), [['lost_and_found', LOST_ITEMS[3]!.zone]]);
+  w.clearedSave = true; w.press(); w.run(4);
+  w.clearedSave = false; w.progress = { [LOST_KEY]: 1, [TAXI_KEY]: 1 }; w.press(); w.run(8);
+  assert.equal(topics(w).split(',').sort().join(), 'lost_and_found,taxi_dispatch');
+});
+
+test('v5 save: a damaged value says nothing, and does not hide the next real deed', () => {
+  const bad: readonly unknown[] = [-1, -64, 0.5, 2.5, Number.NaN, Infinity, -Infinity, 1e300, 1e12, 2 ** 40, 'x', '3', null, undefined, true, {}, [1]];
+  for (const [key, topic] of [[LOST_KEY, 'lost_and_found'], [TAXI_KEY, 'taxi_dispatch']] as const) for (const value of bad) {
+    const w = new World(), label = key + ' = ' + String(value);
+    w.run(1); (w.progress as Record<string, unknown>)[key] = value; w.press(); w.run(6);
+    assert.equal(topics(w), '', label);
+    w.progress[key] = 1; w.press(); w.run(6);
+    assert.deepEqual(w.deeds.map((p) => p.topic), [topic], label);
+    assert.doesNotMatch(wordsOf(w.deeds[0]!), /undefined|NaN|Infinity|[{}]/, label);
+  }
+  for (const mask of [ALL_RETURNED + 1, ALL_RETURNED + 2, 2 ** 31]) assert.deepEqual(once({}, { [LOST_KEY]: mask }), [], String(mask));
+});
+
+test('v5 save: a damaged streak is never told, and the ride beside it still is', () => {
+  for (const value of [-3, 3.5, Number.NaN, Infinity, 1e300, 1e12, 6, '3', null, {}] as const) {
+    const w = new World({ [TAXI_KEY]: 4, [TAXI_STREAK_KEY]: 2 }); w.run(1);
+    w.progress[TAXI_KEY] = 5; (w.progress as Record<string, unknown>)[TAXI_STREAK_KEY] = value; w.pay(FARE_REASON, 4000); w.run(40);
+    assert.deepEqual(w.posts('taxi_dispatch').map(kindOf), ['ride'], String(value));
+    w.progress[TAXI_KEY] = 6; w.progress[TAXI_STREAK_KEY] = 3; w.pay(FARE_REASON, 4000); w.run(6);
+    assert.match(w.posts('taxi_dispatch').at(-1)!.title, /콜택시 3연속/, String(value));
+  }
+  assert.deepEqual(once({ [TAXI_KEY]: 5 }, { [TAXI_STREAK_KEY]: 4 }), [], 'a streak without a ride');
+  // A combo that was there before is not told again after its record was broken for a while.
+  const w = new World({ [TAXI_KEY]: 5, [TAXI_STREAK_KEY]: 3 }); w.run(1);
+  w.progress[TAXI_STREAK_KEY] = Number.NaN; w.press(); w.run(4);
+  w.progress[TAXI_KEY] = 6; w.progress[TAXI_STREAK_KEY] = 4; w.pay(FARE_REASON, 4000); w.run(6);
+  assert.deepEqual(w.posts('taxi_dispatch').map(kindOf), ['ride']);
+});
+
+test('v5 save: a value that breaks and comes back is no news', () => {
+  const w = new World({ ...V5_FULL }); w.run(1);
+  for (const broken of [Number.NaN, -3, Infinity]) {
+    for (const key of Object.keys(V5_FULL)) w.progress[key] = broken;
+    w.press(); w.run(4); Object.assign(w.progress, V5_FULL); w.press(); w.run(10);
+  }
+  assert.deepEqual(w.deeds, []);
+});
+
+test('v5 save: a save that throws or is broken does no harm, and works with the real port on a storage', () => {
+  const answers: readonly (() => unknown)[] = [() => { throw new Error('storage is blocked'); }, () => null, () => ({ status: 'corrupt' }), () => ({ status: 'ok', save: null }), () => ({ status: 'ok', save: { progress: null } })];
+  for (const answer of answers) {
+    const w = new World({ ...V5_FULL }); w.run(1); w.answer = answer;
+    for (let i = 0; i < 6; i++) { w.pay(FARE_REASON, 100); w.run(1); }
+    w.answer = null; w.press(); w.run(8);
+    assert.deepEqual(w.deeds, []);
+    w.progress[TAXI_KEY] = 15; w.pay(FARE_REASON, 100); w.run(6);
+    assert.equal(topics(w), 'taxi_dispatch');
+  }
+  const cells = new Map<string, string>(), port = createSave({ getItem: (k) => cells.get(k) ?? null, setItem: (k, v) => { cells.set(k, v); }, removeItem: (k) => { cells.delete(k); } });
+  const w = new World(); w.answer = () => port.read(); w.feed.reset(); w.run(1);
+  port.write(saveOf({ ...V5_FULL })); w.press(); w.run(12);
+  assert.deepEqual(w.deeds.map((p) => p.topic).sort(), [...V5].sort());
+});
+
+test('v5 reading: somebody on foot at a stop or where something was lost does not keep the feed looking', () => {
+  for (const where of [TAXI_STOPS[0]!.at, TAXI_STOPS[6]!.at, lostSpot(CARD), lostSpot(TUMBLER)]) {
+    const w = new World({ ...V5_FULL }); w.go(where); w.run(8);
+    const { reads } = w; w.run(60);
+    assert.ok(w.reads - reads <= 60 / IDLE_LOOK_S, String(w.reads - reads));
+  }
+});
+
+// ---- V5 everyday talk
+
+const standing = (list: readonly { readonly x: number; readonly z: number }[], posts = V5_TALK): typeof V5_TALK => posts.filter((p) => list.some((q) => q.x === p.at![0] && q.z === p.at![1]));
+const TREES = CARPET_SITES.map((q) => q.tree), WALKS = CROSSWALK_SITES.map((q) => ({ x: q.at[0], z: q.at[1] }));
+
+test('v5 talk: 24 new posts, each standing at a place of its module, in the weather and at the hour of the thing', () => {
+  assert.deepEqual([CAMPUS_V5_TALK.campus_life.length, CAMPUS_V5_TALK.campus_weather_night.length], [12, 12]);
+  const kinds = (list: Parameters<typeof standing>[0]): string => standing(list).map((p) => p.kind).sort().join();
+  assert.equal(kinds(PHOTO_FRAME_SITES), 'day,dry,dry,night');
+  assert.equal(kinds(MURAL_SITES), 'any,day,dry,dry');
+  assert.equal(kinds(ROOF_SIGNS), 'night,night,night,night');
+  assert.equal(kinds(WALKS), 'night,night,night,night');
+  assert.equal(kinds(TREES), 'dry,dry,rain,rain');
+  assert.deepEqual([BANNER_SITES, BOLLARD_SITES, SHUTTLE_BUS_SITES, UMBRELLA_SITES].map(kinds), ['any', 'dry', 'day', 'rain']);
+  assert.equal(new Set(V5_TALK.map((p) => p.at!.join())).size, V5_TALK.length);
+  for (const p of V5_TALK) assert.ok(p.place && !/[{}]|undefined|NaN|\($| $/.test(wordsIn(p) + p.place), p.title);
+  // Nothing of the day in the script of weather and night, where it would come before everything else.
+  assert.deepEqual([...new Set(CAMPUS_V5_TALK.campus_weather_night.map((p) => p.kind))].sort(), ['night', 'rain']);
+  assert.ok(CAMPUS_V5_TALK.campus_life.every((p) => ['any', 'day', 'dry'].includes(p.kind)));
+});
+
+test('v5 talk: arches, murals and signs are described as they are drawn', () => {
+  const own = <T extends { readonly x: number; readonly z: number }>(list: readonly T[], p: (typeof V5_TALK)[number]): T => list.find((q) => q.x === p.at![0] && q.z === p.at![1])!;
+  const arches = standing(PHOTO_FRAME_SITES);
+  assert.equal(arches.length, FRAME_COUNT);
+  for (const p of arches) assert.equal(p.place, own(PHOTO_FRAME_SITES, p).title);
+  assert.ok(HEADLINE.endsWith('1905') && arches.some((p) => p.body.includes('1905 적힌')));
+  assert.ok(wordsIn(arches[0]!).includes(PHOTO_FRAME_SITES[0]!.view.name)); assert.ok(arches[2]!.title.includes(PHOTO_FRAME_SITES[2]!.view.name));
+  assert.ok(wordsIn(arches[3]!).includes(FRAME_COUNT + '곳이래'));
+
+  const murals = standing(MURAL_SITES), looks = murals.map((p) => own(MURAL_SITES, p));
+  murals.forEach((p, i) => { assert.ok(looks[i]!.label.startsWith(p.place!)); assert.ok(!p.place!.includes(',')); });
+  assert.deepEqual(looks.map((q) => [q.zone, q.design]), [['chamsari', 0], ['godae_front', 1], ['beophu', 3], ['godae_front', 2]]);
+  assert.match(murals[0]!.title, /참살이길.*호랑이/); assert.match(MURAL_DESIGNS[0].title, /호랑이 포효/);
+  for (const word of ['자유', '정의', '진리']) assert.ok(MURAL_DESIGNS[1].words.includes(word) && murals[1]!.title.includes(word));
+  assert.ok(MURAL_DESIGNS[3].words.includes('입실렌티') && murals[2]!.title.includes('입실렌티') && looks[2]!.label.includes('빌라'));
+  assert.ok(looks[3]!.wall === 'brick' && /벽돌 벽에 커피랑 음악/.test(murals[3]!.title) && murals[3]!.body.includes(MURAL_SITES.length + '점'));
+
+  const neon = standing(ROOF_SIGNS), signs = neon.map((p) => own(ROOF_SIGNS, p));
+  assert.deepEqual(signs.map((q) => q.zone), ['goryeodae_ro', 'chamsari', 'ogeori', 'anam_ro']);
+  neon.forEach((p, i) => { assert.ok(ROOF_LABELS[signs[i]!.zone].startsWith(p.place!)); assert.ok(!p.place!.includes('(')); if (i < 3) assert.ok(wordsIn(p).includes('‘' + signs[i]!.name + '’')); });
+  assert.ok(signs[1]!.sub.includes('순대') && signs[3]!.sub === '증명 · 졸업' && signs[3]!.name.includes('사진관'));
+  assert.ok(neon[3]!.body.includes(ROOF_SIGNS.length + '개'));
+});
+
+test('v5 talk: crossings, leaves, banners and props are described as they are drawn', () => {
+  const walks = standing(WALKS), crossed = walks.map((p) => CROSSWALK_SITES.find((q) => q.at.join() === p.at!.join())!);
+  assert.deepEqual(crossed.map((q) => q.road).sort(), ['고려대로', '고려대로', '안암로', '안암로']);
+  walks.forEach((p, i) => { assert.ok(crossed[i]!.label.startsWith(p.place!)); assert.ok(!p.place!.includes('(')); });
+  assert.ok(walks[0]!.body.includes(crossed[0]!.road)); assert.ok(walks[3]!.body.includes(CROSSWALK_SITES.length + '곳'));
+
+  const leaves = standing(TREES), trees = leaves.map((p) => CARPET_SITES.find((q) => q.tree.x === p.at![0] && q.tree.z === p.at![1])!);
+  leaves.forEach((p, i) => { assert.equal(p.place, CARPET_LABELS[trees[i]!.district]); assert.ok(p.title.includes(trees[i]!.tree.kind === 'maple' ? '단풍' : '은행'), p.title); });
+  assert.deepEqual(trees.map((q) => q.tree.kind).sort(), ['ginkgo', 'ginkgo', 'maple', 'maple']);
+  assert.match(leaves[0]!.body, /바람 불 때마다/); assert.ok(leaves[1]!.body.includes(CARPET_SITES.length + '그루')); for (const p of leaves.slice(2)) assert.match(wordsIn(p), /젖|비 맞은/);
+
+  const [banner] = standing(BANNER_SITES), cloth = BANNER_SITES.find((q) => q.x === banner!.at![0])!, print = BANNER_DESIGNS[cloth.design];
+  assert.deepEqual([print.ground, print.big.join(''), banner!.place], ['crimson', '민족고대', cloth.label]);
+  assert.ok(banner!.title.includes('크림슨') && banner!.body.includes('민족고대') && banner!.body.includes(BANNER_SITES.length + '장'));
+  const [tiger] = standing(BOLLARD_SITES), [bus] = standing(SHUTTLE_BUS_SITES), [rack] = standing(UMBRELLA_SITES);
+  assert.equal(BOLLARD_SITES.find((q) => q.x === tiger!.at![0])!.zone, 'main_gate');
+  assert.deepEqual([bus!.place, rack!.place], ['교우회관', '중앙도서관']);
+  assert.ok(bus!.body.includes(SHUTTLE_BUS_SITES.length + '대') && SHUTTLE_BUS_SITES.some((q) => q.zone === 'science_plaza'));
+});
+
+/** Everyday titles in the order in which they come up for somebody who stays at one place. */
+function reading(where: readonly [number, number], clock: number, rain: boolean, minutes: number): string[] {
+  const w = new World({}, { start: false }); w.environment.setClock(clock * 60); if (rain) w.environment.setWeather('rain', 0);
+  w.go(where); w.feed.start(); w.tick();
+  const first = w.feed.posts.map((p) => p.title); w.run(minutes * 60, 0.25);
+  return [...first, ...w.posts(...DAILY).map((p) => p.title)];
+}
+
+test('v5 talk: somebody at the place reads about it first, when hour and weather fit', () => {
+  for (const p of V5_TALK) assert.equal(reading(p.at!, p.kind === 'night' ? 23 : 13, p.kind === 'rain', 0)[0], p.title);
+  const w = new World(); w.environment.setClock(23 * 60);
+  assert.ok(neonOf(w.environment.night) > 0.9 && lightStrength(w.environment.night) > 0.9, 'signs and arches shine at that hour');
+});
+
+test('v5 talk: from far away the talk of before is said first, then all of the new one, each in its hour and weather', () => {
+  for (const [clock, rain, fits] of [[13, false, ['any', 'dry', 'day']], [23, false, ['any', 'dry', 'night']], [13, true, ['any', 'rain']]] as const) {
+    const old = OLD_TALK.filter((p) => (fits as readonly string[]).includes(p.kind)), fresh = V5_TALK.filter((p) => (fits as readonly string[]).includes(p.kind));
+    const near = fresh.filter((p) => Math.hypot(p.at![0], p.at![1]) <= 120), size = old.length + fresh.length;
+    const titles = reading([0, 0], clock, rain, size * 2.6).slice(0, size);
+    assert.deepEqual([...titles].sort(), [...old, ...fresh].map((p) => p.title).sort(), 'everything once before anything twice');
+    assert.deepEqual(titles.slice(0, old.length + near.length).sort(), [...old, ...near].map((p) => p.title).sort());
+  }
+});

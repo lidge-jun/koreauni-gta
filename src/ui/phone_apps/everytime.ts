@@ -6,7 +6,7 @@ import type { Vec3 } from '../../contracts/math.ts';
 import type { BuildingInfo } from '../../contracts/world.ts';
 import { onCue } from '../../audio/cues.ts';
 import { clock, streetName } from '../format.ts';
-import { CAMPUS_TEMPLATES, CAMPUS_V3_TOPICS, CAMPUS_V4_TOPICS, CampusLife } from './everytime_campus.ts';
+import { CAMPUS_TEMPLATES, CAMPUS_V3_TOPICS, CAMPUS_V4_TOPICS, CAMPUS_V5_TOPICS, CampusLife } from './everytime_campus.ts';
 import type { CampusCue, CampusPost, CampusTopic } from './everytime_campus.ts';
 
 export type BoardCategory = '자유게시판' | '실시간 제보' | '캠퍼스 목격' | '교통·생활';
@@ -400,7 +400,7 @@ export const FEED_TEMPLATES: Readonly<Record<FeedTopic, Template>> = {
   ...CAMPUS_TEMPLATES,
 };
 // Looked up like every other topic, but left out when the table is listed: the tests of V2 count 34 topics there.
-for (const topic of [...CAMPUS_V3_TOPICS, ...CAMPUS_V4_TOPICS]) Object.defineProperty(FEED_TEMPLATES, topic, { enumerable: false });
+for (const topic of [...CAMPUS_V3_TOPICS, ...CAMPUS_V4_TOPICS, ...CAMPUS_V5_TOPICS]) Object.defineProperty(FEED_TEMPLATES, topic, { enumerable: false });
 
 const fillTemplate = (text: string, vars: Record<string, string | number>): string =>
   text.replace(/\{(\w+)\}/g, (_m, key: string) => String(vars[key] ?? ''));
