@@ -24,12 +24,14 @@ export const LOOPS = ['pink', 'brown', 'hiss', 'crackle', 'broth', 'glass', 'can
 export const LOOPS_V3 = ['idle', 'meow', 'purr'] as const;
 /** Balls on a court, whistle and cheers beside it, paper lanterns, wind bells, the steam wand of a kiosk and its cups. */
 export const LOOPS_V4 = ['bounce', 'sideline', 'paper', 'windbell', 'espresso', 'cups'] as const;
+/** Cloth in the wind, the ropes and rings of flagpoles, leaves that skitter and crunch, a taxi that idles and its dispatch radio. */
+export const LOOPS_V5 = ['flap', 'halyard', 'leaves', 'crunch', 'engine', 'dispatch'] as const;
 /** 'string' is one plucked guitar string. */
-export type LoopName = (typeof LOOPS)[number] | (typeof LOOPS_V3)[number] | (typeof LOOPS_V4)[number] | 'string';
+export type LoopName = (typeof LOOPS)[number] | (typeof LOOPS_V3)[number] | (typeof LOOPS_V4)[number] | (typeof LOOPS_V5)[number] | 'string';
 /** These are played once from the beginning and never repeated. */
 export const ONCE: readonly LoopName[] = ['string', 'meow', 'purr'];
 /** The place in this list goes into the seed. */
-const SEEDED: readonly LoopName[] = [...LOOPS, ...LOOPS_V3, ...LOOPS_V4];
+const SEEDED: readonly LoopName[] = [...LOOPS, ...LOOPS_V3, ...LOOPS_V4, ...LOOPS_V5];
 
 function toPeak(x: Samples, peak: number): Samples {
   let sum = 0;
@@ -458,6 +460,136 @@ function* cups(n: number, rng: Rng): Baking {
   return toPeak(x, 0.9);
 }
 
+// ---- flags, fallen leaves and taxi stands. As above, the pauses are part of the loops.
+
+/** Cloth that beats in gusts: soft, low pushes that follow each other quickly, and a short snap at the fly now and then. */
+function* flap(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.2 * rng(); at < end; at += 0.25 + 0.7 * rng()) {
+    const gust = 0.5 + 0.5 * rng();
+    const beats = 5 + Math.floor(rng() * 6);
+    for (let k = 0; k < beats; k++) {
+      const swell = Math.sin((Math.PI * (k + 0.7)) / (beats + 0.4));
+      puff(x, at, 0.13 + 0.09 * rng(), 0.045, 0.012, gust * swell * (0.7 + 0.3 * rng()), rng);
+      if (rng() < 0.25) puff(x, at + 0.05, 0.035, 0.16, 0.04, gust * swell * 0.2, rng);
+      at += 0.13 + 0.09 * rng();
+    }
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Ropes and rings that touch a steel pole: one to three light pings, and long pauses. A free bar rings at these multiples of its pitch. */
+const BAR = [[1, 0.68, 0.17], [2.756, 0.24, 0.07], [3.9, 0.08, 0.03]] as const;
+function* halyard(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.5 + 0.7 * rng(); at < end - 0.8; at += 1.7 + 1.9 * rng()) {
+    const hz = 2300 + 500 * rng();
+    let loud = 0.55 + 0.45 * rng();
+    for (let left = 1 + Math.floor(rng() * 3); left > 0; left--) {
+      for (const [ratio, share, fade] of BAR) strike(x, at, { hz: hz * ratio, bend: 1, fade, attack: 0.002, loud: loud * share });
+      loud *= 0.6;
+      at += 0.11 + 0.17 * rng();
+      yield;
+    }
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Dry leaves that a breeze pushes over the paving: groups of thin, bright brushes that swell and sink. */
+function* leaves(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.3 * rng(); at < end; at += 0.3 + 0.9 * rng()) {
+    const near = 0.45 + 0.55 * rng();
+    const brushes = 7 + Math.floor(rng() * 8);
+    for (let k = 0; k < brushes; k++) {
+      puff(x, at, 0.05 + 0.1 * rng(), 0.8, 0.45, near * Math.sin((Math.PI * (k + 0.7)) / (brushes + 0.4)) * (0.5 + 0.5 * rng()), rng);
+      at += 0.03 + 0.06 * rng();
+    }
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Brittle leaves that break: bursts of tiny, crisp cracks. */
+function* crunch(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const end = n / LOOP_RATE;
+  for (let at = 0.3 + 0.5 * rng(); at < end - 0.3; at += 0.8 + 1.5 * rng()) {
+    const near = 0.5 + 0.5 * rng();
+    for (let left = 9 + Math.floor(rng() * 12); left > 0; left--) {
+      const start = Math.floor(at * LOOP_RATE);
+      const fade = 0.0008 + 0.0026 * rng();
+      const loud = near * (0.15 + 0.85 * rng() ** 2);
+      let before = 0;
+      for (let i = 0, length = Math.ceil(fade * 7 * LOOP_RATE); i < length; i++) {
+        const air = rng() * 2 - 1;
+        const k = (start + i) % n;
+        // The difference of two samples has no low end.
+        x[k] = x[k]! + (air - 0.75 * before) * loud * Math.min(1, i / 4) * Math.exp(-i / (fade * LOOP_RATE));
+        before = air;
+      }
+      at += 0.006 + 0.026 * rng();
+    }
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** Ignitions per second of a car with four cylinders that idles, Hz. */
+export const TAXI_IDLE_HZ = 24;
+/** The hum of the engine: multiple of the ignitions, and share. The half one comes from cylinders that are not quite alike. */
+const HUM = [[0.5, 0.14], [1, 0.4], [2, 1], [3, 0.55], [4, 0.6], [5, 0.22], [6, 0.26], [8, 0.12]] as const;
+/** Every part turns a whole number of times in the loop, so that it has no seam. */
+function* engine(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const turns = HUM.map(([multiple]) => Math.round((multiple * TAXI_IDLE_HZ * n) / LOOP_RATE));
+  const phases = HUM.map(() => rng() * TAU);
+  const lope = rng() * TAU;
+  for (let i = 0; i < n; i++) {
+    const t = (TAU * i) / n;
+    let y = 0;
+    for (let k = 0; k < HUM.length; k++) y += HUM[k]![1] * Math.sin(turns[k]! * t + phases[k]!);
+    x[i] = y * (1 + 0.1 * Math.sin(3 * t + lope) + 0.06 * Math.sin(11 * t));
+    if (i % GRAIN_SLICE === GRAIN_SLICE - 1) yield;
+  }
+  return toPeak(x, 0.9);
+}
+
+/** When the radio of the taxi speaks up in the loop, and for how long it crackles, seconds. */
+const RADIO_CALLS = [[1.6, 0.5], [8.3, 0.34], [13.1, 0.62]] as const;
+/** The two beeps before a call and the one after it, Hz. */
+const RADIO_BEEPS_HZ = [1480, 1175, 1480] as const;
+const BEEP_S = 0.085;
+/** A dispatcher on the radio: the noise gate opens, two beeps, a crackle in place of the words, and a last short beep. */
+function* dispatch(n: number, rng: Rng): Baking {
+  const x = samples(n);
+  const beep = (at: number, hz: number, seconds: number): void => {
+    const start = Math.floor(at * LOOP_RATE);
+    for (let i = 0, length = Math.floor(seconds * LOOP_RATE); i < length; i++) {
+      const t = i / LOOP_RATE;
+      const k = (start + i) % n;
+      x[k] = x[k]! + (Math.sin(TAU * hz * t) + 0.18 * Math.sin(TAU * 3 * hz * t)) * 0.5 * Math.min(1, t / 0.006, (seconds - t) / 0.012);
+    }
+  };
+  for (const [from, crackle] of RADIO_CALLS) {
+    let at = from + 0.3 * rng();
+    puff(x, at, 0.05, 0.6, 0.12, 0.7, rng);
+    at += 0.06;
+    beep(at, RADIO_BEEPS_HZ[0], BEEP_S);
+    beep(at + BEEP_S + 0.03, RADIO_BEEPS_HZ[1], BEEP_S);
+    yield;
+    at += 2 * BEEP_S + 0.09;
+    for (const end = at + crackle; at < end; at += 0.03 + 0.035 * rng()) puff(x, at, 0.025 + 0.05 * rng(), 0.6, 0.12, 0.35 + 0.65 * rng(), rng);
+    beep(at + 0.05, RADIO_BEEPS_HZ[2], BEEP_S * 0.6);
+    yield;
+  }
+  return toPeak(x, 0.9);
+}
+
 /** Pitch of 'string' at its own speed, Hz. The string is a whole number of samples long, so it is not exactly the 220 Hz it is asked for. */
 export const STRING_HZ = LOOP_RATE / 109.5;
 
@@ -478,6 +610,12 @@ const MAKERS: Readonly<Record<Exclude<LoopName, 'pink'>, { readonly seconds: num
   windbell: { seconds: 9, make: windbell },
   espresso: { seconds: 13, make: espresso },
   cups: { seconds: 7, make: cups },
+  flap: { seconds: 7, make: flap },
+  halyard: { seconds: 11, make: halyard },
+  leaves: { seconds: 6, make: leaves },
+  crunch: { seconds: 9, make: crunch },
+  engine: { seconds: 4, make: engine },
+  dispatch: { seconds: 17, make: dispatch },
   string: { seconds: 2, make: function* (n, rng) { return toPeak(string(220, n / LOOP_RATE, 0.3, LOOP_RATE, 1 + Math.floor(rng() * 1e6)), 0.9); } },
 };
 
@@ -628,6 +766,34 @@ export const RECIPES_V4: Readonly<Record<BedNameV4, Recipe>> = {
   ] },
 };
 export const EVERY_RECIPE: Readonly<Record<AnyBedName, Recipe>> = { ...ALL_RECIPES, ...RECIPES_V4 };
+
+/** The beds of the fifth version, again apart from the lists above. */
+export const BEDS_V5 = ['ceremonial_flags', 'autumn_carpet', 'taxi_stands'] as const;
+export type BedNameV5 = (typeof BEDS_V5)[number];
+export type EngineBedName = AnyBedName | BedNameV5;
+/** Everything that the engine can play. New names follow at the end, because the place in this list sets where the loops of a bed begin. */
+export const ENGINE_BEDS: readonly EngineBedName[] = [...EVERY_BED, ...BEDS_V5];
+
+export const RECIPES_V5: Readonly<Record<BedNameV5, Recipe>> = {
+  // The swell of the wind in three large cloths, their beating, and now and then a ring that touches its pole.
+  ceremonial_flags: { level: 0.5, far: 500, near: 6500, layers: [
+    { loop: 'brown', gain: 0.34, rate: 1.07, filter: { type: 'bandpass', hz: 210, q: 0.6 }, sway: [0.087, 0.45], sweep: [[0.053, 60], [0.131, 25]] },
+    { loop: 'flap', gain: 0.5, filter: { type: 'bandpass', hz: 260, q: 0.4 }, sway: [0.061, 0.3] },
+    { loop: 'halyard', gain: 0.07, filter: { type: 'highpass', hz: 1800, q: 0.5 }, sway: [0.037, 0.35] },
+  ] },
+  // A breeze in dry leaves, brushes over the paving, and small bursts of brittle cracks.
+  autumn_carpet: { level: 0.4, far: 1800, near: 10000, layers: [
+    { loop: 'pink', gain: 0.24, rate: 1.11, filter: { type: 'bandpass', hz: 3300, q: 0.7 }, sway: [0.097, 0.5], sweep: [[0.059, 500], [0.139, 250]] },
+    { loop: 'leaves', gain: 0.36, filter: { type: 'bandpass', hz: 4200, q: 0.5 }, sway: [0.071, 0.3] },
+    { loop: 'crunch', gain: 0.3, filter: { type: 'highpass', hz: 2000, q: 0.5 }, sway: [0.043, 0.3] },
+  ] },
+  // The hum of a car that waits, and its radio behind a window that is open a little.
+  taxi_stands: { level: 0.42, far: 420, near: 4200, layers: [
+    { loop: 'engine', gain: 0.4, filter: { type: 'lowpass', hz: 240, q: 0.5 }, sway: [0.049, 0.15] },
+    { loop: 'dispatch', gain: 0.17, filter: { type: 'bandpass', hz: 1600, q: 0.7 }, sway: [0.031, 0.2] },
+  ] },
+};
+export const ENGINE_RECIPES: Readonly<Record<EngineBedName, Recipe>> = { ...EVERY_RECIPE, ...RECIPES_V5 };
 
 // ---- the chime of a shelter
 

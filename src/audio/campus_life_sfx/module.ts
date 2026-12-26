@@ -1,7 +1,8 @@
 /**
  * GameModule 'campus_life_sfx': the griddles of the food stalls, the chime of the bus shelters, the wind at the viewpoints, rain on the
  * roofs of shelters and stalls, trains below the subway exits, café terraces, the club fair, the bike stations, the cat shelters, the
- * crimson food trucks, the pickup places for deliveries, the sports grounds, the lantern strings and the coffee kiosks. Everything is computed, no sound file is loaded and nothing is drawn.
+ * crimson food trucks, the pickup places for deliveries, the sports grounds, the lantern strings, the coffee kiosks, the ceremonial flags,
+ * the autumn leaves and the taxi stands. Everything is computed, no sound file is loaded and nothing is drawn.
  * Register at the end of the list, right after 'campusWaterSfx', in src/app/modules.ts (patches/w17_campus_life_sfx_wiring.patch).
  *
  * The AudioContext is made when something first comes into reach after the first click or key. Nodes are made once it is running, and it
@@ -30,6 +31,9 @@ import {
   BOOTH_SPOTS,
   CANOPY_RADIUS_M,
   canopyStrength,
+  CARPET_RADIUS_M,
+  CARPET_SPOTS,
+  carpetStrength,
   CAT_RADIUS_M,
   CAT_SPOTS,
   catStrength,
@@ -42,6 +46,10 @@ import {
   EXIT_SPOTS,
   EXIT_STATION,
   fairStrength,
+  FLAG_RADIUS_M,
+  FLAG_SPOTS,
+  flagClarity,
+  flagStrength,
   HUB_RADIUS_M,
   HUB_SPOTS,
   hubStrength,
@@ -53,6 +61,7 @@ import {
   lanternStrength,
   nearAnyPlace,
   nearest,
+  olderCloseness,
   PATIO_RADIUS_M,
   PATIO_SPOTS,
   patioStrength,
@@ -65,6 +74,9 @@ import {
   STALL_RADIUS_M,
   STALL_SITES,
   STATIONS,
+  TAXI_RADIUS_M,
+  TAXI_SPOTS,
+  taxiStrength,
   TRAIN_ARRIVES_S,
   TRAIN_GAP_S,
   TRAIN_PASS_S,
@@ -76,12 +88,13 @@ import {
   VIEW_RADIUS_M,
   VIEW_SITES,
   windStrength,
+  yieldTo,
   type Aim,
   type Spot,
 } from './sites.ts';
 import {
   ALL_SHOT_NAMES, CAT_CALLS, CAT_GAP_S, CHIMES, numbers, ORDER_CALLS, ORDER_GAP_S, SHOT_GAP_S, SHOTS,
-  type AnyBedName, type Call, type LifeShotName, type ShotNameV3,
+  type Call, type EngineBedName, type LifeShotName, type ShotNameV3,
 } from './synth.ts';
 
 export const MODULE_NAME = 'campus_life_sfx';
@@ -111,6 +124,10 @@ export interface CampusLifeSfxStats {
   sports_courts: number;
   night_lanterns: number;
   coffee_kiosks: number;
+  /** the closest row of flags, carpet of dry leaves and taxi stand */
+  ceremonial_flags: number;
+  autumn_carpet: number;
+  taxi_stands: number;
   /** id of the shelter whose chime is in reach */
   shelter: string | null;
   chimes: number;
@@ -178,6 +195,7 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
   const stats: CampusLifeSfxStats = {
     state: 'waiting', open: false, stall: 0, wind: 0, glass: 0, canvas: 0, train: 0, patio: 0, fair: 0, bikes: 0, cat_shelter: 0, food_truck: 0, delivery_hub: 0,
     sports_courts: 0, night_lanterns: 0, coffee_kiosks: 0,
+    ceremonial_flags: 0, autumn_carpet: 0, taxi_stands: 0,
     shelter: null, chimes: 0, exit: null, shots: { arrival: 0, steam: 0, clink: 0, drum: 0, strum: 0, bell: 0, dock: 0, meow: 0, purr: 0, order: 0 }, calm: 0, duck: 1, beds: 0,
   };
   let live = false;
@@ -299,8 +317,11 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
 
   // ---- what is heard
 
-  /** One background at the closest spot of a list. Returns its level at the ears. clear: 0..1 how much treble is left, else by distance. */
-  const bed = (name: AnyBedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0, clear = -1): number => {
+  /**
+   * One background at the closest spot of a list. Returns its level at the ears. clear: 0..1 how much treble is left, else by distance.
+   * bright: share of the treble by distance that is left.
+   */
+  const bed = (name: EngineBedName, spots: readonly Spot[], radius: number, strength: number, x: number, z: number, dense = 0, clear = -1, bright = 1): number => {
     const i = strength > 0 ? nearest(spots, x, z, radius) : -1;
     if (i < 0) {
       out?.setBed(name, 0, 0, 0);
@@ -309,7 +330,7 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     const q = spots[i]!;
     const close = falloff(distanceTo(q, x, z), radius);
     const level = close * strength;
-    out?.setBed(name, level, panOf(q.x - x, q.z - z, right), clear < 0 ? close : clear, dense);
+    out?.setBed(name, level, panOf(q.x - x, q.z - z, right), clear < 0 ? close * bright : clear, dense);
     return level;
   };
 
@@ -454,11 +475,25 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
     return stats.sports_courts > 0 || stats.night_lanterns > 0 || stats.coffee_kiosks > 0;
   };
 
+  /** Flags, fallen leaves and taxi stands. True while one of them is to be heard. */
+  const squares = (x: number, z: number): boolean => {
+    const { clockMinutes, rain, wetness } = s.environment;
+    const older = olderCloseness(x, z);
+    const cloth = flagStrength(rain, wetness) * yieldTo(older, FLAG_SPOTS, FLAG_RADIUS_M, x, z);
+    stats.ceremonial_flags = bed('ceremonial_flags', FLAG_SPOTS, FLAG_RADIUS_M, cloth, x, z, 0, -1, flagClarity(rain, wetness));
+    const dry = carpetStrength(rain, wetness) * yieldTo(older, CARPET_SPOTS, CARPET_RADIUS_M, x, z);
+    stats.autumn_carpet = bed('autumn_carpet', CARPET_SPOTS, CARPET_RADIUS_M, dry, x, z);
+    const cars = taxiStrength(clockMinutes) * yieldTo(older, TAXI_SPOTS, TAXI_RADIUS_M, x, z);
+    stats.taxi_stands = bed('taxi_stands', TAXI_SPOTS, TAXI_RADIUS_M, cars, x, z);
+    return stats.ceremonial_flags > 0 || stats.autumn_carpet > 0 || stats.taxi_stands > 0;
+  };
+
   const nothing = (): void => {
     stats.stall = stats.wind = stats.glass = stats.canvas = stats.calm = 0;
     stats.train = stats.patio = stats.fair = stats.bikes = 0;
     stats.cat_shelter = stats.food_truck = stats.delivery_hub = 0;
     stats.sports_courts = stats.night_lanterns = stats.coffee_kiosks = 0;
+    stats.ceremonial_flags = stats.autumn_carpet = stats.taxi_stands = 0;
     stats.shelter = stats.exit = null;
     still.s = 0;
     at = -1;
@@ -499,7 +534,8 @@ export function createCampusLifeSfx(s: Services, options: CampusLifeSfxOptions =
       const more = places(p.x, p.z, dt);
       const corner = corners(p.x, p.z, dt);
       const pastime = leisure(p.x, p.z);
-      wanted = more || corner || pastime || stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
+      const square = squares(p.x, p.z);
+      wanted = more || corner || pastime || square || stats.stall > 0 || stats.wind > 0 || stats.glass > 0 || stats.canvas > 0 || stats.shelter !== null;
     } else nothing();
     run(dt);
     stats.beds = engine?.beds ?? 0;

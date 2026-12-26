@@ -1,28 +1,34 @@
 /**
  * Where the food stalls, bus shelters, viewpoints, subway exits, café terraces, club tents, bike stations, cat shelters, food trucks,
- * pickup places, sports grounds, lantern strings and coffee kiosks of the campus are heard, and when. Pure functions without Web Audio.
+ * pickup places, sports grounds, lantern strings, coffee kiosks, ceremonial flags, autumn leaves and taxi stands of the campus are heard,
+ * and when. Pure functions without Web Audio.
  *
- * No coordinate is written down here. The thirteen lists come from the modules that draw them. Everything that runs once per frame
+ * No coordinate is written down here. The sixteen lists come from the modules that draw them. Everything that runs once per frame
  * returns plain numbers or writes into an object of the caller, so it leaves no garbage behind.
  */
 
 import { DELIVERY_ORDERS, PICKUP_HUBS, wantedAt } from '../../gameplay/anam_delivery_express/catalog.ts';
+import { STANDS } from '../../gameplay/anam_taxi_dispatch/catalog.ts';
 import { SHELTER_SITES } from '../../places/anam_bus_shelters/sites.ts';
 import { PATIO_SITES } from '../../places/anam_cafe_patios/sites.ts';
 import { STALL_SITES } from '../../places/anam_food_stalls/sites.ts';
 import { glowOf, LANTERN_SPANS } from '../../places/anam_night_lanterns/sites.ts';
 import { EXIT_SITES } from '../../places/anam_subway_craft/sites.ts';
 import { KIOSK_SITES } from '../../places/anam_v4_props_b2/sites.ts';
+import { CARPET_SITES } from '../../places/campus_autumn_carpet/sites.ts';
 import { BIKE_STATIONS } from '../../places/campus_bike_stations/sites.ts';
 import { SHELTER_SITES as CAT_SITES } from '../../places/campus_cat_shelters/sites.ts';
 import { BOOTH_SITES } from '../../places/campus_club_fair/sites.ts';
 import { smooth01 } from '../../places/campus_skies/sites.ts';
 import { PROP_SITES as SPORT_PROPS } from '../../places/campus_sports_craft/sites.ts';
 import { VIEW_SITES } from '../../places/campus_viewpoints/sites.ts';
+import { FLAG_SITES } from '../../places/ku_ceremonial_flags/sites.ts';
 import { TRUCK_SITES } from '../../places/ku_signature_props/sites.ts';
+import { falloff } from '../campus_water_sfx/sites.ts';
 
 export { BIKE_STATIONS, BOOTH_SITES, CAT_SITES, EXIT_SITES, PATIO_SITES, PICKUP_HUBS, SHELTER_SITES, STALL_SITES, TRUCK_SITES, VIEW_SITES };
 export { KIOSK_SITES, LANTERN_SPANS, SPORT_PROPS };
+export { CARPET_SITES, FLAG_SITES, STANDS };
 
 // ---- space
 
@@ -45,6 +51,10 @@ export const HUB_RADIUS_M = 24;
 export const SPORT_RADIUS_M = 42;
 export const LANTERN_RADIUS_M = 16;
 export const KIOSK_RADIUS_M = 16;
+/** A row of flagpoles, the leaves below a tree, and the taxis that wait at a stand. */
+export const FLAG_RADIUS_M = 28;
+export const CARPET_RADIUS_M = 18;
+export const TAXI_RADIUS_M = 22;
 
 export interface Spot { readonly id: string; readonly x: number; readonly z: number }
 
@@ -121,7 +131,45 @@ export const LIFE_PLACES_V4: readonly LifePlace[] = [
   { kind: 'coffee_kiosks', spots: KIOSK_SPOTS, radius: KIOSK_RADIUS_M },
 ];
 
-const EVERY_PLACE: readonly LifePlace[] = [...LIFE_PLACES, ...LIFE_PLACES_V4];
+// ---- the places of the fifth version, again in a list of their own
+
+/** At the pole in the middle of every row. */
+export const FLAG_SPOTS: readonly Spot[] = FLAG_SITES.map((q) => spot(q.id, q.x, q.z));
+const mean = (v: readonly number[]): number => v.reduce((n, a) => n + a, 0) / v.length;
+/** In the middle of the leaves, which the wind has carried away from the trunk. */
+export const CARPET_SPOTS: readonly Spot[] = CARPET_SITES.map((q) => spot(q.id, mean(q.patches.map((p) => p[0])), mean(q.patches.map((p) => p[1]))));
+/** At the car that waits, on the road. */
+export const TAXI_SPOTS: readonly Spot[] = STANDS.map((q) => spot(q.id, q.at[0], q.at[1]));
+export const LIFE_PLACES_V5: readonly LifePlace[] = [
+  { kind: 'ceremonial_flags', spots: FLAG_SPOTS, radius: FLAG_RADIUS_M },
+  { kind: 'autumn_carpet', spots: CARPET_SPOTS, radius: CARPET_RADIUS_M },
+  { kind: 'taxi_stands', spots: TAXI_SPOTS, radius: TAXI_RADIUS_M },
+];
+
+const OLDER_PLACES: readonly LifePlace[] = [...LIFE_PLACES, ...LIFE_PLACES_V4];
+/** How closely a listener stands at any place of the first four versions, open or closed: 1 at its middle, 0 out of reach of all. */
+export function olderCloseness(x: number, z: number): number {
+  let most = 0;
+  for (let i = 0; i < OLDER_PLACES.length; i++) {
+    const { spots, radius } = OLDER_PLACES[i]!;
+    const k = nearest(spots, x, z, radius);
+    if (k >= 0) most = Math.max(most, falloff(distanceTo(spots[k]!, x, z), radius));
+  }
+  return most;
+}
+/** Below this share of the closeness of an older place, nothing is left of a place of the fifth version. */
+export const YIELD_BELOW = 0.6;
+/**
+ * Some flags, leaves and taxis stand beside a stall, a tent or a truck. Whoever is much closer to that one hears it exactly as before, also
+ * its silence after hours. 1 where the new place is at least as close, and always in its own middle.
+ */
+export function yieldTo(older: number, spots: readonly Spot[], radius: number, x: number, z: number): number {
+  const i = nearest(spots, x, z, radius);
+  if (i < 0) return 0;
+  return older > 0 ? smooth01(YIELD_BELOW, 1, falloff(distanceTo(spots[i]!, x, z), radius) / older) : 1;
+}
+
+const EVERY_PLACE: readonly LifePlace[] = [...OLDER_PLACES, ...LIFE_PLACES_V5];
 /** True while any of these places is in reach. */
 export function nearAnyPlace(x: number, z: number): boolean {
   for (let i = 0; i < EVERY_PLACE.length; i++) {
@@ -255,6 +303,38 @@ export const lanternStrength = (night: number, rain: number): number => glowOf(n
 export const KIOSK_OPENS_MIN = 480;
 export const KIOSK_CLOSES_MIN = 1260;
 export const kioskStrength = (clockMinutes: number): number => whileOpen(clockMinutes, KIOSK_OPENS_MIN, KIOSK_CLOSES_MIN);
+
+// ---- flags, fallen leaves and taxi stands, each 0..1, day and night
+
+const share = (v: number): number => (v > 0 && v < Infinity ? Math.min(1, v) : 0);
+/** Water in the cloth, 0..1: the larger one of rain and wetness, as ku_ceremonial_flags draws it. An unknown wetness counts as dry. */
+export const clothWater = (rain: number, wetness: number): number => Math.max(share(rain), share(wetness));
+/** What a soaked cloth loses of its swing. The same number as WET_CALM of ku_ceremonial_flags, whose file would bring three.js along. */
+export const FLAG_WET_CALM = 0.55;
+export const flagStrength = (rain: number, wetness: number): number => (Number.isFinite(rain) ? 1 - FLAG_WET_CALM * clothWater(rain, wetness) : 0);
+/** Share of the treble that is left of a flag. Heavy cloth sounds dull. */
+const FLAG_WET_DULL = 0.6;
+export const flagClarity = (rain: number, wetness: number): number => 1 - FLAG_WET_DULL * clothWater(rain, wetness);
+
+/** Leaves begin to stick together at the first of these values of wetness, and none of them moves from the second one on. */
+export const LEAVES_DAMP = 0.1;
+export const LEAVES_SOAKED = 0.4;
+/** Exactly 0 from rain 0.12 or wetness 0.4 on, where wet leaves lie flat. An unknown wetness counts as dry. */
+export const carpetStrength = (rain: number, wetness: number): number =>
+  onlyDry(rain) * (Number.isFinite(wetness) ? 1 - smooth01(LEAVES_DAMP, LEAVES_SOAKED, wetness) : 1);
+
+/** Taxis wait at any hour and in any weather. More of them come for both rush hours and for the last guests, and fewer before dawn. */
+export const TAXI_BUSY_MIN = [[450, 570], [1050, 1170], [1290, 90]] as const;
+export const TAXI_DAWN_MIN = [180, 300] as const;
+export const TAXI_USUAL = 0.85;
+export const TAXI_DAWN = 0.65;
+const TAXI_FADE_MIN = 30;
+export function taxiStrength(clockMinutes: number): number {
+  if (!Number.isFinite(clockMinutes)) return 0;
+  let busy = 0;
+  for (let i = 0; i < TAXI_BUSY_MIN.length; i++) busy = Math.max(busy, between(clockMinutes, TAXI_BUSY_MIN[i]![0], TAXI_BUSY_MIN[i]![1], TAXI_FADE_MIN));
+  return TAXI_USUAL + (1 - TAXI_USUAL) * busy - (TAXI_USUAL - TAXI_DAWN) * between(clockMinutes, TAXI_DAWN_MIN[0], TAXI_DAWN_MIN[1], TAXI_FADE_MIN);
+}
 
 // ---- one train
 

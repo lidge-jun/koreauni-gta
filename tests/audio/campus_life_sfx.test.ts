@@ -2726,3 +2726,668 @@ test('115. V4: dispose() and reset() in the middle of every new sound leave noth
     assert.equal(w.audio.alive.length, 0);
   }
 }));
+
+// ---- 14. fifth version: ceremonial flags, autumn leaves and taxi stands
+
+import {
+  BEDS_V5, CARPET_RADIUS_M, CARPET_SITES, CARPET_SPOTS, carpetStrength, ENGINE_BEDS, ENGINE_RECIPES, FLAG_RADIUS_M, FLAG_SITES, FLAG_SPOTS, FLAG_WET_CALM, flagClarity, flagStrength,
+  LEAVES_SOAKED, LIFE_PLACES_V5, LOOPS_V5, olderCloseness, RECIPES_V5, STANDS, TAXI_DAWN, TAXI_IDLE_HZ, TAXI_RADIUS_M, TAXI_SPOTS, TAXI_USUAL, taxiStrength, YIELD_BELOW, yieldTo,
+  type BedNameV5,
+} from '../../src/audio/campus_life_sfx/index.ts';
+import { falloff } from '../../src/audio/campus_water_sfx/sites.ts';
+import * as taxis from '../../src/gameplay/anam_taxi_dispatch/catalog.ts';
+import * as carpets from '../../src/places/campus_autumn_carpet/sites.ts';
+import * as cloth from '../../src/places/ku_ceremonial_flags/craft.ts';
+import * as flags from '../../src/places/ku_ceremonial_flags/sites.ts';
+
+/** The three new kinds of places, and a place of each with no older place in reach. */
+interface Square { readonly key: BedNameV5; readonly sites: readonly Spot[]; readonly radius: number; readonly alone: Spot }
+const FLAGS: Square = { key: 'ceremonial_flags', sites: FLAG_SPOTS, radius: 28, alone: at(FLAG_SPOTS, 'business') };
+const CARPET: Square = { key: 'autumn_carpet', sites: CARPET_SPOTS, radius: 18, alone: at(CARPET_SPOTS, 'squirrel_trail') };
+const TAXI: Square = { key: 'taxi_stands', sites: TAXI_SPOTS, radius: 22, alone: at(TAXI_SPOTS, 'anam_hospital') };
+const SQUARES: readonly Square[] = [FLAGS, CARPET, TAXI];
+/** An hour of the evening rush, when a taxi stand is at its loudest. */
+const RUSH = 1110;
+const v5Of = (w: World): number => BEDS_V5.reduce((n, k) => n + w.stats[k], 0);
+async function heardV5(p: Square, { clock = RUSH, rain = 0, wetness = 0, d = 1.5, seconds = 8 } = {}): Promise<{ peak: number; rms: number; left: number[] }> {
+  let result = { peak: NaN, rms: NaN, left: [] as number[] };
+  await listenTo((w, a, run) => {
+    sky(w, clock, rain, wetness);
+    w.to(p.alone.x + d, p.alone.z);
+    run(2);
+    a.forget();
+    a.keep = true;
+    run(seconds);
+    result = { peak: a.peak, rms: a.loudness, left: [...a.left] };
+  });
+  return result;
+}
+/** Starts of the groups of sound in a loop that pauses in between, seconds. */
+const groupsOf = (x: ArrayLike<number>, pause = 0.4): number[] => {
+  const starts: number[] = [];
+  let last = -Infinity;
+  for (const [i, v] of outline(x).entries()) if (v > 0.12) { if (i / 100 - last > pause) starts.push(i / 100); last = i / 100; }
+  return starts;
+};
+
+test('116. V5: five rows of flags, sixteen carpets of leaves and four taxi stands come from the modules that own them, and no coordinate is copied', () => {
+  assert.equal(FLAG_SITES, flags.FLAG_SITES);
+  assert.equal(CARPET_SITES, carpets.CARPET_SITES);
+  assert.equal(STANDS, taxis.STANDS);
+  assert.deepEqual([FLAG_SPOTS.length, CARPET_SPOTS.length, TAXI_SPOTS.length], [5, 16, 4]);
+  assert.deepEqual(FLAG_SPOTS, flags.FLAG_SITES.map(({ id, x, z }) => ({ id, x, z })));
+  assert.deepEqual(TAXI_SPOTS, taxis.STANDS.map(({ id, at: [x, z] }) => ({ id, x, z })));
+  assert.deepEqual(CARPET_SPOTS.map((q) => q.id), carpets.CARPET_SITES.map((q) => q.id));
+  const files = readdirSync(DIR).map((f) => readFileSync(DIR + f, 'utf8'));
+  const code = files.join('\n');
+  for (const [name, path] of [['FLAG_SITES', 'places/ku_ceremonial_flags/sites'], ['CARPET_SITES', 'places/campus_autumn_carpet/sites'], ['STANDS', 'gameplay/anam_taxi_dispatch/catalog']] as const) {
+    assert.ok(code.includes("import { " + name + " } from '../../" + path + ".ts';"), name);
+  }
+  for (const q of [...FLAG_SPOTS, ...TAXI_SPOTS, ...CARPET_SPOTS, ...carpets.CARPET_SITES.map((c) => ({ id: c.id, x: c.tree.x, z: c.tree.z }))]) {
+    assert.ok(!code.includes("'" + q.id + "'"), q.id + ' is written down in the module');
+    assert.doesNotMatch(code, new RegExp('x: *' + q.x + '\\b|z: *' + q.z + '\\b|' + q.x + ', *' + q.z + '\\b'), q.id);
+  }
+});
+
+test('117. V5: a carpet sounds in the middle of its leaves, below its tree', () => {
+  for (const [i, c] of carpets.CARPET_SITES.entries()) {
+    const q = CARPET_SPOTS[i]!;
+    assert.ok(Math.abs(c.patches.reduce((n, p) => n + p[0] - q.x, 0)) < 1e-6 && Math.abs(c.patches.reduce((n, p) => n + p[1] - q.z, 0)) < 1e-6, q.id);
+    assert.ok(Math.hypot(q.x - c.tree.x, q.z - c.tree.z) < carpets.TREE_REACH_M, q.id);
+    for (const [x, z] of c.patches) assert.ok(falloff(Math.hypot(x - q.x, z - q.z), 18) > 0.8, 'all of its leaves are close: ' + q.id);
+  }
+});
+
+test('118. V5: the radii are 28, 18 and 22 m, and every place is known to nearAnyPlace()', () => {
+  assert.deepEqual([FLAG_RADIUS_M, CARPET_RADIUS_M, TAXI_RADIUS_M], [28, 18, 22]);
+  assert.deepEqual(LIFE_PLACES_V5.map((p) => [p.kind, p.spots, p.radius]), [['ceremonial_flags', FLAG_SPOTS, 28], ['autumn_carpet', CARPET_SPOTS, 18], ['taxi_stands', TAXI_SPOTS, 22]]);
+  for (const { sites, radius, alone } of SQUARES) {
+    for (const q of sites) assert.ok(nearAnyPlace(q.x, q.z), q.id);
+    // To the west: a bus shelter begins east of the hospital.
+    assert.ok(nearAnyPlace(alone.x - radius + 0.01, alone.z) && !nearAnyPlace(alone.x - radius - 0.01, alone.z), alone.id);
+  }
+  assert.equal(nearAnyPlace(AWAY.x, AWAY.z), false);
+});
+
+test('119. V5: the lists of the first four versions stay as they were, and the new beds and loops follow after them', () => {
+  assert.deepEqual([...BEDS_V5], ['ceremonial_flags', 'autumn_carpet', 'taxi_stands']);
+  assert.equal(EVERY_BED.length, 13);
+  assert.deepEqual(ENGINE_BEDS, [...EVERY_BED, ...BEDS_V5]);
+  for (const b of EVERY_BED) assert.equal(ENGINE_RECIPES[b], EVERY_RECIPE[b]);
+  for (const b of BEDS_V5) assert.equal(ENGINE_RECIPES[b], RECIPES_V5[b]);
+  assert.equal(LIFE_PLACES.length + LIFE_PLACES_V4.length + LIFE_PLACES_V5.length, 16);
+  assert.equal(new Set([...LOOPS, ...LOOPS_V3, ...LOOPS_V4, ...LOOPS_V5]).size, 23);
+  assert.equal(ALL_SHOT_NAMES.length, 10);
+});
+
+test('120. V5: all 25 new places are at full strength in their middle, and get softer all the way to exactly 0 at their radius', () => game((w) => {
+  for (const { key, sites, radius } of SQUARES) for (const q of sites) {
+    sky(w, RUSH);
+    w.to(q.x, q.z);
+    w.step(0);
+    assert.equal(w.stats[key], 1, key + ' ' + q.id);
+    for (const [ux, uz] of [[1, 0], [0, 1], [-0.6, 0.8], [0, -1], [-1, 0]] as const) {
+      let before = 1;
+      for (let d = 0.5; d < radius; d += 0.5) {
+        const x = q.x + ux * d, z = q.z + uz * d;
+        // From here on another place is the closer one, or an older place is in reach.
+        if (sites[nearest(sites, x, z, radius)] !== q || olderCloseness(x, z) > 0) break;
+        w.to(x, z);
+        w.step(0);
+        const v: number = w.stats[key];
+        assert.ok(v > 0 && v < before, key + ' ' + q.id + ' ' + d + ' ' + v);
+        assert.ok(Math.abs(v - falloff(d, radius)) < 1e-9, q.id + ' ' + d);
+        before = v;
+      }
+    }
+  }
+  for (const { key, radius, alone: q } of SQUARES) for (const [d, heard] of [[radius - 0.1, true], [radius, false], [radius + 0.01, false], [radius + 40, false]] as const) {
+    w.to(q.x - d, q.z);
+    w.step(0);
+    assert.equal(w.stats[key] > 0, heard, key + ' ' + d);
+  }
+}));
+
+test('121. V5: each of the 25 places is heard at the speakers, and out of reach the output is exactly 0, no voice is left and the context rests', () => game((w) => {
+  for (const { key, sites } of SQUARES) for (const q of sites) {
+    sky(w, RUSH);
+    w.to(q.x, q.z);
+    w.run(4);
+    assert.ok(w.stats[key] === 1 && w.stats.beds >= 1 && w.audio.output > 0.02, key + ' ' + q.id + ' ' + w.audio.output);
+    w.to(AWAY.x, AWAY.z);
+    w.run(1);
+    assert.deepEqual([w.audio.output, w.stats.beds, v5Of(w), w.audio.alive.length], [0, 0, 0, FIXED], q.id);
+    w.run(2);
+    assert.equal(w.audio.state, 'suspended');
+  }
+  assert.equal(w.made, 1, 'one context for all of them');
+}));
+
+test('122. V5: a soaked flag keeps 0.45 of its strength, by the same rule that draws it', () => {
+  assert.equal(FLAG_WET_CALM, cloth.WET_CALM);
+  assert.equal(flagStrength(0, 0), 1);
+  for (const [rain, wetness] of [[1, 0], [0, 1], [1, 1], [5, 0], [0, 9]] as const) assert.ok(Math.abs(flagStrength(rain, wetness) - 0.45) < 1e-12, rain + ' ' + wetness);
+  for (let v = 0; v < 1; v += 0.05) {
+    assert.ok(flagStrength(v + 0.05, 0) < flagStrength(v, 0) && flagStrength(0, v + 0.05) < flagStrength(0, v), 'less with every drop');
+    assert.ok(flagClarity(v + 0.05, 0) < flagClarity(v, 0) && flagClarity(0, v + 0.05) < flagClarity(0, v), 'and duller');
+    assert.equal(flagStrength(v, v / 2), flagStrength(v / 2, v), 'the larger one counts');
+  }
+  // The swing of the fly shrinks by the same share.
+  const swing = (wet: number): number => { let top = 0; for (let t = 0; t < 60; t += 0.05) top = Math.max(top, Math.abs(cloth.flutter(cloth.NUMBERS, 1, 0.5, { phase: 0, seconds: t, wet })[2])); return top; };
+  assert.ok(Math.abs(swing(1) / swing(0) - flagStrength(1, 1)) < 1e-9);
+});
+
+test('123. V5: in the game rain and a wet cloth make the flags softer and duller, and they are never silent', () => game((w) => {
+  const tone = (): number => Math.max(...w.audio.alive.filter((n) => n.kind === 'filter' && n.type === 'lowpass').map((n) => n.frequency.value).filter((hz) => hz < 18000));
+  w.to(FLAGS.alone.x + 1, FLAGS.alone.z);
+  sky(w, NOON);
+  w.run(3);
+  const dry = { level: w.stats.ceremonial_flags, out: w.audio.output, tone: tone() };
+  for (const [rain, wetness] of [[1, 0], [0, 1], [1, 1]] as const) {
+    sky(w, NOON, rain, wetness);
+    w.run(2);
+    assert.ok(Math.abs(w.stats.ceremonial_flags / dry.level - 0.45) < 1e-9, rain + ' ' + wetness);
+    assert.ok(Math.abs(w.audio.output / dry.out - 0.45) < 0.02, 'at the speakers: ' + w.audio.output / dry.out);
+    assert.ok(tone() < dry.tone * 0.4, 'duller: ' + tone() + ' after ' + dry.tone);
+  }
+  sky(w, NOON);
+  w.run(2);
+  assert.ok(Math.abs(w.audio.output / dry.out - 1) < 0.02 && Math.abs(tone() / dry.tone - 1) < 0.05, 'and it dries again');
+}));
+
+test('124. V5: leaves rustle while they are dry, and are exactly silent from rain 0.12 or wetness 0.4 on', () => {
+  assert.equal(LEAVES_SOAKED, 0.4);
+  assert.equal(carpetStrength(0, 0), 1);
+  for (const rain of [0.12, 0.13, 0.5, 1, 40]) for (const wetness of [0, 0.2, 1]) assert.equal(carpetStrength(rain, wetness), 0, 'rain ' + rain);
+  for (const wetness of [0.4, 0.41, 0.7, 1, 40]) for (const rain of [0, 0.05, 1]) assert.equal(carpetStrength(rain, wetness), 0, 'wetness ' + wetness);
+  assert.ok(carpetStrength(0.1, 0) > 0 && carpetStrength(0, 0.38) > 0);
+  assert.ok(carpetStrength(0, 0.1) === 1 && carpetStrength(0.02, 0) === 1, 'a few drops do nothing');
+  for (let v = 0; v < 0.5; v += 0.01) assert.ok(carpetStrength(v + 0.01, 0) <= carpetStrength(v, 0) && carpetStrength(0, v + 0.01) <= carpetStrength(0, v) && carpetStrength(0, v) - carpetStrength(0, v + 0.01) < 0.06);
+});
+
+test('125. V5: in the game the first rain, or a wet ground after it, ends the rustling without a cut, and it comes back when all is dry', () => game((w) => {
+  w.to(CARPET.alone.x + 1, CARPET.alone.z);
+  for (const [rain, wetness] of [[0.12, 0], [0, 0.4], [1, 1]] as const) {
+    sky(w, NOON);
+    w.run(4);
+    assert.ok(w.audio.output > 0.02, 'dry');
+    sky(w, NOON, rain, wetness);
+    w.step();
+    assert.ok(w.audio.output > 0, 'no cut');
+    w.run(1);
+    assert.deepEqual([w.stats.autumn_carpet, w.audio.output, w.stats.beds, w.audio.alive.length], [0, 0, 0, FIXED], rain + ' ' + wetness);
+  }
+}));
+
+test('126. V5: taxis wait at any hour, a little louder in both rush hours and late at night, and a little softer before dawn', () => {
+  for (let m = 0; m < 1440; m++) {
+    const v = taxiStrength(m);
+    assert.ok(v >= TAXI_DAWN - 1e-12 && v <= 1 + 1e-12, m + ' ' + v);
+    assert.ok(Math.abs(taxiStrength(m + 1) - v) < 0.01, 'no jump at ' + m);
+    assert.ok(Math.abs(taxiStrength(m + 1440) - v) < 1e-12);
+  }
+  for (const m of [480, 540, 1080, 1140, 1320, 0, 60]) assert.equal(taxiStrength(m), 1, 'busy at ' + m);
+  for (const m of [NOON, 900, 1230]) assert.equal(taxiStrength(m), TAXI_USUAL, 'usual at ' + m);
+  for (const m of [180, 240, 300]) assert.ok(Math.abs(taxiStrength(m) - TAXI_DAWN) < 1e-12, 'dawn at ' + m);
+  assert.ok(TAXI_USUAL >= 0.75 && TAXI_USUAL < 1 && TAXI_DAWN >= 0.5 && TAXI_DAWN < TAXI_USUAL, 'a little');
+});
+
+test('127. V5: all three kinds are heard at every hour of a dry day, and taxis do not care about the weather', () => game((w) => {
+  for (const { key, alone: q } of SQUARES) {
+    w.to(q.x + 1, q.z);
+    for (let hour = 0; hour < 24; hour++) {
+      mood(w, hour * 60, hour < 6 || hour > 18 ? 1 : 0);
+      w.run(hour ? 0.5 : 3);
+      assert.ok(w.stats[key] > 0.6 && w.audio.output > 0.02 && w.stats.beds === 1, key + ' at ' + hour);
+    }
+  }
+  sky(w, RUSH);
+  w.run(1);
+  const dry = w.audio.output;
+  for (const [rain, wetness] of [[0.12, 0.4], [0.5, 1], [1, 1]] as const) {
+    sky(w, RUSH, rain, wetness);
+    w.run(1);
+    assert.equal(w.audio.output, dry, 'rain ' + rain);
+  }
+}));
+
+test('128. V5: the new loops are the same every time, finite, within -1..1, without a constant part and a seam, and worked out in small pieces', () => {
+  for (const n of LOOPS_V5) {
+    const a = makeLoop(n, 5);
+    assert.deepEqual(a, makeLoop(n, 5));
+    assert.notDeepEqual(a, makeLoop(n, 6));
+    let top = 0, sum = 0, step = 0, pieces = 0;
+    for (let i = 0; i < a.length; i++) { assert.ok(Number.isFinite(a[i])); top = Math.max(top, Math.abs(a[i]!)); sum += a[i]!; if (i) step = Math.max(step, Math.abs(a[i]! - a[i - 1]!)); }
+    assert.ok(top > 0.5 && top <= 0.95, n + ' ' + top);
+    assert.ok(Math.abs(sum / a.length) < 0.001, n);
+    assert.ok(Math.abs(a[0]! - a.at(-1)!) <= step, n + ' clicks at the seam');
+    for (const g = bakeLoop(n, 1); !g.next().done;) pieces++;
+    assert.ok(pieces >= 4, n + ' ' + pieces);
+  }
+});
+
+test('129. V5: cloth beats low and in gusts', () => {
+  for (const seed of [1, 5, 9]) {
+    const x = makeLoop('flap', seed);
+    assert.ok(shareOf(x, 40, 700) > 0.7, 'low: ' + shareOf(x, 40, 700));
+    const loud = outline(x), top = Math.max(...loud);
+    assert.ok(loud.filter((v) => v > top * 0.25).length > loud.length * 0.2 && loud.filter((v) => v < top * 0.08).length > loud.length * 0.1, 'gusts with pauses');
+  }
+  const [air, beat] = RECIPES_V5.ceremonial_flags.layers;
+  assert.ok(air!.filter.type === 'bandpass' && air!.filter.hz < 400 && beat!.loop === 'flap' && beat!.filter.type === 'bandpass' && beat!.filter.hz < 400);
+  assert.ok(air!.sway![1] >= 0.3, 'the wind swells');
+});
+
+test('130. V5: rings touch a flagpole now and then: high, short, metallic and far softer than the cloth', () => {
+  for (const seed of [1, 5, 9]) {
+    const x = makeLoop('halyard', seed);
+    const starts = groupsOf(x, 0.7);
+    assert.ok(starts.length >= 3 && starts.length <= 7, 'now and then: ' + starts.length);
+    for (const from of starts) {
+      const ping = x.slice(Math.floor((from + 0.01) * LOOP_RATE), Math.floor((from + 0.025) * LOOP_RATE));
+      assert.ok(shareOf(ping, 2100, 3000) > 0.5 && shareOf(ping, 40, 1800) < 0.05, 'high');
+      // A free bar has no harmonics: the second partial lies at 2.756 times the first.
+      const hz = Array.from({ length: 90 }, (_, i) => 2100 + i * 10).reduce((a, b) => (strengthAt(ping, b) > strengthAt(ping, a) ? b : a));
+      const [first, octave, second] = [strengthAt(ping, hz), strengthAt(ping, 2 * hz), strengthAt(ping, 2.756 * hz)];
+      assert.ok(second > first * 0.12 && second > octave * 4, 'metal: ' + [hz, first, octave, second].join());
+    }
+    assert.ok(outline(x).filter((v) => v < 0.03).length > 1100 * 0.5, 'long pauses');
+  }
+  const [, beat, ring] = RECIPES_V5.ceremonial_flags.layers;
+  assert.ok(ring!.loop === 'halyard' && ring!.gain > 0 && ring!.gain < beat!.gain * 0.25);
+});
+
+test('131. V5: dry leaves brush over the paving and crack: bright, in bursts, with pauses', () => {
+  const brush = makeLoop('leaves', 5), crack = makeLoop('crunch', 5);
+  assert.ok(shareOf(brush, 1500, 11500) > 0.8 && shareOf(crack, 1500, 11500) > 0.9, 'bright');
+  const loud = outline(brush), top = Math.max(...loud);
+  assert.ok(loud.filter((v) => v > top * 0.25).length > loud.length * 0.15 && loud.filter((v) => v < top * 0.05).length > loud.length * 0.15, 'groups with pauses');
+  const bursts = groupsOf(crack, 0.35);
+  assert.ok(bursts.length >= 4 && bursts.length <= 12, 'bursts: ' + bursts.length);
+  assert.ok(outline(crack).filter((v) => v < 0.02).length > 900 * 0.55, 'short');
+  const { layers } = RECIPES_V5.autumn_carpet;
+  assert.deepEqual(layers.map((l) => l.loop), ['pink', 'leaves', 'crunch']);
+  assert.ok(layers[0]!.filter.type === 'bandpass' && layers.every((l) => l.filter.hz >= 2000 && l.filter.type !== 'lowpass'));
+});
+
+test('132. V5: a taxi hums low and evenly, in multiples of half its 24 ignitions per second', () => {
+  const x = makeLoop('engine', 5);
+  assert.equal(TAXI_IDLE_HZ, 24);
+  assert.ok(shareOf(x, 40, 220) > 0.95, 'low: ' + shareOf(x, 40, 220));
+  for (const k of [2, 3, 4]) assert.ok(strengthAt(x, k * 24) > 10 * strengthAt(x, k * 24 + 6), k + ' times');
+  const loud = outline(x);
+  assert.ok(Math.min(...loud) > 0.1, 'it never stops');
+});
+
+test('133. V5: the radio of the taxi beeps and crackles three times in its loop, and is silent in between', () => {
+  for (const seed of [1, 5, 9]) {
+    const x = makeLoop('dispatch', seed);
+    const calls = groupsOf(x, 1.5);
+    assert.equal(calls.length, 3, calls.join());
+    for (let i = 1; i < calls.length; i++) assert.ok(calls[i]! - calls[i - 1]! > 3, 'intermittent');
+    const loud = outline(x);
+    assert.ok(loud.filter((v) => v < 0.005).length > loud.length * 0.75, 'mostly silent');
+    for (const from of calls) {
+      const part = (a: number, b: number): Float32Array => x.slice(Math.floor((from + a) * LOOP_RATE), Math.floor((from + b) * LOOP_RATE));
+      const beeps = part(0.05, 0.27);
+      assert.ok(shareOf(beeps, 1350, 1600) + shareOf(beeps, 1080, 1270) > 0.6, 'two beeps');
+      const noise = part(0.3, 0.55);
+      assert.ok(rms(noise) > 0.03 && Math.max(shareOf(noise, 1350, 1600), shareOf(noise, 1080, 1270)) < 0.3, 'then it crackles');
+    }
+  }
+  const [hum, radio] = RECIPES_V5.taxi_stands.layers;
+  assert.ok(hum!.loop === 'engine' && hum!.filter.type === 'lowpass' && hum!.filter.hz <= 300 && radio!.loop === 'dispatch' && radio!.gain < hum!.gain && radio!.gain > 0.05);
+});
+
+test('134. V5: no new bed can pass 0.95, no filter rings and no sweep reaches 0 Hz', () => {
+  for (const name of BEDS_V5) {
+    const r = RECIPES_V5[name];
+    const worst = r.level * r.layers.reduce((n, l) => n + 0.95 * l.gain * (1 + (l.sway?.[1] ?? 0)), 0);
+    assert.ok(worst > 0 && worst <= 0.95, name + ' ' + worst);
+    for (const l of r.layers) {
+      assert.ok(l.filter.q <= 1 && (l.sway?.[1] ?? 0) < 1 && (l.rate ?? 1) >= 0.5 && (l.rate ?? 1) <= 2, name);
+      assert.ok((l.sweep ?? []).reduce((n, [, depth]) => n + depth, 0) < l.filter.hz * 0.6, name);
+    }
+    assert.ok(r.far < r.near && !r.wide);
+  }
+});
+
+test('135. V5, offline: each kind of place is heard, soft, finite, without clipping and the same every time', async () => {
+  for (const p of SQUARES) {
+    const a = await heardV5(p, { seconds: 18 });
+    assert.ok(a.peak > 0.03 && a.peak < 0.4, p.key + ' peak ' + a.peak);
+    assert.ok(a.rms > 0.004 && a.rms < 0.05, p.key + ' rms ' + a.rms);
+    assert.ok(a.left.every((v) => Number.isFinite(v) && Math.abs(v) <= 1), p.key);
+    const b = await heardV5(p, { seconds: 4 });
+    assert.deepEqual(b.left, a.left.slice(0, b.left.length), p.key);
+  }
+});
+
+test('136. V5, offline: the samples get softer with the distance, lose their treble on the way and are exactly 0 beyond the radius', async () => {
+  for (const p of SQUARES) {
+    const [near, middle, far, out] = [await heardV5(p, { d: p.radius * 0.05 }), await heardV5(p, { d: p.radius * 0.5 }), await heardV5(p, { d: p.radius * 0.75 }), await heardV5(p, { d: p.radius * 1.01, seconds: 3 })];
+    assert.ok(near!.rms > middle!.rms * 1.5 && middle!.rms > far!.rms * 1.8 && far!.rms > 0, p.key + ' ' + [near, middle, far].map((q) => q!.rms).join());
+    assert.equal(out!.peak, 0, p.key);
+    assert.ok(shareOf(near!.left, 1200, 11500) > shareOf(far!.left, 1200, 11500) * 1.1, p.key + ' treble');
+  }
+});
+
+test('137. V5, offline: wet leaves are silent to the last sample, wet cloth is less than half as loud, and a taxi stays the same', async () => {
+  for (const [rain, wetness] of [[0.12, 0], [0, 0.4], [1, 1]] as const) assert.equal((await heardV5(CARPET, { rain, wetness, seconds: 4 })).peak, 0, rain + ' ' + wetness);
+  const [dry, wet] = [await heardV5(FLAGS), await heardV5(FLAGS, { rain: 1, wetness: 1 })];
+  assert.ok(Math.abs(wet!.rms / dry!.rms - 0.45) < 0.02, String(wet!.rms / dry!.rms));
+  const treble = (q: { left: number[] }): number => shareOf(q.left, 1500, 11500);
+  assert.ok(treble(wet!) < treble(dry!) * 0.6, 'dull: ' + treble(wet!) + ' after ' + treble(dry!));
+  const [day, storm, dawn] = [await heardV5(TAXI), await heardV5(TAXI, { rain: 1, wetness: 1 }), await heardV5(TAXI, { clock: 240 })];
+  assert.equal(storm!.rms, day!.rms);
+  assert.ok(Math.abs(dawn!.rms / day!.rms - TAXI_DAWN) < 0.03, String(dawn!.rms / day!.rms));
+});
+
+test('138. V5, offline: all sixteen beds, the bus and all ten single sounds at once at full level stay below 0.95', () => {
+  const a = new Speakers();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 7);
+  e.setVolumes(1, 1);
+  e.setOpen(true);
+  for (let k = 0; k < 450; k++) {
+    e.beginFrame();
+    for (const b of ENGINE_BEDS) e.setBed(b, 1, 0, 1, 1);
+    for (const n of ALL_SHOT_NAMES) { e.follow(n, 1, 0); e.shot(n, k % ALL_SHOTS[n].length, 1, 0); }
+    e.chime(k % 2, 1, 0);
+    a.pass(1 / 30);
+  }
+  assert.equal(e.beds, 16);
+  assert.ok(a.peak > 0.2 && a.peak <= 0.95, String(a.peak));
+  e.dispose();
+  assert.equal(a.alive.length, 0);
+});
+
+test('139. V5: the new places are heard from their side, and turn with the camera', () => game((w) => {
+  for (const { alone: q } of SQUARES) {
+    sky(w, RUSH);
+    w.camera.matrixWorld.elements[0] = 1;
+    w.to(q.x - 6, q.z);
+    w.run(3);
+    assert.ok(w.audio.pans.length === 1 && w.audio.pans[0]! > 0.5, q.id);
+    w.to(q.x + 6, q.z);
+    w.run(0.3);
+    assert.ok(w.audio.pans[0]! < -0.5, q.id);
+    w.camera.matrixWorld.elements[0] = -1;
+    w.run(0.3);
+    assert.ok(w.audio.pans[0]! > 0.5, q.id);
+    w.to(AWAY.x, AWAY.z);
+    w.run(1);
+  }
+}));
+
+test('140. V5: pause, menu, room, sliders at 0, hidden sound, car and radio work on the new places as on the old ones', () => game((w) => {
+  settings.set('master', 1);
+  settings.set('ambience', 1);
+  for (const { alone: q } of SQUARES) {
+    sky(w, RUSH);
+    w.to(q.x + 1, q.z);
+    w.run(3);
+    const now = (): number => { w.run(1.5); return w.audio.output; };
+    const free = now();
+    assert.ok(free > 0.02, q.id);
+    for (const key of ['master', 'ambience'] as const) {
+      settings.set(key, 0.5);
+      assert.ok(Math.abs(now() / free - 0.25) < 0.1, 'squared slider');
+      settings.set(key, 1);
+    }
+    w.me.vehicle = 9;
+    assert.ok(now() < free * 0.8);
+    w.me.vehicle = null;
+    radioState.set({ station: 1, onPhone: true });
+    assert.ok(now() < free * 0.5);
+    radioState.set({ station: 0, onPhone: false });
+    for (const screen of ['paused', 'title', 'map', 'credits']) { w.hud.screen = screen; silentWithin(w, screen); assert.equal(v5Of(w), 0); w.hud.screen = 'playing'; w.run(3); assert.ok(w.audio.output > 0); }
+    w.ground.surface = 'indoor';
+    silentWithin(w, 'indoor');
+    w.ground.surface = 'stone';
+    w.run(3);
+    for (const key of ['master', 'ambience'] as const) { settings.set(key, 0); silentWithin(w, key); settings.set(key, 1); w.run(3); }
+    assert.ok(w.audio.output > 0);
+  }
+}));
+
+test('141. V5: whoever stands at a stall, a tent or a truck hears it exactly as before, though flags, leaves or taxis are in reach', () => game((w) => {
+  assert.equal(YIELD_BELOW, 0.6);
+  let beside = 0;
+  for (const { spots, radius } of [...LIFE_PLACES, ...LIFE_PLACES_V4]) for (const q of spots) for (const p of SQUARES) {
+    const k = nearest(p.sites, q.x, q.z, p.radius);
+    if (k < 0) continue;
+    const share = falloff(Math.hypot(p.sites[k]!.x - q.x, p.sites[k]!.z - q.z), p.radius);
+    if (share > 0.6) continue;
+    beside++;
+    sky(w, RUSH);
+    w.to(q.x, q.z);
+    w.run(1);
+    assert.equal(w.stats[p.key], 0, p.key + ' at ' + q.id + ' ' + radius);
+  }
+  assert.ok(beside >= 5, String(beside));
+  // Also after hours: the tent of the cheering squad is silent at night, and the flags of 민주광장 are heard at their poles.
+  const row = at(FLAG_SPOTS, 'minju_square');
+  sky(w, DEEP_NIGHT);
+  w.to(CHEER.x, CHEER.z);
+  w.run(3);
+  assert.deepEqual([w.stats.beds, w.audio.output], [0, 0]);
+  w.to(row.x, row.z);
+  w.run(3);
+  assert.ok(w.stats.ceremonial_flags === 1 && w.audio.output > 0.02);
+  // On the way from one to the other there is no jump, and the flags only get softer.
+  let before = 1;
+  const steps = Math.ceil(Math.hypot(CHEER.x - row.x, CHEER.z - row.z) / 0.1);
+  for (let i = 0; i <= steps; i++) {
+    w.to(row.x + ((CHEER.x - row.x) * i) / steps, row.z + ((CHEER.z - row.z) * i) / steps);
+    w.step(0);
+    const v: number = w.stats.ceremonial_flags;
+    assert.ok(v <= before + 1e-12 && before - v < 0.05, i + ' ' + v);
+    before = v;
+  }
+  assert.equal(before, 0);
+}));
+
+test('142. V5: the closeness of older places is that of the closest one, and giving way is a smooth share', () => {
+  assert.equal(olderCloseness(AWAY.x, AWAY.z), 0);
+  for (const { spots, radius } of [...LIFE_PLACES, ...LIFE_PLACES_V4]) for (const q of spots) {
+    assert.equal(olderCloseness(q.x, q.z), 1, q.id);
+    assert.ok(olderCloseness(q.x + 3, q.z) >= falloff(3, radius) - 1e-9, q.id);
+  }
+  const q = FLAGS.alone, near = falloff(10, 28);
+  const share = (older: number): number => yieldTo(older, FLAG_SPOTS, 28, q.x + 10, q.z);
+  assert.deepEqual([share(0), share(near * 0.5), share(near)], [1, 1, 1]);
+  assert.ok(share(near / 0.8) > 0.45 && share(near / 0.8) < 0.55);
+  assert.equal(share(near / 0.59), 0);
+  assert.equal(yieldTo(0, FLAG_SPOTS, 28, AWAY.x, AWAY.z), 0);
+  for (const v of BROKEN) { assert.equal(olderCloseness(v, 0), 0); assert.equal(yieldTo(0.5, FLAG_SPOTS, 28, v, 0), 0); }
+});
+
+test('143. V5: broken numbers for rain, wetness, clock, place and time never throw, and are silent or count as dry', () => game((w) => {
+  for (const v of BROKEN) {
+    assert.deepEqual([flagStrength(v, 0), carpetStrength(v, 0), taxiStrength(v)], [0, 0, 0]);
+    assert.deepEqual([flagStrength(0, v), carpetStrength(0, v)], [1, 1], 'an unknown wetness counts as dry');
+    assert.ok(flagClarity(v, v) === 1);
+  }
+  assert.deepEqual([flagStrength(-5, -5), carpetStrength(-5, -5)], [1, 1]);
+  assert.ok(taxiStrength(-300) > 0 && taxiStrength(-300) <= 1);
+  assert.deepEqual([flagStrength(0, undefined as unknown as number), carpetStrength(0, undefined as unknown as number)], [1, 1]);
+  for (const { key, alone: q } of SQUARES) {
+    const fresh = (): void => { sky(w, RUSH); w.to(q.x + 1, q.z); w.run(3); assert.ok(w.stats[key] > 0.9 && w.audio.output > 0.02, key); };
+    fresh();
+    for (const v of BROKEN) {
+      w.env.rain = v;
+      w.run(1);
+      assert.deepEqual([w.stats[key], w.audio.output], [0, 0], key + ' rain ' + v);
+      fresh();
+      w.to(v, q.z);
+      w.camera.position.x = v;
+      w.run(1);
+      assert.deepEqual([w.stats[key], w.audio.output], [0, 0], key + ' place ' + v);
+      fresh();
+    }
+    for (const dt of [-1, -1e9, 0, 1e9, NaN, Infinity]) assert.doesNotThrow(() => { for (let i = 0; i < 5; i++) w.module.frame!.ui!({ frameDt: dt, alpha: 0, tick: i }); });
+    fresh();
+  }
+  w.env.clockMinutes = NaN;
+  w.run(1);
+  assert.deepEqual([w.stats.taxi_stands, w.audio.output], [0, 0]);
+}));
+
+test('144. V5: without Web Audio, with a device that fails and in bare Node the new places never throw', async () => {
+  for (const options of [{ createContext: () => null }, { createContext: () => { throw new Error('no device'); } }, { createContext: undefined }]) await game((w) => {
+    for (const { key, sites } of SQUARES) for (const q of sites) {
+      sky(w, RUSH);
+      w.to(q.x, q.z);
+      w.run(1, 0.1);
+      assert.equal(w.stats[key], 1, q.id);
+    }
+    assert.deepEqual([w.stats.state, w.stats.beds, w.audio.nodes.length], ['headless', 0, 0]);
+    w.module.reset!(1);
+    w.run(1);
+  }, options);
+});
+
+test('145. V5: a context that the browser holds back gets no node, no buffer and no value from the new places', () => game(async (w) => {
+  w.audio.held = true;
+  for (const { alone: q } of SQUARES) { sky(w, RUSH); w.to(q.x + 1, q.z); w.run(5); }
+  await Promise.resolve();
+  assert.equal(w.audio.nodes.length + w.audio.buffers + w.audio.writes, 0);
+  w.audio.held = false;
+  w.run(4);
+  assert.ok(w.audio.output > 0.02, 'starts as soon as it may');
+}));
+
+test('146. V5: 20 000 random frames at the new places with NaN, Infinity and negative numbers keep every AudioParam finite and in range', () => game((w) => {
+  const rng = numbers(97531);
+  const pick = <T>(q: readonly T[]): T => q[Math.floor(rng() * q.length)]!;
+  const odd = (v: number): number => (rng() < 0.03 ? pick([NaN, Infinity, -Infinity, -1e300, 1e300, -5, 1e9]) : v);
+  const env = w.env as unknown as Record<string, number>;
+  const seen: Record<BedNameV5, number> = { ceremonial_flags: 0, autumn_carpet: 0, taxi_stands: 0 };
+  let q: Spot = FLAGS.alone, most = 0;
+  for (let i = 0; i < 20000; i++) {
+    if (i % 500 === 0) { q = pick(SQUARES[(i / 500) % 3]!.sites); sky(w, rng() * 1440, rng() < 0.7 ? 0 : rng(), rng() < 0.7 ? 0 : rng()); }
+    if (i % 50 === 0) { w.to(q.x + rng() * 24 - 12, q.z + rng() * 24 - 12); w.hud.screen = rng() < 0.95 ? 'playing' : 'paused'; }
+    const keep = { me: { ...w.me.position }, env: { ...w.env } };
+    w.me.position.x = odd(w.me.position.x);
+    w.me.position.z = odd(w.me.position.z);
+    for (const k of ['night', 'rain', 'wetness', 'clockMinutes', 'timeScale']) env[k] = odd(env[k]!);
+    w.camera.matrixWorld.elements[0] = odd(1);
+    w.audio.pass(1 / 30);
+    w.module.frame!.ui!({ frameDt: odd(1 / 30), alpha: 0, tick: i });
+    for (const k of BEDS_V5) { assert.ok(w.stats[k] >= 0 && w.stats[k] <= 1, k + ' ' + w.stats[k]); if (w.stats[k] > 0) seen[k]++; }
+    most = Math.max(most, w.audio.alive.length);
+    Object.assign(w.me.position, keep.me);
+    Object.assign(w.env, keep.env);
+  }
+  assert.ok(Object.values(seen).every((n) => n > 1000), JSON.stringify(seen));
+  for (const v of w.audio.params) assert.ok(Number.isFinite(v.value), v.name);
+  assert.ok(most < 160, 'nodes do not pile up: ' + most);
+  const a = new FakeAudio();
+  a.state = 'running';
+  const e = new LifeSfxEngine(a.port, 1);
+  for (const v of BROKEN) for (const k of BEDS_V5) { e.beginFrame(); e.setBed(k, v, v, v, v); }
+  assert.equal(e.beds, 0);
+  assert.equal(a.alive.length, FIXED);
+  e.dispose();
+}));
+
+test('147. V5: once a new place is heard, no frame makes a node or a buffer or writes a value, and it costs no more memory than an old one', () => game((w) => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const e = { frameDt: 1e-6, alpha: 0, tick: 0 };
+  const ui = w.module.frame!.ui!;
+  const bytes = (q: Spot): number => {
+    sky(w, NOON);
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    for (let i = 0; i < 20000; i++) ui(e);
+    let least = Infinity;
+    for (let k = 0; k < 5; k++) {
+      gc();
+      const before = process.memoryUsage().heapUsed;
+      for (let i = 0; i < 1000; i++) ui(e);
+      least = Math.min(least, (process.memoryUsage().heapUsed - before) / 1000);
+    }
+    return least;
+  };
+  const old = bytes(PHOTO);
+  for (const { key, alone: q } of SQUARES) {
+    sky(w, NOON);
+    w.to(q.x + 1, q.z);
+    w.run(4);
+    // Pings, cracks and the radio are part of the loops, so this holds for all of the 90 seconds.
+    const before = [w.audio.nodes.length, w.audio.buffers, w.audio.writes, w.audio.alive.length];
+    w.run(90);
+    assert.deepEqual([w.audio.nodes.length, w.audio.buffers, w.audio.writes, w.audio.alive.length], before, key);
+    const n = bytes(q);
+    assert.ok(n < 2000 && n < old + 200, key + ' ' + n + ' bytes per frame, before ' + old);
+  }
+}));
+
+test('148. V5: loops are worked out one at a time, only where they are needed, and only once', () => game((w) => {
+  const visit = (p: Square, wetness = 0): number => {
+    const before = w.audio.buffers;
+    sky(w, RUSH, 0, wetness);
+    w.to(p.alone.x + 1, p.alone.z);
+    for (let i = 0; i < 150; i++) { const n = w.audio.buffers; w.step(); assert.ok(w.audio.buffers - n <= 1); }
+    return w.audio.buffers - before;
+  };
+  assert.equal(visit(CARPET, 1), 0, 'wet leaves need none');
+  assert.equal(visit(FLAGS), 3, 'brown, flap and halyard');
+  assert.equal(visit(CARPET), 3, 'pink, leaves and crunch');
+  assert.equal(visit(TAXI), 2, 'engine and dispatch');
+  assert.equal(visit(FLAGS) + visit(CARPET) + visit(TAXI), 0, 'each is made once');
+  assert.ok(w.audio.bytes < 7_000_000, 'memory: ' + w.audio.bytes);
+}));
+
+test('149. V5: dispose() and reset() in the middle of every new sound leave nothing behind, and can be repeated', () => withPage(async (_, on) => {
+  for (const { key, alone: q } of SQUARES) {
+    const w = world();
+    await w.module.init();
+    sky(w, RUSH);
+    w.to(q.x + 1, q.z);
+    w.run(3);
+    const stats = w.stats;
+    assert.ok(stats[key] > 0.9 && w.audio.alive.length > FIXED, key);
+    w.module.reset!(1);
+    w.module.reset!(1);
+    assert.deepEqual([w.audio.alive.length, stats[key]], [FIXED, 0], 'reset() ends it');
+    w.run(3);
+    assert.ok(w.audio.output > 0, 'and it comes back');
+    for (let i = 0; i < 3; i++) w.module.dispose();
+    assert.deepEqual([w.audio.alive.length, w.audio.closes, stats[key], stats.beds, stats.state], [0, 1, 0, 0, 'disposed'], key);
+    assert.ok(!('campusLifeSfxStats' in w.scene.userData));
+    assert.equal([...on.values()].reduce((n, h) => n + h.size, 0), 0);
+    for (const n of w.audio.nodes) {
+      assert.ok(n.outs.size === 0 && n.onended === null);
+      if (n.kind === 'source') assert.equal(n.buffer, null);
+      if (n.kind === 'source' || n.kind === 'oscillator') assert.ok(n.stopped >= 0);
+    }
+    const made = w.audio.nodes.length;
+    w.run(2);
+    assert.equal(w.audio.nodes.length, made, 'a disposed module does nothing');
+    w.audio.state = 'suspended';
+    await w.module.init();
+    w.run(3);
+    assert.ok(w.audio.output > 0, 'and it can start again');
+    w.module.dispose();
+    assert.equal(w.audio.alive.length, 0);
+  }
+}));
+
+test('150. V5: the thirteen older sounds keep their levels, also where a new one is heard with them', () => game((w) => {
+  const row = at(FLAG_SPOTS, 'hana_square'), view = VIEW_SITES[nearest(VIEW_SITES, row.x, row.z, VIEW_RADIUS_M)]!;
+  sky(w, NOON);
+  w.to(row.x, row.z);
+  w.run(4);
+  assert.equal(w.stats.calm, 1);
+  assert.ok(Math.abs(w.stats.wind - falloff(Math.hypot(view.x - row.x, view.z - row.z), VIEW_RADIUS_M)) < 1e-9, 'wind');
+  assert.ok(w.stats.ceremonial_flags === 1 && w.stats.beds >= 2, 'both are heard');
+  const tree = at(CARPET_SPOTS, 'aegi_maple'), pan = STALL_SITES[nearest(STALL_SITES, tree.x, tree.z, STALL_RADIUS_M)]!;
+  mood(w, EVENING, 1);
+  w.to(tree.x, tree.z);
+  w.run(4);
+  assert.ok(Math.abs(w.stats.stall - falloff(Math.hypot(pan.x - tree.x, pan.z - tree.z), STALL_RADIUS_M)) < 1e-9, 'stall');
+  assert.equal(w.stats.autumn_carpet, 1);
+}));
