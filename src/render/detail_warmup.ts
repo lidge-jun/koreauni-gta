@@ -97,6 +97,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['anam_drift_zones', always],
   ['anam_night_lanterns', always],
   ['anam_street_banners', always],
+  ['anam_street_murals', always],
   ['anam_rooftop_signs', always],
 ]);
 
