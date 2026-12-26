@@ -3,7 +3,8 @@
  *
  * deedsOf() sums up SaveV1.progress once, when a talk begins. openingOf() and storyOf() choose the words. dialogue.ts calls them only for
  * a context that carries deeds, so every older caller keeps the lines it had. Numbers and names come from the modules that own them.
- * The words of dialogue_campus_v3.ts join in only for a context that carries deedsV3, those of dialogue_campus_v4.ts only for deedsV4.
+ * The words of dialogue_campus_v3.ts join in only for a context that carries deedsV3, those of dialogue_campus_v4.ts only for deedsV4, and
+ * those of dialogue_campus_v5.ts only for deedsV5.
  */
 import type { Role } from '../../actors/npc_roles.ts';
 import type { SavePort } from '../../contracts/save.ts';
@@ -24,6 +25,7 @@ import { EVENT_COUNT } from '../dynamic_events/catalog.ts';
 import { ANAM_12_LANDMARKS, PHOTO_COMPLETE_TITLE as PHOTOGRAPHER, photoStampKey } from '../photo_challenge/catalog.ts';
 import { deedsV3Of, isLocalV3, linesV3For, NO_DEEDS_V3, praiseV3For } from './dialogue_campus_v3.ts';
 import { deedsV4Of, isLocalV4, linesV4For, NO_DEEDS_V4, praiseV4For } from './dialogue_campus_v4.ts';
+import { deedsV5Of, isLocalV5, linesV5For, NO_DEEDS_V5, praiseV5For } from './dialogue_campus_v5.ts';
 import { pickDet } from './types.ts';
 import type { CampusZone, DialogueContext, TimeBand } from './types.ts';
 
@@ -88,10 +90,15 @@ export function readTalkDeeds(save: Pick<SavePort, 'read'>): TalkDeeds {
   return { deeds: NO_DEEDS, deedsV3: NO_DEEDS_V3 };
 }
 
-/** The same with the fourth set. This is what a talk in the running game uses. */
-export type TalkDeedsV4 = Required<Pick<DialogueContext, 'deeds' | 'deedsV3' | 'deedsV4'>>;
-export const talkDeedsV4Of = (progress: unknown): TalkDeedsV4 => ({ ...talkDeedsOf(progress), deedsV4: deedsV4Of(progress) });
-/** All sets from a single look at a save. */
+/**
+ * The same with the fourth set. This is what a talk in the running game uses: npc_talk.ts puts the whole answer into the context of the talk.
+ * Real progress therefore brings the fifth set along. Without any the answer is what it always was.
+ */
+export type TalkDeedsV4 = Required<Pick<DialogueContext, 'deeds' | 'deedsV3' | 'deedsV4'>> & Pick<DialogueContext, 'deedsV5'>;
+export const talkDeedsV4Of = (progress: unknown): TalkDeedsV4 => (typeof progress === 'object' && progress !== null
+  ? talkDeedsV5Of(progress)
+  : { ...talkDeedsOf(progress), deedsV4: deedsV4Of(progress) });
+/** The first four sets from a single look at a save, and the fifth if the save can be read. */
 export function readTalkDeedsV4(save: Pick<SavePort, 'read'>): TalkDeedsV4 {
   try {
     const r = save.read();
@@ -99,6 +106,12 @@ export function readTalkDeedsV4(save: Pick<SavePort, 'read'>): TalkDeedsV4 {
   } catch { /* The same as no save. */ }
   return { deeds: NO_DEEDS, deedsV3: NO_DEEDS_V3, deedsV4: NO_DEEDS_V4 };
 }
+
+/** All five sets, whatever the progress looks like. */
+export type TalkDeedsV5 = Required<TalkDeedsV4>;
+export const talkDeedsV5Of = (progress: unknown): TalkDeedsV5 => ({ ...talkDeedsOf(progress), deedsV4: deedsV4Of(progress), deedsV5: deedsV5Of(progress) });
+/** All five sets from a single look at a save. */
+export const readTalkDeedsV5 = (save: Pick<SavePort, 'read'>): TalkDeedsV5 => ({ deedsV5: NO_DEEDS_V5, ...readTalkDeedsV4(save) });
 
 // ---- names and numbers
 
@@ -341,6 +354,7 @@ export function storyOf(ctx: DialogueContext, tips: readonly string[], rng: () =
   for (const l of linesFor(ctx)) (l.zone ?? l.bands ?? l.sky ? here : always).push(l.text);
   if (ctx.deedsV3) for (const l of linesV3For(ctx)) (isLocalV3(l) ? here : always).push(l.text);
   if (ctx.deedsV4) for (const l of linesV4For(ctx)) (isLocalV4(l) ? here : always).push(l.text);
+  if (ctx.deedsV5) for (const l of linesV5For(ctx)) (isLocalV5(l) ? here : always).push(l.text);
   return tell(here, [...always, ...tips], ctx.heard, rng);
 }
 
@@ -349,7 +363,8 @@ export function openingOf(ctx: DialogueContext, rng: () => number): string | nul
   const known = RECOGNITIONS.filter((r) => r.roles.includes(ctx.role) && ctx.deeds?.has(r.deed)).map((r) => r.text);
   if (ctx.deedsV3) known.push(...praiseV3For(ctx.role, ctx.deedsV3));
   if (ctx.deedsV4) known.push(...praiseV4For(ctx.role, ctx.deedsV4));
-  if (ctx.deedsV3 || ctx.deedsV4) {
+  if (ctx.deedsV5) known.push(...praiseV5For(ctx.role, ctx.deedsV5));
+  if (ctx.deedsV3 || ctx.deedsV4 || ctx.deedsV5) {
     if (known.length > 0 && ctx.heard && known.every((t) => ctx.heard!.has(t))) {
       if (rng() < AGAIN_SHARE) return recall(known, ctx.heard);
       known.length = 0;
