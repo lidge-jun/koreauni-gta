@@ -22,13 +22,20 @@ export type Stage = 'playing' | 'resting' | 'closed';
 export type CampusSpotV4 = 'night_lanterns' | 'sports_courts' | 'drift_zones' | 'v4_street_props';
 /** Id of the closest of them of every kind within reach of the person who speaks, or null. */
 export type NearSpotsV4 = Record<CampusSpotV4, string | null>;
+/** Places that the fifth set of lines talks about. */
+export type CampusSpotV5 =
+  | 'photo_frames' | 'street_murals' | 'autumn_carpet' | 'ceremonial_flags' | 'college_monoliths' | 'taxi_stands' | 'roof_signs' | 'smart_crosswalks' | 'plaza_props';
+/** Id of the closest of them of every kind within reach of the person who speaks, or null. */
+export type NearSpotsV5 = Record<CampusSpotV5, string | null>;
 /**
  * What the player has finished: panels, stages, shelters, three deliveries, three in a row, club booths, nine stars of the running club.
  * For the fourth set: some golden tigers or all of them, some stars of the drift zones or all of them, the whole quiz, the highest title of the codex.
+ * For the fifth set: some lost things or all of them, some rides of the taxi, three in a row, the title for ten, half of the codex or all of it.
  */
 export type FameId =
   | 'history_all' | 'busking_all' | 'cats_all' | 'courier' | 'courier_streak' | 'fair_all' | 'running_ace'
-  | 'tiger_found' | 'tiger_all' | 'drift_first' | 'drift_king' | 'quiz_full' | 'codex_top';
+  | 'tiger_found' | 'tiger_all' | 'drift_first' | 'drift_king' | 'quiz_full' | 'codex_top'
+  | 'lost_first' | 'lost_all' | 'taxi_first' | 'taxi_streak' | 'taxi_master' | 'codex_half' | 'codex_full';
 export type CampusFames = ReadonlySet<FameId>;
 
 /** What a line depends on, read once when somebody is about to speak. */
@@ -46,6 +53,7 @@ export interface BanterMoment {
   /** Left out: no place of campus life is near. */ readonly spots?: Readonly<NearSpots>;
   /** Left out: closed. */ readonly stage?: Stage;
   /** Left out: no place of the fourth set is near. */ readonly spotsV4?: Readonly<NearSpotsV4>;
+  /** Left out: no place of the fifth set is near. */ readonly spotsV5?: Readonly<NearSpotsV5>;
   /** Left out: nothing. */ readonly fames?: CampusFames;
 }
 
@@ -64,6 +72,7 @@ export interface BanterLine {
   /** Only beside a place of this kind, or beside those of its sites that are listed. */ readonly spot?: { readonly mark: CampusSpot; readonly sites?: readonly string[] };
   /** Only while the buskers play, or while they rest in the rain. */ readonly stage?: Exclude<Stage, 'closed'>;
   /** Only beside a place of the fourth set of this kind, or beside those of its sites that are listed. */ readonly spotV4?: { readonly mark: CampusSpotV4; readonly sites?: readonly string[] };
+  /** Only beside a place of the fifth set of this kind, or beside those of its sites that are listed. */ readonly spotV5?: { readonly mark: CampusSpotV5; readonly sites?: readonly string[] };
   /** Only about a player who has finished this. */ readonly fame?: FameId;
 }
 
@@ -96,5 +105,5 @@ export interface CampusBanterOptions {
   /** Keeps the logic and leaves the page alone. */ readonly headless?: boolean;
   readonly seed?: number;
   /** Seconds between two new bubbles. */ readonly gapS?: readonly [min: number, max: number];
-  /** 2: the lines of LINES. 3: those of LINES_V3 as well. 4: those of LINES_V4 on top, as in the game itself, which starts with createModule(). Left out: 2. */ readonly edition?: 2 | 3 | 4;
+  /** 2: the lines of LINES. 3: those of LINES_V3 as well. 4: those of LINES_V4 on top. 5: those of LINES_V5 too, as in the game itself, which starts with createModule(). Left out: 2. */ readonly edition?: 2 | 3 | 4 | 5;
 }
