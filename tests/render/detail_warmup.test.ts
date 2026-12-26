@@ -70,9 +70,9 @@ type Latest = keyof typeof LATEST_PARTS;
 const LATEST = Object.keys(LATEST_PARTS) as Latest[], LATEST_WHOLE = ['campus_terraces', 'anam_food_stalls', 'anam_speed_traps'] as const;
 /** Waves 14 to 16, by the names that were agreed for their groups, and those of them that are only shown whole. */
 const NEWEST = [
-  'anam_alley_craft', 'campus_viewpoints', 'campus_clocks', 'campus_quiz', 'campus_shuttle_travel', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'campus_photo_frames', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'ku_signature_props', 'anam_v4_props_b2', 'ku_plaza_props_b4', 'ku_hero_props', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_street_murals', 'anam_smart_crosswalks', 'anam_rooftop_signs', 'anam_taxi_dispatch', 'campus_autumn_carpet',
+  'anam_alley_craft', 'campus_viewpoints', 'campus_clocks', 'campus_quiz', 'campus_shuttle_travel', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'campus_photo_frames', 'ku_ceremonial_flags', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'ku_signature_props', 'anam_v4_props_b2', 'ku_plaza_props_b4', 'ku_hero_props', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_street_murals', 'anam_smart_crosswalks', 'anam_rooftop_signs', 'anam_taxi_dispatch', 'campus_autumn_carpet',
 ];
-const NEWEST_WHOLE = ['anam_smart_crosswalks', 'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'campus_photo_frames', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_rooftop_signs'];
+const NEWEST_WHOLE = ['anam_smart_crosswalks', 'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'campus_photo_frames', 'ku_ceremonial_flags', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_rooftop_signs'];
 const IDLE = { hidden: false, spentMs: 1, budgetMs: DETAIL_WARMUP_BUDGET_MS, busy: false };
 const COVERED = { hidden: true, spentMs: 0 };
 /** A frame of a computer that is never within the budget. */
@@ -392,7 +392,7 @@ test('only the same geometry with the same materials in the same order counts as
 // ---- Waves 14 to 16
 
 test('the Wave 14-20 groups wait behind the curtain, and those made of parts are shown whole', () => {
-  assert.equal(NEWEST.length, 29); assert.deepEqual([ALLEY, VIEWS, CLOCKS, QUIZ], NEWEST.slice(0, 4));
+  assert.equal(NEWEST.length, 30); assert.deepEqual([ALLEY, VIEWS, CLOCKS, QUIZ], NEWEST.slice(0, 4));
   for (const name of [...NEWEST, 'campus_shuttle_travel.rings', 'anam_delivery_express']) {
     const scene = new Scene(), root = group(name, scene), parts = ['a', 'b', 'c'].map((n) => mesh(name + '.' + n, root)), all = parts.map((m) => m.name), { state, warmup, frame } = warmer(), whole = NEWEST_WHOLE.includes(name);
     assert.equal(isDeferredDetailRoot(root), true, name); assert.deepEqual(collectDeferredDetailMeshes(scene).map((o) => o.name), all, name);
