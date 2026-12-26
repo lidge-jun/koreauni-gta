@@ -1,12 +1,13 @@
 import type { Services } from '../../contracts/loop.ts';
 import { cue } from '../../audio/cues.ts';
 import { photoChallengeOf } from '../../gameplay/photo_challenge/module.ts';
+import { cycleFocus, focusable, Press } from '../focus.ts';
 import { clock, won } from '../format.ts';
 import { ANAMCAR_FLEET, type AnamCarService } from './anamcar.ts';
 import { CampusPanel, type CampusHub } from './campus_hub.ts';
 import type { BoardCategory, EverytimeFeed, FeedPost } from './everytime.ts';
 import { FILTER_PRESETS, POSTCARD, TIME_PRESETS, vignetteStops, type FilterPresetId, type PhotoModeController, type TimePresetId } from './photo_mode.ts';
-import type { RadioWidget } from './radio_widget.ts';
+import type { RadioSnapshot, RadioWidget } from './radio_widget.ts';
 import { PHONE_APPS_CSS } from './styles.ts';
 
 export type PhoneTab = 'everytime' | 'anamcar' | 'photo' | 'radio' | 'campus';
@@ -68,6 +69,25 @@ export interface ViewDeps {
 
 const ETA_TOAST_DURATION_S = 4.6;
 const PHOTO_SAVED_DURATION_S = 2.6;
+/** How often the open 안암카 tab compares cooldown, balance, road and vehicle with what it shows. */
+const ANAMCAR_LIVE_INTERVAL_S = 0.25;
+/** Below this width the drawer has no room beside the phone. Its tabs lie under the phone and open a sheet. Same width as in styles.ts. */
+const COMPACT = '(max-width: 960px)';
+const BODY_ID = 'pa-panel';
+const tabId = (tab: PhoneTab): string => 'pa-tab-' + tab;
+/** Names a control, so that the focus finds it again after the page of a tab was rebuilt. */
+const keyed = <T extends HTMLElement>(node: T, key: string): T => {
+  node.dataset.paKey = key;
+  return node;
+};
+
+/** Parts of the radio tab that change. They stay in the page, so a drag on the slider is never cut off. */
+interface RadioPage {
+  readonly root: HTMLElement[];
+  readonly stations: string;
+  update(snap: RadioSnapshot): void;
+}
+
 /** How often the aim badge and the postcard caption follow the camera. */
 const PHOTO_LIVE_INTERVAL_S = 0.12;
 
@@ -83,9 +103,24 @@ export class PhoneAppsView {
   #boardFilter: '전체' | BoardCategory = '전체';
   #selectedPostId: number | null = null;
   #anamcarNotice: { text: string; error: boolean } | null = null;
+  #anamcarShown = '';
+  #anamcarLiveLeftS = 0;
+  /** Posts that were unread when the player came to look at them. They keep their mark until the feed is closed. */
+  readonly #fresh = new Set<number>();
+  /** Comments that were begun and not sent, by post. */
+  readonly #drafts = new Map<number, string>();
+  #radioPage: RadioPage | null = null;
+  /** On a narrow page: the sheet over the phone is open. */
+  #expanded = false;
+  readonly #press: Press;
+  #composing = false;
+  /** The page of the tab is out of date, but the player is pressing or composing in it. */
+  #stale = false;
 
   #etaToastPost: FeedPost | null = null;
   #etaToastLeftS = 0;
+  /** Whether the toasts had to stay away when they were drawn last. */
+  #toastsAway = false;
   #photoSavedLeftS = 0;
   #photoLiveLeftS = 0;
   #lastClock = '';
@@ -216,7 +251,14 @@ export class PhoneAppsView {
     drawerClose.append(svgIcon(ICON_PATHS.close));
     drawerClose.addEventListener('click', () => {
       cue('back');
+      if (this.#docked && this.#compact) {
+        this.#collapse();
+        return;
+      }
+      const docked = this.#docked;
       this.closeDrawer();
+      // Back into the game the way the phone itself returns to it. The browser may refuse, then a click on the view asks again.
+      if (docked) void Promise.resolve(this.#deps.canvas?.requestPointerLock?.()).catch(() => {});
     });
     head.append(titleWrap, drawerClose);
 
@@ -235,8 +277,9 @@ export class PhoneAppsView {
     for (const [id, label, iconKey] of tabSpecs) {
       const btn = el('button', 'pa-tab');
       btn.type = 'button';
+      btn.id = tabId(id);
       btn.setAttribute('role', 'tab');
-      btn.setAttribute('aria-selected', String(id === this.#activeTab));
+      btn.setAttribute('aria-controls', BODY_ID);
       btn.append(svgIcon(ICON_PATHS[iconKey]), el('span', undefined, label));
       if (id === 'everytime') btn.append(this.#tabFeedBadge);
       btn.addEventListener('click', () => {
@@ -248,6 +291,11 @@ export class PhoneAppsView {
     }
 
     this.#body = el('div', 'pa-body');
+    this.#body.id = BODY_ID;
+    this.#body.setAttribute('role', 'tabpanel');
+    this.#body.addEventListener('compositionstart', () => { this.#composing = true; });
+    this.#body.addEventListener('compositionend', () => { this.#composing = false; });
+    this.#press = new Press(this.#body);
     this.#drawer.append(head, tabs, this.#body);
 
     // 5. Photo Mode Studio HUD
@@ -295,6 +343,7 @@ export class PhoneAppsView {
     deps.host.append(this.root);
 
     this.#wireEvents();
+    this.#renderTabs();
     this.#renderBody();
     this.#renderPhotoHud();
     this.#renderToasts();
@@ -315,28 +364,86 @@ export class PhoneAppsView {
     this.#drawerOpen = true;
     this.#activeTab = tab;
     this.#selectedPostId = postId;
-    if (tab === 'everytime') this.#deps.feed.markAllRead();
+    this.#anamcarNotice = null;
+    this.#readFeed();
     if (typeof document !== 'undefined' && document.pointerLockElement) {
       try { document.exitPointerLock(); } catch { /* ignore */ }
     }
     this.#syncDrawerVisibility();
     this.#renderTabs();
     this.#renderBody();
+    this.#tabButtons.get(tab)?.focus?.({ preventScroll: true });
   }
 
   closeDrawer(): void {
+    const focused = this.#focusWithin(this.#drawer);
     this.#standaloneOpen = false;
     if (this.#deps.s.hud.screen === 'phone') {
       this.#deps.s.hud.screen = 'playing';
     }
     this.#drawerOpen = false;
+    this.#leave();
     this.#syncDrawerVisibility();
+    // The game looks around with the mouse only while its view has the focus.
+    if (focused) this.#deps.canvas?.focus({ preventScroll: true });
+  }
+
+  /** What belongs to one visit of the drawer ends with it. */
+  #leave(): void {
+    this.#fresh.clear();
+    this.#anamcarNotice = null;
+    this.#expanded = false;
+    this.#stale = false;
+  }
+
+  /** The drawer stands beside the phone, or on a narrow page below it. */
+  get #docked(): boolean {
+    return this.#deps.s.hud.screen === 'phone' && !this.#deps.photo.active;
+  }
+
+  get #compact(): boolean {
+    return typeof window !== 'undefined' && (window.matchMedia?.(COMPACT).matches ?? false);
+  }
+
+  /** The page of the tab can be seen, not only the row of tabs. */
+  get #bodyShown(): boolean {
+    return this.#drawerOpen && (this.#expanded || !this.#docked || !this.#compact);
+  }
+
+  /** The feed is being looked at: nothing in it counts as unread any more, and what was unread is marked in the list. */
+  #readFeed(): void {
+    if (this.#activeTab !== 'everytime' || !this.#bodyShown) return;
+    const { feed } = this.#deps;
+    for (const post of feed.posts) if (!post.read) this.#fresh.add(post.id);
+    feed.markAllRead();
+  }
+
+  /** Puts the sheet of a narrow page away, so that the phone can be used again. */
+  #collapse(): void {
+    const focused = this.#focusWithin(this.#drawer);
+    this.#leave();
+    this.#syncDrawerVisibility();
+    this.#renderTabs();
+    if (focused) this.#tabButtons.get(this.#activeTab)?.focus({ preventScroll: true });
+  }
+
+  #focusWithin(node: HTMLElement): boolean {
+    const now = document.activeElement ?? null;
+    return now !== null && node.contains(now);
   }
 
   selectTab(tab: PhoneTab): void {
+    if (tab !== this.#activeTab) {
+      this.#fresh.clear();
+      this.#anamcarNotice = null;
+    }
     this.#activeTab = tab;
     if (tab !== 'everytime') this.#selectedPostId = null;
-    if (tab === 'everytime') this.#deps.feed.markAllRead();
+    if (this.#docked && this.#compact) {
+      this.#expanded = true;
+      this.#syncDrawerVisibility();
+    }
+    this.#readFeed();
     this.#renderTabs();
     this.#renderBody();
   }
@@ -362,18 +469,21 @@ export class PhoneAppsView {
         this.#etaToastLeftS = ETA_TOAST_DURATION_S;
         this.#renderToasts();
       }
-      if (this.#drawerOpen && this.#activeTab === 'everytime') {
-        feed.markAllRead();
-      }
+      this.#readFeed();
     };
 
     feed.onChange = () => {
       this.#renderBadges();
-      if (this.#drawerOpen && this.#activeTab === 'everytime') this.#renderBody();
+      if (this.#etaToastPost && !feed.posts.includes(this.#etaToastPost)) {
+        this.#etaToastPost = null;
+        this.#etaToastLeftS = 0;
+        this.#renderToasts();
+      }
+      if (this.#drawerOpen && this.#activeTab === 'everytime') this.#refreshBody();
     };
 
     anamcar.onChange = () => {
-      if (this.#drawerOpen && this.#activeTab === 'anamcar') this.#renderBody();
+      if (this.#drawerOpen && this.#activeTab === 'anamcar') this.#refreshBody();
     };
 
     anamcar.onDispatched = (label, roadName) => {
@@ -382,7 +492,7 @@ export class PhoneAppsView {
 
     radio.onChange = () => {
       this.#renderToasts();
-      if (this.#drawerOpen && this.#activeTab === 'radio') this.#renderBody();
+      if (this.#drawerOpen && this.#activeTab === 'radio') this.#refreshBody();
     };
 
     photo.onStateChange = (active) => {
@@ -390,6 +500,7 @@ export class PhoneAppsView {
       if (active) {
         this.#standaloneOpen = false;
         this.#drawerOpen = false;
+        this.#leave();
         this.#etaToastLeftS = 0;
         this.#dock.classList.toggle('on', false);
         this.#syncDrawerVisibility();
@@ -406,7 +517,7 @@ export class PhoneAppsView {
       void this.#photoFlash.offsetWidth;
       this.#photoFlash.classList.add('on');
       this.#renderPhotoHud();
-      if (this.#drawerOpen && this.#activeTab === 'photo') this.#renderBody();
+      if (this.#drawerOpen && this.#activeTab === 'photo') this.#refreshBody();
     };
 
     photo.onChange = () => {
@@ -463,6 +574,7 @@ export class PhoneAppsView {
         return;
       }
 
+      if (this.#drawerOpen && this.#drawerKey(e)) return;
       if (isTypingTarget(e.target) || this.#isBlockedScreen()) return;
 
       if (e.code === 'Escape' && this.#standaloneOpen) {
@@ -555,6 +667,82 @@ export class PhoneAppsView {
     });
   }
 
+  /**
+   * Keys while something in the drawer has the focus. This listener is the first of the page, because phone_apps starts before ui.
+   * Returns whether the key was used up here.
+   */
+  #drawerKey(e: KeyboardEvent): boolean {
+    const target = e.target as HTMLElement | null;
+    if (!target || !this.#focusWithin(this.#drawer)) return false;
+    const mine = (): true => {
+      e.stopImmediatePropagation();
+      return true;
+    };
+    // Escape and Enter belong to the input method while it composes a syllable.
+    if (e.isComposing || e.keyCode === 229) return mine();
+
+    const typing = takesText(target);
+    if (e.code === 'Escape') {
+      // Held down it is one press, or it would run through every step at once.
+      if (e.repeat || this.#stepBack(typing)) {
+        e.preventDefault();
+        return mine();
+      }
+      return false;
+    }
+    if (e.code === 'Tab') {
+      // Beside the phone ui moves the focus, through both of them.
+      if (this.#docked) return false;
+      e.preventDefault();
+      cycleFocus(this.#drawer, e.shiftKey);
+      cue('move');
+      return mine();
+    }
+    if (typing) return mine();
+
+    const tabs = [...this.#tabButtons.keys()];
+    const at = tabs.findIndex((t) => this.#tabButtons.get(t) === target);
+    const to = at < 0 ? -1 : e.code === 'ArrowRight' ? (at + 1) % tabs.length : e.code === 'ArrowLeft' ? (at + tabs.length - 1) % tabs.length : e.code === 'Home' ? 0 : e.code === 'End' ? tabs.length - 1 : -1;
+    if (to >= 0) {
+      e.preventDefault();
+      cue('move');
+      this.selectTab(tabs[to]!);
+      this.#tabButtons.get(tabs[to]!)?.focus({ preventScroll: true });
+      return mine();
+    }
+    // Over the running game Space would jump and never press the button.
+    if ((e.code === 'Space' || e.code === 'Enter') && !this.#docked) return mine();
+    return false;
+  }
+
+  /** One step out: of the text field, of the post, of the sheet over the phone. False when only the drawer itself is left. */
+  #stepBack(typing: boolean): boolean {
+    if (typing) {
+      (this.#keyedNode('back') ?? this.#tabButtons.get(this.#activeTab))?.focus({ preventScroll: true });
+      return true;
+    }
+    if (this.#activeTab === 'everytime' && this.#selectedPostId !== null && this.#bodyShown) {
+      cue('back');
+      this.#showList();
+      return true;
+    }
+    if (this.#docked && this.#compact && this.#expanded) {
+      cue('back');
+      this.#collapse();
+      return true;
+    }
+    return false;
+  }
+
+  /** Back from a post to the list, with the focus on the post that was read. */
+  #showList(): void {
+    const id = this.#selectedPostId;
+    this.#selectedPostId = null;
+    this.#renderBody();
+    const post = this.#keyedNode('post:' + id);
+    post?.focus();
+  }
+
   frame(dt: number): void {
     const { s, photo } = this.#deps;
 
@@ -578,17 +766,29 @@ export class PhoneAppsView {
     }
 
     const blocked = this.#isBlockedScreen();
-    const phoneScreenOn = s.hud.screen === 'phone' && !photo.active;
+    // A map or a menu that opens while a toast is on the page would lie under it.
+    if ((blocked || photo.active) !== this.#toastsAway) this.#renderToasts();
+    const phoneScreenOn = this.#docked;
+    // The phone takes the drawer over, and closing the phone closes both.
+    if (phoneScreenOn) this.#standaloneOpen = false;
     const wantDrawer = !photo.active && (phoneScreenOn || (this.#standaloneOpen && s.hud.screen === 'playing' && !blocked));
     if (wantDrawer !== this.#drawerOpen) {
       this.#drawerOpen = wantDrawer;
-      if (!wantDrawer) this.#standaloneOpen = false;
-      if (wantDrawer && this.#activeTab === 'everytime') this.#deps.feed.markAllRead();
+      if (!wantDrawer) {
+        this.#standaloneOpen = false;
+        this.#leave();
+      }
       this.#syncDrawerVisibility();
-      if (wantDrawer) this.#renderBody();
+      if (wantDrawer) {
+        this.#readFeed();
+        this.#renderTabs();
+        this.#renderBody();
+      }
     } else if (wantDrawer) {
-      this.#drawer.classList.toggle('docked-beside', phoneScreenOn);
+      this.#syncDrawerVisibility();
+      if (this.#stale) this.#refreshBody();
       if (this.#activeTab === 'campus') this.#campusPanel?.frame(dt);
+      if (this.#activeTab === 'anamcar') this.#followAnamCar(dt);
     }
 
     const showDock = !photo.active && !this.#drawerOpen && s.hud.screen === 'playing' && !blocked;
@@ -599,9 +799,17 @@ export class PhoneAppsView {
   }
 
   #syncDrawerVisibility(): void {
-    const phoneScreenOn = this.#deps.s.hud.screen === 'phone' && !this.#deps.photo.active;
-    this.#drawer.classList.toggle('docked-beside', phoneScreenOn);
+    const docked = this.#docked;
+    this.#drawer.classList.toggle('docked-beside', docked);
+    this.#drawer.classList.toggle('expanded', this.#expanded);
     this.#drawer.classList.toggle('on', this.#drawerOpen);
+    if (this.#drawerOpen && this.#etaToastLeftS > 0) {
+      this.#etaToastLeftS = 0;
+      this.#renderToasts();
+    }
+    // src/ui/focus.ts takes the panel into the round of the phone.
+    if (docked) this.#drawer.dataset.beside = 'phone';
+    else delete this.#drawer.dataset.beside;
   }
 
   #renderBadges(): void {
@@ -615,13 +823,18 @@ export class PhoneAppsView {
 
   #renderTabs(): void {
     this.#drawer.dataset.tab = this.#activeTab;
+    this.#body.setAttribute('aria-labelledby', tabId(this.#activeTab));
     for (const [id, btn] of this.#tabButtons) {
-      btn.setAttribute('aria-selected', String(id === this.#activeTab));
+      const active = id === this.#activeTab;
+      btn.setAttribute('aria-selected', String(active));
+      // One stop for the Tab key. The arrow keys go from tab to tab.
+      btn.tabIndex = active ? 0 : -1;
     }
   }
 
   #renderToasts(): void {
     const blocked = this.#isBlockedScreen() || this.#deps.photo.active;
+    this.#toastsAway = blocked;
     const showEta = !blocked && !this.#drawerOpen && this.#etaToastLeftS > 0 && this.#etaToastPost !== null;
     if (showEta && this.#etaToastPost) {
       this.#etaToastTag.textContent = `에타 · ${this.#etaToastPost.board}`;
@@ -641,7 +854,40 @@ export class PhoneAppsView {
     this.#radioToast.classList.toggle('on', showRadio);
   }
 
-  #renderBody(): void {
+  #keyedNode(key: string): HTMLElement | null {
+    return focusable(this.#body).find((e) => e.dataset.paKey === key) ?? null;
+  }
+
+  /** Shows new data on the page that is open. The page stays as it is under a finger, a mouse button or an input method. */
+  #refreshBody(): void {
+    if (this.#press.held || this.#composing) {
+      this.#stale = true;
+      return;
+    }
+    this.#renderBody(true);
+  }
+
+  /** same: it is still the same page, so it keeps its place. The focus always stays on the control it was on. */
+  #renderBody(same = false): void {
+    this.#stale = false;
+    const now = (document.activeElement ?? null) as HTMLInputElement | null;
+    const held = now !== null && this.#body.contains(now) ? { key: now.dataset.paKey, text: takesText(now), from: takesText(now) ? now.selectionStart : null, to: takesText(now) ? now.selectionEnd : null } : null;
+    const top = same ? this.#body.scrollTop : 0;
+    if (this.#activeTab === 'radio' && this.#radioPage?.root[0]?.parentNode === this.#body && this.#radioPage.stations === this.#stationsOf(this.#deps.radio.snapshot())) {
+      this.#radioPage.update(this.#deps.radio.snapshot());
+      return;
+    }
+    this.#fillBody();
+    this.#body.scrollTop = top;
+    if (!held) return;
+    const again = (held.key ? this.#keyedNode(held.key) : null) ?? this.#keyedNode('back') ?? this.#tabButtons.get(this.#activeTab);
+    again?.focus({ preventScroll: true });
+    if (held.text && again?.dataset.paKey === held.key) (again as HTMLInputElement).setSelectionRange(held.from, held.to);
+  }
+
+  #fillBody(): void {
+    // A field that is taken away while it composes does not always say that it has ended.
+    this.#composing = false;
     this.#body.replaceChildren();
     if (this.#activeTab === 'everytime') this.#renderEverytime();
     else if (this.#activeTab === 'anamcar') this.#renderAnamCar();
@@ -664,7 +910,7 @@ export class PhoneAppsView {
     const filters: readonly ('전체' | BoardCategory)[] = ['전체', '실시간 제보', '캠퍼스 목격', '자유게시판', '교통·생활'];
     const filterRow = el('div', 'pa-filter-row');
     for (const f of filters) {
-      const chip = el('button', 'pa-chip', f);
+      const chip = keyed(el('button', 'pa-chip', f), 'chip:' + f);
       chip.type = 'button';
       chip.setAttribute('aria-pressed', String(this.#boardFilter === f));
       chip.addEventListener('click', () => {
@@ -676,10 +922,13 @@ export class PhoneAppsView {
     }
     this.#body.append(filterRow);
 
+    for (const id of this.#drafts.keys()) if (!feed.posts.some((p) => p.id === id)) this.#drafts.delete(id);
     const visible = this.#boardFilter === '전체' ? feed.posts : feed.posts.filter((p) => p.board === this.#boardFilter);
     if (visible.length === 0) {
       this.#body.append(
-        el('p', 'pa-empty', '아직 올라온 글이 없습니다. 안암로에서 운전하거나 소화전·피아노·활동을 즐기면 실시간으로 글이 올라옵니다.'),
+        el('p', 'pa-empty', feed.posts.length > 0
+          ? `'${this.#boardFilter}' 게시판에는 아직 글이 없습니다. '전체'를 누르면 다른 게시판의 글을 볼 수 있습니다.`
+          : '아직 올라온 글이 없습니다. 안암로에서 운전하거나 소화전·피아노·활동을 즐기면 실시간으로 글이 올라옵니다.'),
       );
       return;
     }
@@ -687,13 +936,13 @@ export class PhoneAppsView {
     const list = el('div', 'pa-post-list');
     for (const post of visible) {
       const card = el('article', 'pa-card pa-clickable');
-      const btn = el('button', 'pa-post-btn');
+      const btn = keyed(el('button', 'pa-post-btn'), 'post:' + post.id);
       btn.type = 'button';
 
       const meta = el('div', 'pa-post-meta');
       const metaLeft = el('span', 'pa-post-meta-left');
       metaLeft.append(el('span', 'pa-board-label', post.board), el('span', undefined, post.place));
-      if (!post.read) metaLeft.append(el('span', 'pa-new-mark', '새 글'));
+      if (!post.read || this.#fresh.has(post.id)) metaLeft.append(el('span', 'pa-new-mark', '새 글'));
       meta.append(metaLeft, el('span', undefined, post.at));
 
       const foot = el('div', 'pa-post-foot');
@@ -705,9 +954,11 @@ export class PhoneAppsView {
       btn.addEventListener('click', () => {
         cue('select');
         post.read = true;
+        this.#fresh.delete(post.id);
         this.#selectedPostId = post.id;
         this.#renderBadges();
         this.#renderBody();
+        this.#keyedNode('back')?.focus({ preventScroll: true });
       });
       card.append(btn);
       list.append(card);
@@ -717,14 +968,13 @@ export class PhoneAppsView {
 
   #renderPostDetail(post: FeedPost): void {
     const bar = el('div', 'pa-detail-bar');
-    const backBtn = el('button', 'pa-btn-sec', '목록으로');
+    const backBtn = keyed(el('button', 'pa-btn-sec', '목록으로'), 'back');
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
       cue('back');
-      this.#selectedPostId = null;
-      this.#renderBody();
+      this.#showList();
     });
-    const likeBtn = el('button', 'pa-btn-sec', `공감 ${post.likes}`);
+    const likeBtn = keyed(el('button', 'pa-btn-sec', `공감 ${post.likes}`), 'like');
     likeBtn.type = 'button';
     likeBtn.setAttribute('aria-pressed', String(post.liked));
     likeBtn.addEventListener('click', () => {
@@ -752,18 +1002,27 @@ export class PhoneAppsView {
     }
 
     const form = el('form', 'pa-comment-form');
-    const input = el('input', 'pa-input');
+    const input = keyed(el('input', 'pa-input'), 'comment');
     input.type = 'text';
+    input.setAttribute('aria-label', '익명 댓글');
+    input.autocomplete = 'off';
+    input.value = this.#drafts.get(post.id) ?? '';
+    input.addEventListener('input', () => {
+      if (input.value) this.#drafts.set(post.id, input.value);
+      else this.#drafts.delete(post.id);
+    });
     input.placeholder = '익명 댓글 남기기';
     input.maxLength = 140;
-    const submit = el('button', 'pa-btn-pri', '등록');
+    const submit = keyed(el('button', 'pa-btn-pri', '등록'), 'send');
     submit.type = 'submit';
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (this.#deps.feed.addUserComment(post.id, input.value)) {
-        cue('post');
-        input.value = '';
-      }
+      const text = input.value;
+      // The feed answers at once and rebuilds the page, which must not bring the sent text back.
+      this.#drafts.delete(post.id);
+      input.value = '';
+      if (this.#deps.feed.addUserComment(post.id, text)) cue('post');
+      else cue('error');
     });
     form.append(input, submit);
     card.append(comments, form);
@@ -773,6 +1032,7 @@ export class PhoneAppsView {
 
   #renderAnamCar(): void {
     const { anamcar } = this.#deps;
+    this.#anamcarShown = this.#anamcarState();
     const balance = anamcar.balance();
     const road = anamcar.previewNearestRoad();
 
@@ -788,9 +1048,10 @@ export class PhoneAppsView {
     strip.append(left, right);
     this.#body.append(strip);
 
-    if (this.#anamcarNotice) {
-      this.#body.append(el('div', `pa-status-msg${this.#anamcarNotice.error ? ' err' : ''}`, this.#anamcarNotice.text));
-    }
+    // Always there, so that an answer never moves the buttons away from under a second press.
+    const notice = el('div', `pa-status-msg${this.#anamcarNotice?.error ? ' err' : ''}`, this.#anamcarNotice?.text ?? '부른 차는 가장 가까운 도로에 도착합니다.');
+    notice.setAttribute('role', 'status');
+    this.#body.append(notice);
 
     // Emergency Repair Card
     const rep = anamcar.getRepairStatus();
@@ -802,7 +1063,7 @@ export class PhoneAppsView {
     );
     const meter = el('div', 'pa-meter');
     const fill = el('i', `pa-meter-fill${rep.damagePct >= 40 || rep.flipped ? ' warn' : ''}`);
-    fill.style.width = `${Math.max(0, 100 - rep.damagePct)}%`;
+    fill.style.width = rep.vehicleId ? `${Math.max(0, 100 - rep.damagePct)}%` : '0';
     meter.append(fill);
 
     const repFoot = el('div', 'pa-post-foot');
@@ -813,9 +1074,9 @@ export class PhoneAppsView {
         : rep.damagePct > 0
           ? `차체 내구도 ${100 - rep.damagePct}%`
           : '차체 상태 양호 (100%)';
-    const repBtn = el('button', 'pa-btn-sec', rep.needsRepair ? `긴급 수리 ${won(rep.cost)}` : '정상');
+    const repBtn = keyed(el('button', 'pa-btn-sec', rep.needsRepair ? `긴급 수리 ${won(rep.cost)}` : rep.vehicleId ? '정상' : '차량 없음'), 'repair');
     repBtn.type = 'button';
-    repBtn.disabled = !rep.needsRepair || balance < rep.cost;
+    this.#dim(repBtn, !rep.needsRepair || balance < rep.cost);
     repBtn.addEventListener('click', () => {
       const res = anamcar.repairCurrentVehicle();
       this.#anamcarNotice = { text: res.message, error: !res.ok };
@@ -836,9 +1097,10 @@ export class PhoneAppsView {
         el('p', undefined, item.summary),
         el('span', 'pa-fleet-spec', `최고 ${item.topSpeedKmh}km/h · ${won(item.cost)}`),
       );
-      const btn = el('button', 'pa-btn-pri', cd > 0 ? `${cd}초 대기` : '호출');
+      const btn = keyed(el('button', 'pa-btn-pri', cd > 0 ? `${cd}초 대기` : '호출'), 'call:' + item.archetype);
       btn.type = 'button';
-      btn.disabled = cd > 0 || balance < item.cost || !road;
+      btn.setAttribute('aria-label', `${item.name} ${cd > 0 ? `${cd}초 대기` : '호출'}`);
+      this.#dim(btn, cd > 0 || balance < item.cost || !road);
       btn.addEventListener('click', () => {
         const res = anamcar.callVehicle(item.archetype);
         this.#anamcarNotice = { text: res.message, error: !res.ok };
@@ -850,6 +1112,26 @@ export class PhoneAppsView {
     this.#body.append(fleet);
   }
 
+  /** A button that would be refused. It keeps the focus and can still be pressed, and then says why it does not work. */
+  #dim(button: HTMLButtonElement, off: boolean): void {
+    if (off) button.setAttribute('aria-disabled', 'true');
+  }
+
+  /** The tab stays open over the running game, so the countdown, the balance and the way to the road have to keep up. */
+  #followAnamCar(dt: number): void {
+    this.#anamcarLiveLeftS -= dt;
+    if (this.#anamcarLiveLeftS > 0) return;
+    this.#anamcarLiveLeftS = ANAMCAR_LIVE_INTERVAL_S;
+    if (this.#anamcarState() !== this.#anamcarShown) this.#refreshBody();
+  }
+
+  #anamcarState(): string {
+    const { anamcar } = this.#deps;
+    const road = anamcar.previewNearestRoad();
+    const { vehicleId, damagePct, flipped, inVehicle } = anamcar.getRepairStatus();
+    return [Math.ceil(anamcar.cooldownS), anamcar.balance(), road?.roadName, road?.distanceM, vehicleId, damagePct, flipped, inVehicle].join('|');
+  }
+
   #renderPhotoTab(): void {
     const { photo } = this.#deps;
     const hero = el('section', 'pa-card');
@@ -857,7 +1139,7 @@ export class PhoneAppsView {
       el('h3', 'pa-post-title', '안암 포토 스튜디오'),
       el('p', 'pa-post-body', '게임을 멈추고 카메라, 시간대, 필터를 골라 사진을 저장합니다. 엽서 프레임(F)을 켜면 장소와 시각이 적힌 엽서로 저장됩니다.'),
     );
-    const launchBtn = el('button', 'pa-btn-pri', '포토 모드 시작 (K)');
+    const launchBtn = keyed(el('button', 'pa-btn-pri', '포토 모드 시작 (K)'), 'launch');
     launchBtn.type = 'button';
     launchBtn.addEventListener('click', () => {
       photo.enter();
@@ -878,7 +1160,7 @@ export class PhoneAppsView {
       img.alt = `${shot.place}에서 찍은 사진`;
       const foot = el('figcaption', 'pa-shot-foot');
       foot.append(el('span', undefined, `${shot.place} · ${shot.at}`));
-      const dl = el('a', undefined, '저장');
+      const dl = keyed(el('a', undefined, '저장'), 'save:' + shot.url);
       dl.href = shot.url;
       dl.download = shot.filename;
       foot.append(dl);
@@ -888,14 +1170,27 @@ export class PhoneAppsView {
     this.#body.append(gallery);
   }
 
+  #stationsOf(snap: RadioSnapshot): string {
+    return snap.stations.map((st) => st.id).join();
+  }
+
   #renderRadioTab(): void {
+    const snap = this.#deps.radio.snapshot();
+    this.#radioPage = this.#buildRadioPage(snap);
+    this.#radioPage.update(snap);
+    this.#body.append(...this.#radioPage.root);
+  }
+
+  #buildRadioPage(snap: RadioSnapshot): RadioPage {
     const { radio } = this.#deps;
-    const snap = radio.snapshot();
 
     const nowCard = el('section', 'pa-card');
     const nowMeta = el('div', 'pa-post-meta');
-    nowMeta.append(el('span', 'pa-board-label', `${snap.frequency} · ${snap.stationName}`), el('span', undefined, snap.onPhone ? '이어폰 재생 중' : '차량 연동'));
-    nowCard.append(nowMeta, el('p', 'pa-post-body', snap.song));
+    const channel = el('span', 'pa-board-label');
+    const output = el('span');
+    const song = el('p', 'pa-post-body');
+    nowMeta.append(channel, output);
+    nowCard.append(nowMeta, song);
 
     const volRow = el('div', 'pa-slider-row');
     const volLabel = el('span', 'pa-post-meta', '볼륨');
@@ -904,36 +1199,31 @@ export class PhoneAppsView {
     slider.min = '0';
     slider.max = '100';
     slider.step = '5';
-    slider.value = String(snap.volumePct);
     slider.setAttribute('aria-label', '라디오 볼륨');
-    const volVal = el('span', 'pa-drawer-clock', `${snap.volumePct}%`);
+    const volVal = el('span', 'pa-drawer-clock');
     slider.addEventListener('input', () => {
-      const pct = Number(slider.value);
-      volVal.textContent = `${pct}%`;
-      radio.setVolume(pct / 100);
+      radio.setVolume(Number(slider.value) / 100);
     });
     volRow.append(volLabel, slider, volVal);
 
-    const phoneBtn = el('button', 'pa-btn-sec', snap.onPhone ? '휴대폰 라디오 끄기' : '걸으면서 라디오 듣기 (R)');
+    const phoneBtn = el('button', 'pa-btn-sec');
     phoneBtn.type = 'button';
-    phoneBtn.setAttribute('aria-pressed', String(snap.onPhone));
     phoneBtn.addEventListener('click', () => {
       radio.togglePhonePlayback();
     });
 
     nowCard.append(volRow, phoneBtn);
-    this.#body.append(nowCard);
 
     const list = el('div', 'pa-post-list');
     list.setAttribute('role', 'radiogroup');
     list.setAttribute('aria-label', '안암 FM 방송국');
 
+    const rows = new Map<number, HTMLButtonElement>();
     for (const st of snap.stations) {
       const btn = el('button', 'pa-station-row');
       btn.type = 'button';
       btn.setAttribute('role', 'radio');
-      const checked = snap.stationId === st.id && snap.onPhone;
-      btn.setAttribute('aria-checked', String(checked));
+      rows.set(st.id, btn);
       btn.append(el('span', 'pa-station-freq', st.frequency), el('strong', undefined, st.name), el('small', undefined, st.about));
       btn.addEventListener('click', () => {
         radio.selectStation(st.id);
@@ -944,14 +1234,27 @@ export class PhoneAppsView {
     const offBtn = el('button', 'pa-station-row');
     offBtn.type = 'button';
     offBtn.setAttribute('role', 'radio');
-    offBtn.setAttribute('aria-checked', String(!snap.onPhone && snap.stationId === 0));
     offBtn.append(el('span', 'pa-station-freq', 'OFF'), el('strong', undefined, '라디오 끄기'), el('small', undefined, '주행·도보 중 R 키로 빠르게 채널 전환'));
     offBtn.addEventListener('click', () => {
       radio.selectStation(0);
     });
     list.append(offBtn);
 
-    this.#body.append(list);
+    return {
+      root: [nowCard, list],
+      stations: this.#stationsOf(snap),
+      update(now) {
+        channel.textContent = `${now.frequency} · ${now.stationName}`;
+        output.textContent = now.onPhone ? '이어폰 재생 중' : '차량 연동';
+        song.textContent = now.song;
+        if (Number(slider.value) !== now.volumePct) slider.value = String(now.volumePct);
+        volVal.textContent = `${now.volumePct}%`;
+        phoneBtn.textContent = now.onPhone ? '휴대폰 라디오 끄기' : '걸으면서 라디오 듣기 (R)';
+        phoneBtn.setAttribute('aria-pressed', String(now.onPhone));
+        for (const [id, row] of rows) row.setAttribute('aria-checked', String(now.stationId === id && now.onPhone));
+        offBtn.setAttribute('aria-checked', String(!now.onPhone && now.stationId === 0));
+      },
+    };
   }
 
   #renderCampusTab(): void {
@@ -1079,7 +1382,12 @@ export class PhoneAppsView {
 
   dispose(): void {
     for (const off of this.#off.splice(0)) off();
-    const { photo } = this.#deps;
+    const { photo, feed, anamcar, radio } = this.#deps;
+    feed.onPublish = () => {};
+    feed.onChange = () => {};
+    anamcar.onChange = () => {};
+    anamcar.onDispatched = () => {};
+    radio.onChange = () => {};
     photo.onStateChange = () => {};
     photo.onCapture = () => {};
     photo.onChange = () => {};

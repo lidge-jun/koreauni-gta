@@ -37,16 +37,22 @@ export function viewOf(c: PerspectiveCamera): ViewInput {
 export function createSimModule(o: SimOptions = {}): ModuleFactory {
   return (s): GameModule => {
     let bridge: SimBridge | null = null;
+    /** Counts starts and stops: a start that was overtaken while it loaded does not go on. */
+    let turn = 0;
+    const stop = (): void => { turn++; bridge?.dispose(); bridge = null; };
     return {
       name: 'sim',
       async init() {
+        stop();
+        const mine = turn;
         const [wasm, nav] = await Promise.all([loadSimWasm(o.wasm), loadNav(o.navUrl ?? new URL('data/nav.bin', document.baseURI).href)]);
+        if (mine !== turn) return;
         bridge = createSimBridge(wasm, nav, (o.seed ?? 1) >>> 0, s);
         s.sim = bridge;
       },
       tick: { sim: (c) => bridge?.step(c.tick, viewOf(s.camera), s.environment.rain) },
       reset: (seed) => bridge?.reset(seed),
-      dispose() { bridge?.dispose(); bridge = null; },
+      dispose: stop,
     };
   };
 }

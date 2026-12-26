@@ -15,7 +15,7 @@
  "fail": { "downed": "면접관이 쓰러졌습니다. 압박 면접이었습니다.", "caught": "진짜 면접관이 왔습니다. 구 조교였습니다." },
  "cast": {
   "a": { "type": "studentC", "name": "면접 연습생", "at": [-5,-395], "brave": true },
-  "b": { "type": "drone", "name": "날아간 자소서", "at": [-32,-379], "brave": true, "solid": false, "later": true }
+  "b": { "type": "drone", "name": "날아간 자소서", "at": [-33,-379], "brave": true, "solid": false, "later": true }
  },
  "steps": [
   {

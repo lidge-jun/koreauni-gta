@@ -11,15 +11,31 @@ export function neighbour(from: Box, boxes: readonly Box[], dir: Direction): num
   });
   return best;
 }
-const SELECTOR = 'button:not(:disabled),input:not(:disabled),a[href],[tabindex="0"]';
-export const focusable = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(SELECTOR)].filter((e) => e.offsetParent !== null);
+const SELECTOR = ['button:not(:disabled)', 'input:not(:disabled)', 'a[href]', '[tabindex="0"]'].map((q) => `${q}:not([tabindex="-1"])`).join();
+export const focusable = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(SELECTOR)].filter((e) => e.offsetParent !== null && e.checkVisibility({ visibilityProperty: true }));
+/** A layer with data-layer="x" shares the keyboard with every shown panel that has data-beside="x", wherever it is in the page. */
+const ring = (root: Element): HTMLElement[] => { const name = (root as HTMLElement).dataset.layer; return [root, ...(name ? document.querySelectorAll(`[data-beside="${name}"]`) : [])].flatMap(focusable); };
+/**
+ * Whether a pointer that went down inside an element is still down. A list that is rebuilt between press and release loses the click,
+ * because the button that was pressed is gone, so rebuilding waits for the release.
+ */
+export class Press {
+  held = false;
+  constructor(el: HTMLElement) {
+    el.addEventListener('pointerdown', () => {
+      if (this.held) return; this.held = true; const events = ['pointerup', 'pointercancel', 'blur'] as const;
+      // Losing the focus of an element passes the window as well. Only the window itself going to the back counts.
+      const release = (e: Event): void => { if (e.type === 'blur' && e.target !== window) return; this.held = false; for (const k of events) window.removeEventListener(k, release, true); }; for (const k of events) window.addEventListener(k, release, true);
+    });
+  }
+}
 export function moveFocus(root: Element, dir: Direction): boolean {
-  const list = focusable(root), now = document.activeElement as HTMLElement | null; if (!list.length) return false;
+  const list = ring(root), now = document.activeElement as HTMLElement | null; if (!list.length) return false;
   if (!now || !list.includes(now)) { list[0].focus(); return true; }
   const box = (e: HTMLElement): Box => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, others = list.filter((e) => e !== now), k = neighbour(box(now), others.map(box), dir);
   if (k < 0) return false; others[k].focus(); others[k].scrollIntoView({ block: 'nearest' }); return true;
 }
-export function cycleFocus(root: Element, back: boolean): void { const list = focusable(root); if (!list.length) return; const i = list.indexOf(document.activeElement as HTMLElement); list[(i + (back ? -1 : 1) + list.length) % list.length].focus(); }
+export function cycleFocus(root: Element, back: boolean): void { const list = ring(root); if (!list.length) return; const i = list.indexOf(document.activeElement as HTMLElement); list[i < 0 ? (back ? list.length - 1 : 0) : (i + (back ? -1 : 1) + list.length) % list.length].focus(); }
 
 /** Menu buttons of a standard gamepad. Held directions repeat. */
 export class PadMenu {

@@ -40,6 +40,8 @@ const TAU = Math.PI * 2;
 export const wrap = (a: number): number => { const d = a % TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
 /** A larger step within one tick is a teleport and is not smeared over the frame, metres. */
 const TELEPORT = 4;
+/** Nothing in town turns faster, rad/s. What seems to was set down facing another way. */
+const TURN_MOST = 15;
 /** Seconds until 63 % of a hand-over jump is gone. */
 const HANDOVER_S = 0.09;
 const hash = (n: number): number => { let h = Math.imul(n ^ (n >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -74,6 +76,8 @@ export class Agents {
   private readonly pool: Visual[] = [];
   private readonly pose: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, roll: 0 };
   private stamp = 0;
+  /** The visual that take() has just returned did not get to its place by moving. */
+  private cut = false;
   /** Whole-number views of the buffers; the simulation swaps two of them every tick. */
   private readonly views = new Map<Float32Array, Uint32Array>();
 
@@ -90,6 +94,7 @@ export class Agents {
       const free = (flags & AgentFlag.Physics) === 0 && (e === null || e.authority === 'sim');
       if (free ? !readAgent(prevF32, currF32, prevIds, currU32, slot, alpha, this.pose) : !entities.renderPose(id, alpha, this.pose)) continue;
       const v = this.take(id, currU32[o + AgentWord.archetype]! & 0xffff, currU32[o + AgentWord.archetype]! >>> 16, free, dt);
+      if (!v) continue;
       v.flags = flags; v.behaviour = currU32[o + AgentWord.state]! & 0xff; v.downedS = e?.downedS ?? 0;
       if (free) this.motion(v, currF32[o + AgentWord.vx]!, currF32[o + AgentWord.vz]!, dt); else this.motion(v, e!.velocity.x, e!.velocity.z, dt);
     }
@@ -98,14 +103,17 @@ export class Agents {
       const index = INDEX_BY_KEY.get(e.archetype);
       if (index === undefined || !entities.renderPose(e.id, alpha, this.pose)) continue;
       const v = this.take(e.id, index, e.id & 0xffff, false, dt);
+      if (!v) continue;
       v.flags = AgentFlag.Active | (e.downedS > 0 ? AgentFlag.Downed : 0) | (e.authority === 'physics' ? AgentFlag.Physics : 0); v.behaviour = 0; v.downedS = e.downedS;
       this.motion(v, e.velocity.x, e.velocity.z, dt);
     }
     if (this.byId.size !== this.count) for (const [id, v] of this.byId) if (v.stamp !== this.stamp) { this.byId.delete(id); this.onLeave(v); v.id = NO_ENTITY; this.pool.push(v); }
   }
 
-  private take(id: EntityId, archetype: number, colour: number, fromSim: boolean, dt: number): Visual {
-    const p = this.pose, at = p.position; let v = this.byId.get(id);
+  /** Null for something new without a place yet. */
+  private take(id: EntityId, archetype: number, colour: number, fromSim: boolean, dt: number): Visual | null {
+    const p = this.pose, at = p.position, sound = Number.isFinite(at.x + at.y + at.z + p.yaw + p.pitch + p.roll); let v = this.byId.get(id);
+    this.cut = v === undefined || !sound; if (v === undefined && !sound) return null;
     if (v === undefined) {
       v = this.pool.pop() ?? blank();
       v.id = id; v.kind = kindOf(id); v.archetype = archetype; v.key = KEY_BY_INDEX[archetype] ?? ''; v.seed = hash(id ^ (colour << 7)); v.seed2 = hash((id * 31) ^ colour);
@@ -115,6 +123,7 @@ export class Agents {
       return v;
     }
     v.px = v.x; v.py = v.y; v.pz = v.z; v.pyaw = v.yaw; v.ppitch = v.pitch; v.proll = v.roll; v.age += dt;
+    if (!sound) { v.moved = 0; v.stamp = this.stamp; this.list[this.count++] = v; return v; }
     if (v.fromSim !== fromSim) {
       // The new owner may put it a few centimetres elsewhere: keep the picture where it was and let the difference fade.
       v.fromSim = fromSim; v.ex = v.x + v.vx * dt - at.x; v.ey = v.y - at.y; v.ez = v.z + v.vz * dt - at.z; v.eyaw = wrap(v.yaw - p.yaw);
@@ -123,13 +132,17 @@ export class Agents {
     const k = Math.exp(-dt / HANDOVER_S); v.ex *= k; v.ey *= k; v.ez *= k; v.eyaw *= k;
     v.x = at.x + v.ex; v.y = at.y + v.ey; v.z = at.z + v.ez; v.yaw = p.yaw + v.eyaw; v.pitch = p.pitch; v.roll = p.roll;
     const dx = v.x - v.px, dz = v.z - v.pz; v.moved = -dx * Math.sin(v.yaw) - dz * Math.cos(v.yaw);
-    if (Math.abs(dx) + Math.abs(v.y - v.py) + Math.abs(dz) > TELEPORT) { v.px = v.x; v.py = v.y; v.pz = v.z; v.pyaw = v.yaw; v.moved = 0; }
+    // Several ticks lie between two pictures of a slow machine. What the last speed explains is no teleport.
+    if (Math.abs(dx) + Math.abs(v.y - v.py) + Math.abs(dz) > TELEPORT + (Math.abs(v.vx) + Math.abs(v.vz)) * dt) { v.px = v.x; v.py = v.y; v.pz = v.z; v.pyaw = v.yaw; v.ppitch = v.pitch; v.proll = v.roll; v.moved = 0; this.cut = true; }
     v.stamp = this.stamp; this.list[this.count++] = v;
     return v;
   }
   private motion(v: Visual, vx: number, vz: number, dt: number): void {
+    if (!Number.isFinite(vx + vz)) { vx = v.vx; vz = v.vz; }
     const ahead = -vx * Math.sin(v.yaw) - vz * Math.cos(v.yaw);
-    if (dt > 0) { const k = 1 - Math.exp(-dt / 0.12); v.accel += (Math.max(-15, Math.min(15, (ahead - v.ahead) / dt)) - v.accel) * k; v.turn += (wrap(v.yaw - v.pyaw) / dt - v.turn) * k; }
+    // A jump has no speed: whoever has just appeared or was set down elsewhere begins upright.
+    if (this.cut) v.accel = v.turn = 0;
+    else if (dt > 0) { const k = 1 - Math.exp(-dt / 0.12); v.accel += (Math.max(-15, Math.min(15, (ahead - v.ahead) / dt)) - v.accel) * k; v.turn += (Math.max(-TURN_MOST, Math.min(TURN_MOST, wrap(v.yaw - v.pyaw) / dt)) - v.turn) * k; }
     v.ahead = ahead; v.vx = vx; v.vz = vz; v.speed = Math.hypot(vx, vz);
   }
   clear(): void { for (const v of this.byId.values()) { this.onLeave(v); this.pool.push(v); } this.byId.clear(); this.count = 0; }

@@ -60,6 +60,8 @@ export interface RepairResult {
 }
 
 const FLIP_RAD = 0.65;
+/** Seconds between two looks for vehicles that have left the game. */
+const FORGET_S = 10;
 
 /** Finds a clear roadside spawn point on the nearest road to origin. */
 export function findDispatchSpot(s: Services, origin: Vec3): DispatchSpot | null {
@@ -126,6 +128,9 @@ export class AnamCarService {
   readonly #off: (() => void)[] = [];
   readonly #damage = new Map<EntityId, number>();
   #activeVehicleId: EntityId | null = null;
+  /** Every called car that is still in the game. More than one only while the player sits in an older one. */
+  readonly #called = new Set<EntityId>();
+  #forgetInS = FORGET_S;
   #cooldownS = 0;
   /** Reconciles spent amounts if gameplay overwrites s.hud.money without listening to money.changed. */
   #unreconciledSpent = 0;
@@ -182,6 +187,11 @@ export class AnamCarService {
         this.#unreconciledSpent += cost;
       }
     }
+    this.#forgetInS -= dt;
+    if (this.#forgetInS <= 0) {
+      this.#forgetInS = FORGET_S;
+      for (const id of this.#damage.keys()) if (this.#s.entities.get(id) === null) this.#damage.delete(id);
+    }
     if (this.#cooldownS > 0) {
       this.#cooldownS = Math.max(0, this.#cooldownS - dt);
       if (this.#cooldownS === 0) this.onChange();
@@ -196,10 +206,11 @@ export class AnamCarService {
     if (cost <= 0) return true;
     const avail = this.balance();
     if (avail < cost) return false;
-    const next = Math.max(0, avail - cost);
+    // hud.money still contains what gameplay has put back, so only this cost comes off it. balance() takes off the rest.
+    const next = this.#s.hud.money - cost;
     this.#s.hud.money = next;
     this.#pendingCheck = { expected: next, cost };
-    this.#s.events.emit('money.changed', { delta: -cost, balance: next, reason });
+    this.#s.events.emit('money.changed', { delta: -cost, balance: avail - cost, reason });
     return true;
   }
 
@@ -232,15 +243,8 @@ export class AnamCarService {
       return { ok: false, vehicleId: null, archetype, roadName: null, distanceM: 0, cost: option.cost, message: '근처에 배차할 수 있는 차도를 찾지 못했습니다.' };
     }
 
-    // Despawn previous unoccupied AnamCar vehicle so called cars never accumulate.
-    if (this.#activeVehicleId !== null && me.vehicle !== this.#activeVehicleId) {
-      if (this.#s.entities.get(this.#activeVehicleId)) {
-        this.#s.physics.remove(this.#activeVehicleId);
-        this.#s.entities.despawn(this.#activeVehicleId);
-      }
-      this.#damage.delete(this.#activeVehicleId);
-      this.#activeVehicleId = null;
-    }
+    // Despawn previous unoccupied AnamCar vehicles so called cars never accumulate.
+    this.#sendAway(me.vehicle);
 
     const id = this.#s.entities.spawn(EntityKind.Vehicle, {
       authority: 'physics',
@@ -253,6 +257,7 @@ export class AnamCarService {
     });
     this.#s.physics.createVehicle(id, archetype, spot.position, spot.yaw);
     this.#activeVehicleId = id;
+    this.#called.add(id);
     this.#damage.set(id, 0);
     this.#cooldownS = DISPATCH_COOLDOWN_S;
 
@@ -270,6 +275,20 @@ export class AnamCarService {
       cost: option.cost,
       message: `${spot.roadName} ${spot.distanceM}m 앞 도로에 ${option.name} 도착`,
     };
+  }
+
+  /** Takes every called car out of the game except the one the player sits in. */
+  #sendAway(seat: EntityId | null): void {
+    for (const id of this.#called) {
+      if (id === seat) continue;
+      if (this.#s.entities.get(id)) {
+        this.#s.physics.remove(id);
+        this.#s.entities.despawn(id);
+      }
+      this.#damage.delete(id);
+      this.#called.delete(id);
+      if (id === this.#activeVehicleId) this.#activeVehicleId = null;
+    }
   }
 
   #findRepairTarget(): { vehicle: Readonly<EntityState>; inVehicle: boolean } | null {
@@ -372,19 +391,15 @@ export class AnamCarService {
     this.#unreconciledSpent = 0;
     this.#pendingCheck = null;
     this.#damage.clear();
+    this.#called.clear();
     this.#activeVehicleId = null;
     this.onChange();
   }
 
   dispose(): void {
     for (const off of this.#off.splice(0)) off();
-    if (this.#activeVehicleId !== null && this.#s.entities.get(this.#activeVehicleId)) {
-      const me = this.#s.entities.get(this.#s.entities.playerId);
-      if (me?.vehicle !== this.#activeVehicleId) {
-        this.#s.physics.remove(this.#activeVehicleId);
-        this.#s.entities.despawn(this.#activeVehicleId);
-      }
-    }
+    this.#sendAway(this.#s.entities.get(this.#s.entities.playerId)?.vehicle ?? null);
+    this.#called.clear();
     this.#activeVehicleId = null;
     this.#damage.clear();
   }

@@ -24,7 +24,7 @@
    "objective": "소리 녹음기 세 개 되찾기",
    "hint": "뛰면 뛰어오고, 걸으면 걸어오고, 웅크리면 멈춥니다",
    "enter": [{"remove": ["ghost"]},{"spawn": ["ghost"]},{"clock": "23:40"}],
-   "rules": [{"type": "collect", "items": [[-200,-128],[-194,-146],[-186,-168]], "label": "녹음기", "count": "n", "r": 2.2}],
+   "rules": [{"type": "collect", "items": [[-200,-129],[-194,-146],[-186,-168]], "label": "녹음기", "count": "n", "r": 2.2}],
    "on": [
     { "when": {"all": [{"after": 3},{"speed": {"atLeast": 5.6}}]}, "do": [{"walk": {"who": "ghost", "to": "player", "speed": 7.8}}], "again": 0.7 },
     { "when": {"all": [{"after": 3},{"speed": {"atLeast": 2.6, "atMost": 5.6}}]}, "do": [{"walk": {"who": "ghost", "to": "player", "speed": 3.9}}], "again": 0.7 },

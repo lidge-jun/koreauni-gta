@@ -13,7 +13,7 @@
  "reward": { "money": 9000, "credits": 1, "flags": ["ice-star"] },
  "medal": { "by": "time", "better": "low", "gold": 300, "unit": "초" },
  "vars": { "n": 0, "h": 0 },
- "places": { "hill": [-498,37], "mid": [-606,-148], "rink": [-693,-523] },
+ "places": { "hill": [-498,37], "mid": [-606,-148], "rink": [-694,-523] },
  "cast": {
   "bus": { "type": "shuttle", "at": [-374,212], "yaw": 1.15 },
   "su": { "type": "studentB", "name": "모수진", "at": [-374,208], "brave": true },

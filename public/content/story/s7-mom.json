@@ -13,7 +13,7 @@
  "fail": { "lost": "엄마가 혼자 구경하다가 인기인이 됐습니다.", "downed": "엄마가 업었습니다. 스무 해 만에요.", "caught": "엄마 앞에서 상담을 받았습니다. 엄마도 같이 들었습니다." },
  "cast": {
   "m": { "type": "resident", "name": "엄마", "at": [-8,-229], "brave": true },
-  "a": { "type": "studentA", "name": "목소리 큰 친구", "at": [-20,-165], "brave": true, "patrol": [[-20,-165],[-6,-180]], "speed": 1 },
+  "a": { "type": "studentA", "name": "목소리 큰 친구", "at": [-20,-165], "brave": true, "patrol": [[-20,-165],[-7,-181]], "speed": 1 },
   "b": { "type": "studentC", "name": "지나가던 후배", "at": [-60,-120], "brave": true },
   "gu": { "type": "assistant", "name": "구 조교", "at": [-94,-57], "brave": true }
  },
@@ -34,7 +34,7 @@
    "id": "one",
    "objective": "목소리 큰 친구를 피해 광장으로",
    "checkpoint": true,
-   "to": [-49,-131],
+   "to": [-49,-130],
    "hint": "너무 앞서가면 놓칩니다. 친구 눈에 띄면 별명이 들통납니다",
    "rules": [
     { "type": "followers", "who": ["m"], "count": "n", "gap": 1.4, "speed": 4.6, "stray": 26, "lost": [{"fail": "lost"}] },
@@ -47,7 +47,7 @@
    "bonus": [
     { "id": "s7-mom-quiet", "label": "소문 들키지 않고 조용히 통과", "on": "leave", "when": {"var": {"name": "s", "is": 0}}, "money": 2000, "gold": 12, "line": ["엄마", "네 친구들 다 조용하고 얌전하네. 다행이다."] }
    ],
-   "goal": { "near": {"to": [-49,-131], "r": 4} }
+   "goal": { "near": {"to": [-49,-130], "r": 4} }
   },
   {
    "id": "b",

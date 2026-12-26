@@ -71,7 +71,8 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   transform: scale(0.985);
 }
 
-:where(.pa-root) button:disabled {
+:where(.pa-root) button:disabled,
+:where(.pa-root) button[aria-disabled="true"] {
   opacity: 0.48;
   cursor: not-allowed;
 }
@@ -400,8 +401,15 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   transition: opacity 180ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
+/* The phone is 22.5em wide and stands 3.4em from the edge, measured in the font size of src/ui/ui.css, which grows further than the one here. */
 .pa-drawer.docked-beside {
-  right: calc(3.4em + 23.6em);
+  --hud-em: clamp(14px, calc(9px + 0.47vw), 26px);
+  right: calc(26.9 * var(--hud-em));
+  width: min(25.5em, calc(100vw - 26.9 * var(--hud-em) - 12px));
+}
+
+#ui:has(> .ui.large) .pa-drawer.docked-beside {
+  --hud-em: clamp(16px, calc(11px + 0.52vw), 30px);
 }
 
 .pa-drawer.on {
@@ -643,7 +651,7 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   white-space: nowrap;
 }
 
-.pa-btn-sec:hover:not(:disabled) {
+.pa-btn-sec:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--pa-surface-2);
 }
 
@@ -669,7 +677,7 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
   white-space: nowrap;
 }
 
-.pa-btn-pri:hover:not(:disabled) {
+.pa-btn-pri:hover:not(:disabled, [aria-disabled="true"]) {
   background: #2b3136;
 }
 
@@ -869,7 +877,7 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
 .pa-station-freq {
   font: 700 0.82em/1 "Nanum Coding", monospace;
   color: var(--pa-muted);
-  min-width: 5.5ch;
+  min-width: 8ch;
 }
 
 .pa-station-row[aria-checked="true"] .pa-station-freq {
@@ -1490,11 +1498,48 @@ export const PHONE_APPS_CSS = `/* Anam Phone Apps — zero-slop neutral chrome +
     transform: translateY(0);
   }
 
+  /* No room beside the phone: the tabs lie below it, and a press on one opens its page as a sheet over the phone. */
+  #ui .pa-drawer.docked-beside {
+    width: auto;
+    right: 0.75rem;
+  }
+
+  .pa-drawer.docked-beside:not(.expanded) {
+    height: auto;
+  }
+
+  .pa-drawer.docked-beside:not(.expanded) .pa-drawer-head,
+  .pa-drawer.docked-beside:not(.expanded) .pa-body {
+    display: none;
+  }
+
+  .pa-drawer.docked-beside:not(.expanded) .pa-tab[aria-selected="true"] {
+    border-color: transparent;
+    background: none;
+    color: var(--pa-muted);
+    font-weight: 500;
+  }
+
+  #ui:has(.pa-drawer.docked-beside.on) .phone {
+    top: 0.75rem;
+    right: auto;
+    left: 50%;
+    width: min(22.5em, calc(100vw - 1.5rem));
+    height: min(43em, calc(100dvh - 2.25rem - 52px));
+    transform: translateX(-50%);
+  }
+
   .pa-tab,
   .pa-btn-pri,
   .pa-btn-sec,
+  .pa-chip,
   .pa-dock-btn {
     min-height: 40px;
+  }
+
+  .pa-icon-close {
+    width: 40px;
+    height: 40px;
   }
 
   .pa-photo-bar {

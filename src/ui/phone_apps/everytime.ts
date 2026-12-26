@@ -629,7 +629,8 @@ export class EverytimeFeed {
 
   /** Advances delayed post delivery, organic likes, and staggered student comments. */
   tick(dt: number): void {
-    if (dt <= 0) return;
+    // Also refuses NaN, which would stop the clock of the feed for good.
+    if (!(dt > 0)) return;
     this.#nowS += dt;
     if (this.#campus) this.#followCampus(this.#campus, dt);
 

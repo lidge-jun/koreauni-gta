@@ -14,7 +14,7 @@
  "cast": {
   "k": { "type": "studentD", "name": "목격자 꼬마", "at": [-53,-126], "brave": true },
   "a": { "type": "resident", "name": "제설 담당 아저씨", "at": [-94,-92], "brave": true },
-  "b": { "type": "studentA", "name": "목도리 두른 학생", "at": [-207,-136], "brave": true },
+  "b": { "type": "studentA", "name": "목도리 두른 학생", "at": [-207,-135], "brave": true },
   "c": { "type": "studentC", "name": "아이스크림 먹는 학생", "at": [-240,-54], "brave": true },
   "y": { "type": "studentB", "name": "다리 다친 학생", "at": [-28,-288], "brave": true }
  },

@@ -103,6 +103,7 @@ export class RadioWidget {
   }
 
   setVolume(v: number): void {
+    if (Number.isNaN(v)) return;
     const clamped = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
     settings.set('music', clamped);
     this.#toastLeftS = TOAST_DURATION_S;

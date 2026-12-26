@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.way-cap",
  "title": "가면 쓴 응원단",
- "at": [0,-187],
+ "at": [-1,-188],
  "auto": true,
  "radius": 30,
  "delay": 1,
@@ -13,7 +13,7 @@
  "success": ["탈이 벗겨졌습니다. 안에는 또 작은 탈이 있었습니다."],
  "gold": ["한 번도 안 부딪히고 무대까지 갔습니다. 콧구멍이 넓어서요."],
  "fail": { "lost": "탈 쓴 사람이 다른 학교 응원석에 도착했습니다.", "downed": "호랑이가 당신을 업었습니다. 앞은 여전히 안 보입니다.", "caught": "호랑이 두 마리 사건으로 보고됐습니다." },
- "cast": { "t": {"type": "studentA", "name": "호랑이 탈", "at": [2,-189], "brave": true}, "o": {"type": "resident", "name": "기름 파는 할머니", "at": [-20,-165], "brave": true} },
+ "cast": { "t": {"type": "studentA", "name": "호랑이 탈", "at": [1,-190], "brave": true}, "o": {"type": "resident", "name": "기름 파는 할머니", "at": [-20,-165], "brave": true} },
  "steps": [
   {
    "id": "walk",
@@ -23,7 +23,7 @@
    "rules": [
     { "type": "followers", "who": ["t"], "count": "n", "gap": 1.4, "speed": 4, "stray": 20, "lost": [{"fail": "lost"}] },
     { "type": "limit", "speed": 3.8 },
-    { "type": "crowd", "style": "oncoming", "from": [0,-187], "to": [-20,-165], "count": 2 }
+    { "type": "crowd", "style": "oncoming", "from": [-1,-188], "to": [-20,-165], "count": 2 }
    ],
    "on": [{"when": {"after": 4}, "do": [{"say": [["호랑이 탈", "(웅얼) 왼쪽에 비둘기. 오른쪽에… 큰 비둘기."],["나", "그건 사람이에요."]]}]}],
    "talk": [{"who": "o", "text": "참기름 부탁하기", "do": [{"say": [["기름 파는 할머니", "머리 큰 손님이네. 귀 뒤에 두 방울이면 돼."]]},{"goto": "pull"}]}]

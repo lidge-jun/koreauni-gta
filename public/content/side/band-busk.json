@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.band-busk",
  "title": "눈치 버스킹",
- "at": [-297.5,198],
+ "at": [-298,198],
  "prompt": "후문에서 몰래 공연하기",
  "when": {"done": "story.s1-shout"},
  "vars": {"p": 0, "there": 0, "flyer": 0},

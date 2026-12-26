@@ -14,8 +14,9 @@ abstract class Sheet {
   abstract readonly root: HTMLElement; protected readonly body = h('div.page', null); protected page: Page = 'main'; protected readonly s: Services; protected readonly nav: Nav;
   constructor(s: Services, nav: Nav) { this.s = s; this.nav = nav; }
   protected abstract main(): (HTMLElement | null)[];
-  show(page: Page = 'main'): void {
-    const from = this.page; this.page = page; this.body.className = `page p-${page}`;
+  /** Without a page the sheet is opened anew, on its first line, also when it was closed from an inner page. */
+  show(to?: Page): void {
+    const page = to ?? 'main', from = to ? this.page : 'main'; this.page = page; this.body.className = `page p-${page}`;
     if (page === 'main') this.body.replaceChildren(...this.main().filter((e) => e !== null));
     else this.body.replaceChildren(h('header.inner', null, h('h2', null, NAMES[page]), h('button.plain', { type: 'button', onclick: () => { this.back(); } }, '돌아가기')), h('div.scroll', { tabindex: page === 'settings' ? null : '0' }, page === 'settings' ? settingsForm(this.s) : page === 'keys' ? keysForm() : creditsForm(this.s)));
     const find = (q: string): HTMLElement | null => this.body.querySelector<HTMLElement>(q);
@@ -26,12 +27,18 @@ abstract class Sheet {
   protected pages(): HTMLElement[] { return (['settings', 'keys', 'credits'] as const).map((p) => this.line(NAMES[p], NOTES[p], () => { this.show(p); }, { page: p })); }
 }
 
+/** Milliseconds that have to lie between two presses before the second one deletes the saved game. */
+const SURE_MS = 700;
 /** A graduation certificate that has been refused. The city stays alive beside it. */
 export class Title extends Sheet {
-  readonly root = h('div.screen.title', { role: 'dialog', 'aria-label': '안암: 졸업불가' }, h('div.certificate', null, this.body)); #sure = false;
+  readonly root = h('div.screen.title', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '안암: 졸업불가' }, h('div.certificate', null, this.body)); #sure = false; #pressed = 0;
   protected main(): (HTMLElement | null)[] {
     const read = this.s.save.read(), old = read.status === 'ok' ? read.save : null, credits = old?.player.credits ?? 0;
-    const restart = old ? this.line(this.#sure ? '정말 처음부터 다시' : '새 학기 시작', this.#sure ? '한 번 더 누르면 기록 삭제' : '저장 기록 삭제 후 시작', () => { if (this.#sure) { this.s.save.clear(); location.reload(); return; } this.#sure = true; this.show(); this.body.querySelector<HTMLElement>('[data-page="restart"]')?.focus(); }, { page: 'restart' }) : null;
+    const restart = old ? this.line(this.#sure ? '정말 처음부터 다시' : '새 학기 시작', this.#sure ? '한 번 더 누르면 기록 삭제' : '저장 기록 삭제 후 시작', () => {
+      // A double click, or Enter held down, is one press. Every one of its repeats starts the wait again.
+      const now = performance.now(), again = this.#sure && now - this.#pressed < SURE_MS; this.#pressed = now; if (again) return;
+      if (this.#sure) { this.s.save.clear(); location.reload(); return; } this.#sure = true; this.show(); this.body.querySelector<HTMLElement>('[data-page="restart"]')?.focus();
+    }, { page: 'restart' }) : null;
     return [
       h('p.number', null, h('span', null, `제 ${String(credits).padStart(3, '0')} 호`), h('span', null, '졸업 증서')),
       h('h1', { 'aria-label': '안암: 졸업불가' }, h('span', null, '안암'), h('em.stamp', null, '졸업불가')),
@@ -39,23 +46,24 @@ export class Title extends Sheet {
       h('div.lines', null, this.line(old ? '이어서 등교' : '등교하기', old ? `${clock(old.clockMinutes)}, ${won(old.player.money)}` : '첫 수업 9시', () => { this.nav.begin(); }, { first: true }), restart, ...this.pages()),
     ];
   }
-  override show(page: Page = 'main'): void { if (page !== 'main') this.#sure = false; super.show(page); }
+  override show(page?: Page): void { if (page && page !== 'main') this.#sure = false; super.show(page); }
 }
 
 /** Pausing is a request for a very short leave of absence. */
 export class Pause extends Sheet {
-  readonly root = h('div.screen.over', { role: 'dialog', 'aria-label': '일시정지' }, h('div.paper.leave', null, this.body));
+  readonly root = h('div.screen.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '일시정지' }, h('div.paper.leave', null, this.body));
   protected main(): HTMLElement[] {
     const { hud, environment: e } = this.s, row = (a: string, b: string): HTMLElement => h('div', null, h('dt', null, a), h('dd', null, b));
     return [
       h('header.formhead', null, h('h2', null, '일시 휴학계'), h('span', null, '일시정지')),
-      h('dl', null, row('시각', clock(e.clockMinutes)), row('위치', this.nav.place()), row('이수 학점', `${hud.credits} / 130`), row('잔액', won(hud.money)), row('하던 일', hud.objective ?? '없음')),
+      // One column where two would cut off the balance.
+      h('dl', { style: 'grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr))' }, row('시각', clock(e.clockMinutes)), row('위치', this.nav.place()), row('이수 학점', `${hud.credits} / 130`), row('잔액', won(hud.money)), row('하던 일', hud.objective ?? '없음')),
       h('div.lines', null, this.line('계속하기', '복학', () => { this.nav.go('playing'); }, { first: true }), this.line('지도', '목적지 표시', () => { this.nav.go('map'); }), this.line('휴대폰', '메시지, 활동, 라디오', () => { this.nav.go('phone'); }), ...this.pages(), this.line('처음 화면', '자동 저장한 곳에서 다시', () => { this.nav.go('title'); })),
     ];
   }
 }
 export class Credits extends Sheet {
-  readonly root = h('div.screen.over', { role: 'dialog', 'aria-label': '만든 자료' }, h('div.paper.leave', null, this.body));
+  readonly root = h('div.screen.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '만든 자료' }, h('div.paper.leave', null, this.body));
   protected main(): HTMLElement[] { return []; }
   override back(): boolean { this.nav.go('title'); return true; }
 }

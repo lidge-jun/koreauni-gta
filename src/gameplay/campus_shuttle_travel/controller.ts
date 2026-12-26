@@ -35,8 +35,15 @@ export type Phase = MapPhase | RidePhase;
 
 type Offers = { markers: Marker[]; actions: Interactable[] };
 
+/** Height difference to the stop that still counts as the same pavement, metres. */
+const STEP_M = 0.6;
 /** Looking slightly down, as the camera does at the start of the game. */
 const PITCH = -0.12;
+/** Where the player gets off when something stands on the stop: ways round it at these distances, metres, all within reach of E. */
+const BESIDE_M = [0.9, 1.5, 2.1, 2.7] as const;
+const BESIDE_WAYS = 16;
+/** Room for a standing person: a ball that rises from the shins to the head, metres. */
+const BODY_M = 0.32, SHIN_M = 0.45, HEAD_M = 1.55;
 /** Fills the place of E while the map is open, so that nobody nearby answers. It never reaches the screen. */
 const BUSY = '셔틀 노선도 닫기';
 
@@ -147,24 +154,49 @@ export class ShuttleController {
   }
 
   #move(p: RidePhase): boolean {
-    const s = this.#s, g = this.game, [x, z] = p.to.at, { yaw } = p.to, ground = s.world.ground(x, z);
-    if (!ground || !Number.isFinite(ground.y)) return false;
+    const s = this.#s, g = this.game, { yaw } = p.to, at = this.#arrival(p.to);
+    if (!at) {
+      g.voice.toast('셔틀 운행 불가', p.to.name + ' 정류장에 내릴 자리가 없습니다. 잠시 후 다시 이용해 주세요.', 'bad', 5);
+      return false;
+    }
+    const { x, z } = at;
     this.#held = false;
     // Body.place ends the hold, clears stumbles and wind and moves the physics body. Only the height above the ground is this module's own.
     g.body.place(x, z, yaw);
-    const at = { x, y: ground.y + ARRIVAL_LIFT_M, z };
     g.body.character()?.teleport(at, yaw);
     s.entities.mutate(s.entities.playerId, 'physics', (e) => { e.position = { ...at }; e.yaw = yaw; e.velocity = { x: 0, y: 0, z: 0 }; });
+    // From here on the ride has happened, whatever goes wrong with the rest: otherwise the next tick would begin it again.
+    p.arrivedS = 0;
+    this.#hold();
     this.#releaseView = aimCamera(s, yaw, PITCH);
     const now = s.environment.clockMinutes;
     if (Number.isFinite(now)) s.environment.setClock(now + p.minutes);
     const rides = (g.g.progress[RIDES_KEY] = this.rides + 1), party = CELEBRATIONS[rides];
     if (party) g.voice.toast(party.title, party.body, 'good', 6);
     this.#synth.arrive();
+    // Last, because a full disk throws.
     g.save();
-    this.#hold();
-    p.arrivedS = 0;
     return true;
+  }
+
+  /** The stop itself, or the nearest free paving around it when a vehicle stands there. Null when there is no room at all. */
+  #arrival(stop: ShuttleStop): { x: number; y: number; z: number } | null {
+    const s = this.#s, [sx, sz] = stop.at, level = s.world.ground(sx, sz)?.y;
+    if (level === undefined || !Number.isFinite(level)) return null;
+    const free = (x: number, z: number): { x: number; y: number; z: number } | null => {
+      const g = s.world.ground(x, z);
+      if (!g || g.placeId !== null || !(Math.abs(g.y - level) <= STEP_M) || g.surface === 'asphalt' || g.surface === 'water' || s.world.buildingAt(x, z) !== null) return null;
+      const rise = HEAD_M - SHIN_M;
+      return s.physics.sphereCast({ x, y: g.y + SHIN_M, z }, { x: 0, y: 1, z: 0 }, BODY_M, rise, s.entities.playerId) >= rise - 1e-3 ? { x, y: g.y + ARRIVAL_LIFT_M, z } : null;
+    };
+    const middle = free(sx, sz);
+    if (middle) return middle;
+    for (const r of BESIDE_M) for (let i = 0; i < BESIDE_WAYS; i++) {
+      // First ahead, where the way is open, then by turns to both sides.
+      const a = stop.yaw + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * ((2 * Math.PI) / BESIDE_WAYS), at = free(sx - Math.sin(a) * r, sz - Math.cos(a) * r);
+      if (at) return at;
+    }
+    return null;
   }
 
   /** The frame after a ride has been drawn: a turn of the view that no camera has taken is dropped. */
@@ -203,7 +235,9 @@ export class ShuttleController {
     this.#releaseBusy = null;
     if (!this.#held) return;
     this.#held = false;
-    if (this.#s.entities.get(this.#s.entities.playerId)) this.game.body.unfreeze();
+    const { body } = this.game;
+    // Without a player there is nobody to let go, but the next one must not begin frozen.
+    if (this.#s.entities.get(this.#s.entities.playerId)) body.unfreeze(); else body.frozen = false;
   }
 
   /** Puts a layer around sandbox.offers. Another module may wrap it again, so a layer that ends below others only passes through. */

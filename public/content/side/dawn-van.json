@@ -86,8 +86,8 @@
    "id": "four",
    "objective": "마지막 배달. 병원 식당",
    "checkpoint": true,
-   "to": [-651.8,203],
-   "goal": { "all": [{"near": {"to": [-651.8,203], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "to": [-650.5,204.5],
+   "goal": { "all": [{"near": {"to": [-650.5,204.5], "r": 13}},{"speed": {"atMost": 1.6}}] },
    "enter": [{"seat": "t"}],
    "hint": "조수석에 손님이 있습니다. 부드럽게",
    "on": [

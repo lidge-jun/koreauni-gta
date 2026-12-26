@@ -2,7 +2,7 @@
  "format": 1,
  "id": "side.stream-lantern",
  "title": "등불이 떠내려가는 밤",
- "at": [230,177],
+ "at": [230,176],
  "prompt": "정릉천 등불 지키기",
  "when": { "all": [{"night": true},{"done": "story.s3-read"}] },
  "vars": { "n": 0 },

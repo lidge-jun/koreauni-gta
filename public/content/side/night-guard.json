@@ -16,7 +16,7 @@
   "a": { "type": "studentD", "name": "벽에 대고 말하는 학생", "at": [-216,-118], "brave": true },
   "b": { "type": "assistant", "name": "인형 탈 쓴 사람", "at": [-246,-46], "brave": true },
   "c": { "type": "studentB", "name": "땅에 엎드린 학생", "at": [-108.5,-59], "brave": true },
-  "d": { "type": "resident", "name": "새벽 태극권 할머니", "at": [0,-46], "brave": true }
+  "d": { "type": "resident", "name": "새벽 태극권 할머니", "at": [0,-45], "brave": true }
  },
  "steps": [
   {
@@ -77,8 +77,8 @@
    "id": "w3",
    "objective": "세 번째 점검. 광장에 엎드린 사람",
    "checkpoint": true,
-   "to": [-110.5,-57],
-   "goal": { "near": {"to": [-110.5,-57], "r": 4} },
+   "to": [-110,-57],
+   "goal": { "near": {"to": [-110,-57], "r": 4} },
    "on": [{"when": {"after": 6}, "do": [{"say": [["나", "사람이 엎드려 있다. 움직인다. 아주 천천히."]]}]},{"when": {"after": 15}, "do": [{"say": [["땅에 엎드린 학생", "쉿! 밟지 마세요! 반경 2미터!"]]}]}]
   },
   { "id": "c", "objective": "엎드린 사람에게 인사하기", "checkpoint": true, "talk": [{"who": "c", "text": "\"수고하십니다\" (속삭이며)", "do": [{"goto": "q3"}]}] },

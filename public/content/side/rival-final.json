@@ -12,9 +12,9 @@
  "fail": { "lose": "졌습니다. 수진이 승리 소감을 안 준비했다고 합니다. 이길 줄 몰랐대요.", "downed": "가만히 있기에서 압도적으로 이겼습니다.", "caught": "심판이 구 조교였습니다. 공정했습니다. 그리고 잡혔습니다." },
  "medal": { "by": "var:win", "better": "high", "gold": 3, "unit": "점" },
  "cast": {
-  "su": { "type": "studentB", "name": "모수진", "at": [-45,-139], "brave": true },
+  "su": { "type": "studentB", "name": "모수진", "at": [-46,-139], "brave": true },
   "p1": { "type": "resident", "name": "빨간 모자 할아버지", "at": [-20,-165], "brave": true },
-  "p2": { "type": "studentA", "name": "우산 든 학생", "at": [0,-187], "brave": true },
+  "p2": { "type": "studentA", "name": "우산 든 학생", "at": [-1,-188], "brave": true },
   "p3": { "type": "shopkeeper", "name": "꽃 파는 사람", "at": [14,-209], "brave": true }
  },
  "steps": [

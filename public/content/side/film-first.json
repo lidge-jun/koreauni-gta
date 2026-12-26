@@ -12,7 +12,7 @@
  "medal": { "by": "time", "better": "low", "gold": 75, "unit": "초" },
  "vars": { "zn": 0 },
  "cast": {
-  "dir": { "type": "studentB", "name": "감독", "at": [-256,70], "brave": true },
+  "dir": { "type": "studentB", "name": "감독", "at": [-254.5,69], "brave": true },
   "runner": { "type": "studentA", "name": "달리는 배우", "at": [-240,40], "brave": true, "patrol": [[-234,34],[-244.5,36.5]], "speed": 3.4 },
   "cat": { "type": "tiger", "name": "길고양이 역", "at": [-248,76], "brave": true, "later": true },
   "zd": { "type": "studentC", "name": "영화 감독", "at": [-252,72], "brave": true },

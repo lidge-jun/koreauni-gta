@@ -1,4 +1,5 @@
 import type { Services } from '../../contracts/loop.ts';
+import { balanceAfter } from '../economy.ts';
 import type { Game } from '../game.ts';
 import {
   BADGE_BONUS_REASON, BADGE_COUNT_KEY, BADGE_MILESTONES, BADGE_REWARD_REASON, BADGE_REWARD_WON, badgeKey, TIGER_BADGES,
@@ -110,7 +111,7 @@ export class BadgeTracker {
     this.#s.save.write({
       ...save,
       savedAt: new Date().toISOString(),
-      player: { ...save.player, money: save.player.money + wonNow },
+      player: { ...save.player, money: balanceAfter(save.player.money, wonNow) },
       progress,
     });
   }

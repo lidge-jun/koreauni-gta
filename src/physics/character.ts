@@ -525,8 +525,9 @@ export class Character implements CharacterController, Athlete {
       const above = this.p.step + 0.06, o = v3(from.x + moved.x + ax * (r + 0.08), from.y + above, from.z + moved.z + az * (r + 0.08));
       const top = world.castRayAndGetNormal(new RAPIER.Ray(o, v3(0, -1, 0)), above, true, undefined, FIND_GROUND, undefined, this.body);
       if (!top || top.timeOfImpact < 1e-4 || top.normal.y < this.walkable) continue;
-      if (Math.abs(top.normal.y - hit.normal1.y) < 0.02 && top.normal.y < 0.99) continue; // continuous slope
       const height = above - top.timeOfImpact;
+      const rampRise = (Math.hypot(top.normal.x, top.normal.z) / top.normal.y) * (r + 0.08);
+      if (Math.abs(top.normal.y - hit.normal1.y) < 0.02 && top.normal.y < 0.99 && Math.abs(height - rampRise) < 0.04) continue; // continuous slope
       if (height > 0.01 && height <= this.p.step + 0.01) best = Math.max(best, height);
     }
     if (!best) return null;

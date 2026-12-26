@@ -12,7 +12,7 @@
  "reward": { "money": 12000, "credits": 0 },
  "medal": { "by": "gauge:sync", "better": "high", "gold": 80, "unit": "%" },
  "vars": { "n": 0 },
- "places": { "mid": [-607,350], "back": [-657,183] },
+ "places": { "mid": [-607,350], "back": [-657,186] },
  "cast": { "mate": {"type": "studentC", "name": "뒷사람", "at": [-674,199], "brave": true} },
  "rules": [
   {

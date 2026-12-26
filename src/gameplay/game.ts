@@ -11,7 +11,7 @@ import { Body } from './body.ts';
 import { Cast } from './cast.ts';
 import { Combat } from './combat.ts';
 import type { Content } from './content.ts';
-import { captureFee, hospitalFee } from './economy.ts';
+import { balanceAfter, captureFee, hospitalFee } from './economy.ts';
 import { Feel } from './feel.ts';
 import { clamp, gapTo, openWay, pick, vec } from './kit.ts';
 import type { Interactable, Kit, Marker } from './kit.ts';
@@ -48,6 +48,7 @@ export class Game implements Kit {
   private windS = 0; private shoutS = 0; private hornS = 0;
   private screen: Services['hud']['screen'] = 'title';
   private shownResult: Services['hud']['result'] = null;
+  /** The balance that write() put on the HUD last, or null after a start. */ private shownMoney: number | null = null;
   private route: { key: string; tick: number; path: readonly Vec3[] | null } = { key: '', tick: -1e9, path: null };
   private readonly off: (() => void)[] = [];
   private readonly near: EntityId[] = [];
@@ -81,9 +82,9 @@ export class Game implements Kit {
   readonly rng = (): number => this.random();
   has(key: string): boolean { return (this.g.progress[key] ?? 0) > 0; }
   pay(amount: number, reason: string): void {
-    const lucky = amount > 0 && (this.g.progress.luckUntilDay ?? -1) >= (this.g.progress.day ?? 0) && this.has('statue.met'), delta = Math.max(-this.g.money, Math.round(amount * (lucky ? 1.1 : 1)));
+    const lucky = amount > 0 && (this.g.progress.luckUntilDay ?? -1) >= (this.g.progress.day ?? 0) && this.has('statue.met'), money = balanceAfter(this.g.money, amount * (lucky ? 1.1 : 1)), delta = money - this.g.money;
     if (delta === 0) return;
-    this.g.money += delta;
+    this.g.money = money;
     this.s.events.emit('money.changed', { delta, balance: this.g.money, reason });
   }
   credit(amount: number, reason: string): void {
@@ -128,7 +129,7 @@ export class Game implements Kit {
   private clear(): void {
     if (this.s.entities.get(this.s.entities.playerId)) this.body.dismount();
     this.missions.clear(); this.opening.reset(); this.town.reset(); this.combat.reset(); this.perks.reset(); this.traces.clear(); this.sandbox.reset(); this.cast.clearAll(); this.voice.clear(); this.warning.reset(0); this.feel.reset();
-    this.lastLevel = 0; this.saveS = 0; this.asked = null; this.quitS = null; this.screen = 'playing'; this.shownResult = null; this.route = { key: '', tick: -1e9, path: null };
+    this.lastLevel = 0; this.saveS = 0; this.asked = null; this.quitS = null; this.screen = 'playing'; this.shownResult = null; this.shownMoney = null; this.route = { key: '', tick: -1e9, path: null };
   }
   /** The next tick with the game on screen starts from the saved state again. */
   reset(seed: number): void { if (this.begun && this.s.entities.get(this.s.entities.playerId)) this.clear(); this.begun = false; this.seed = seed; }
@@ -355,7 +356,9 @@ export class Game implements Kit {
   }
   private write(): void {
     const { hud, world } = this.s, me = this.body.me(), stage = this.missions.stage ?? (this.opening.running ? this.opening.stage : null), c = this.body.character(), filing = this.town.filingShare;
-    hud.money = this.g.money; hud.credits = this.g.credits; hud.warning = levelOf(this.warning.points); hud.escape = this.warning.escape;
+    // The phone takes the price of a car from the balance on the HUD, because it does not know the Game. Whoever pays in goes through pay().
+    if (this.shownMoney !== null && hud.money < this.shownMoney && hud.money !== this.g.money) this.g.money = balanceAfter(this.g.money, hud.money - this.shownMoney);
+    hud.money = this.shownMoney = this.g.money; hud.credits = this.g.credits; hud.warning = levelOf(this.warning.points); hud.escape = this.warning.escape;
     hud.health = Math.round(me.health); hud.stamina = c && this.body.cruise === 0 ? c.stamina : 1;
     hud.objective = stage?.objective ?? null; hud.hint = stage?.hint ?? null; hud.timer = stage?.timer ?? null;
     hud.gauge = filing !== null ? { label: '소명서 접수', value: filing, goodWhenHigh: true } : stage?.gauge ?? (this.free ? this.sandbox.gauge : null);

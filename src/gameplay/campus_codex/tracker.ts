@@ -4,6 +4,7 @@ import { HourlyChimeTracker } from '../../audio/campus_ambience/zones.ts';
 import type { GameEvents } from '../../contracts/events.ts';
 import type { Services } from '../../contracts/loop.ts';
 import type { SaveV1 } from '../../contracts/save.ts';
+import { balanceAfter } from '../economy.ts';
 import type { Game } from '../game.ts';
 import { START_MONEY } from '../save.ts';
 import { worldInteractionsOf } from '../world_interactions/module.ts';
@@ -79,6 +80,8 @@ export class CampusCodexTracker {
   #sinceSaveRead = 0;
   #bells = 0;
   #saveDue = false;
+  /** Paid without a Game and not in the stored save yet, won. */
+  #owed = 0;
 
   constructor(s: Services) {
     this.#s = s;
@@ -109,6 +112,7 @@ export class CampusCodexTracker {
     this.#chime.reset();
     this.#bells = 0;
     this.#saveDue = false;
+    this.#owed = 0;
     const saved = this.#s.save.read();
     this.#own = saved.status === 'ok' ? { ...saved.save.progress } : {};
     this.#storedAffinity = finite(this.#own[BEOJJI_SAVE_KEY]);
@@ -128,7 +132,7 @@ export class CampusCodexTracker {
   }
 
   onMoney(e: Readonly<GameEvents['money.changed']>): void {
-    if (!(e.delta > 0) || e.reason === CODEX_REWARD_REASON || e.reason === CODEX_RANK_REASON) return;
+    if (!(e.delta > 0) || !Number.isFinite(e.delta) || e.reason === CODEX_REWARD_REASON || e.reason === CODEX_RANK_REASON) return;
     this.progress[CODEX_EARNED_KEY] = finite(this.progress[CODEX_EARNED_KEY]) + Math.round(e.delta);
   }
 
@@ -270,7 +274,8 @@ export class CampusCodexTracker {
       this.#game.pay(amount, reason);
       return this.#game.g.money - before;
     }
-    hud.money = Math.round(hud.money + amount);
+    hud.money = balanceAfter(hud.money, amount);
+    this.#owed += amount;
     events.emit('money.changed', { delta: amount, balance: hud.money, reason });
     return amount;
   }
@@ -287,7 +292,7 @@ export class CampusCodexTracker {
   }
 
   #writeOwn(): void {
-    const { save, entities, environment, hud } = this.#s;
+    const { save, entities, environment } = this.#s;
     const stored = save.read();
     const me = entities.get(entities.playerId);
     const savedAt = new Date().toISOString();
@@ -297,6 +302,8 @@ export class CampusCodexTracker {
       missions: {}, collectibles: [], unlockedRespawns: [], progress: {},
     };
     const codex = Object.fromEntries(Object.entries(this.#own).filter(([k]) => k.startsWith(CODEX_PREFIX)));
-    save.write({ ...base, savedAt, player: { ...base.player, money: hud.money }, progress: { ...base.progress, ...codex } });
+    // The HUD shows the balance only after the Game has read it, so the stored one is what the reward is added to.
+    save.write({ ...base, savedAt, player: { ...base.player, money: balanceAfter(base.player.money, this.#owed) }, progress: { ...base.progress, ...codex } });
+    this.#owed = 0;
   }
 }

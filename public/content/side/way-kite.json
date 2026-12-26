@@ -15,7 +15,7 @@
  "fail": { "time": "연이 북쪽으로 유학을 갔습니다.", "downed": "연 대신 당신이 땅에 내려왔습니다.", "caught": "연의 비행 경로에 상담실이 있었습니다." },
  "rules": [{"type": "timer", "seconds": 80, "label": "바람"}],
  "cast": {
-  "o": { "type": "resident", "name": "연 날리는 할아버지", "at": [-266,97], "brave": true },
+  "o": { "type": "resident", "name": "연 날리는 할아버지", "at": [-265.5,97], "brave": true },
   "k": { "type": "drone", "name": "가오리연", "at": [-285,105], "brave": true, "solid": false }
  },
  "steps": [

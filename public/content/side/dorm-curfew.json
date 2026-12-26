@@ -19,7 +19,7 @@
  "cast": {
   "o": { "type": "studentC", "name": "기숙사 룸장", "at": [-61,-365], "brave": true },
   "a": { "type": "studentA", "name": "통화 중인 룸메이트", "at": [-115,-344], "brave": true },
-  "b": { "type": "studentB", "name": "고양이 본 룸메이트", "at": [-200,-314], "brave": true },
+  "b": { "type": "studentB", "name": "고양이 본 룸메이트", "at": [-200,-315], "brave": true },
   "c": { "type": "studentD", "name": "노래하는 룸메이트", "at": [-283,-342], "brave": true },
   "s": { "type": "assistant", "name": "사감 선생님", "at": [-342,-334], "brave": true }
  },
@@ -49,7 +49,7 @@
    "hint": "너무 앞서가면 놓칩니다",
    "rules": [
     { "type": "followers", "who": ["a"], "count": "n", "gap": 1.4, "speed": 6.2, "stray": 32, "lost": [{"fail": "lost"}] },
-    { "type": "crowd", "style": "oncoming", "from": [-143,-334], "to": [-200,-314], "count": 2 }
+    { "type": "crowd", "style": "oncoming", "from": [-143,-334], "to": [-200,-315], "count": 2 }
    ],
    "talk": [{"who": "b", "text": "고양이에게서 떼어 내기", "do": [{"goto": "cat"}]}]
   },

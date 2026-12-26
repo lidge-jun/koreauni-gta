@@ -13,7 +13,7 @@
  "medal": { "by": "gauge:thrill", "better": "high", "gold": 80, "unit": "%" },
  "vars": {  },
  "places": { "m1": [-234,34], "m2": [-215,-18], "m3": [-218,-112] },
- "cast": { "dir": {"type": "studentB", "name": "감독", "at": [-260,77], "brave": true}, "villain": {"type": "studentC", "name": "악당 역", "at": [-264,79], "brave": true} },
+ "cast": { "dir": {"type": "studentB", "name": "감독", "at": [-259,77], "brave": true}, "villain": {"type": "studentC", "name": "악당 역", "at": [-264,79], "brave": true} },
  "rules": [
   {
    "type": "gauge",

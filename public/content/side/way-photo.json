@@ -14,7 +14,7 @@
  "gold": ["한 번에 찍었습니다. 졸업앨범 표지로 갔습니다."],
  "fail": { "downed": "사진 구석에 누워 있습니다. 구도는 좋습니다.", "caught": "졸업사진에 구 조교가 찍혔습니다. 달리는 중입니다." },
  "cast": {
-  "a": { "type": "studentC", "name": "가운 입은 선배", "at": [-28,75], "brave": true },
+  "a": { "type": "studentC", "name": "가운 입은 선배", "at": [-28,74.5], "brave": true },
   "h": { "type": "drone", "name": "날아간 학사모", "at": [-47,95], "brave": true, "solid": false, "later": true }
  },
  "steps": [

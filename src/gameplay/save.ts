@@ -1,5 +1,6 @@
 import type { SavePort, SaveV1 } from '../contracts/save.ts';
 import type { Vec3 } from '../contracts/math.ts';
+import { balanceAfter, MONEY_MAX } from './economy.ts';
 
 /**
  * Keys of SaveV1.progress:
@@ -39,16 +40,51 @@ export function toSave(g: GameState, w: Where, savedAt: string): SaveV1 {
     missions: structuredClone(g.missions), collectibles: [...g.collectibles].sort(), unlockedRespawns: [...g.respawns].sort(), progress: { ...g.progress },
   };
 }
-export type Loaded = { status: 'new' } | { status: 'damaged' } | { status: 'loaded'; state: GameState; where: Where };
+const CREDITS_MAX = 400;
+const whole = (n: number, max: number): boolean => Number.isInteger(n) && n >= 0 && n <= max;
 /** Numbers that no real game can reach mean the file was edited or damaged; such a save is refused as a whole. */
+export function plausible(s: SaveV1): boolean {
+  const p = s.player;
+  return whole(p.money, MONEY_MAX) && whole(p.credits, CREDITS_MAX) && p.health > 0 && p.health <= 100 && p.warningPoints >= 0 && s.clockMinutes >= 0 && s.clockMinutes < 1440
+    && !Object.values(s.progress).some((n) => n < 0) && new Set(s.collectibles).size === s.collectibles.length;
+}
+/**
+ * For writing: one broken number in a running game must not make load() refuse everything else. Balance, credits, place and clock that are no numbers
+ * come from the save before, numbers out of range go to its end, and broken counters are left out. A sound save comes back as it is.
+ * mended: names of what was changed.
+ */
+export function mend(s: SaveV1, before: () => SaveV1 | null): { save: SaveV1; mended: string[] } {
+  const mended: string[] = [], { player: p } = s, ok = Number.isFinite;
+  let last: SaveV1 | null | undefined;
+  const old = (): SaveV1 | null => (last === undefined ? (last = before()) : last);
+  const as = <T>(name: string, now: T, then: T): T => { if (!Object.is(now, then)) mended.push(name); return then; };
+  const within = (n: number, low: number, high: number): number => Math.min(high, Math.max(low, n));
+  const at = p.position, placed = [at.x, at.y, at.z].every(ok), progress: Record<string, number> = {}, missions: SaveV1['missions'] = {};
+  for (const [k, n] of Object.entries(s.progress)) if (ok(n) && n >= 0) progress[k] = n; else mended.push('progress.' + k);
+  for (const [k, m] of Object.entries(s.missions)) missions[k] = { ...m, step: as('missions.' + k + '.step', m.step, ok(m.step) ? m.step : 0), best: as('missions.' + k + '.best', m.best, m.best !== null && ok(m.best) ? m.best : null) };
+  const player: SaveV1['player'] = {
+    position: placed ? { ...at } : as('position', at, { ...(old()?.player.position ?? { x: 0, y: 0, z: 0 }) }),
+    yaw: as('yaw', p.yaw, ok(p.yaw) ? p.yaw : old()?.player.yaw ?? 0),
+    health: as('health', p.health, ok(p.health) ? within(p.health, 1, 100) : 100),
+    money: as('money', p.money, balanceAfter(ok(p.money) ? p.money : old()?.player.money ?? 0, 0)),
+    credits: as('credits', p.credits, within(Math.round(ok(p.credits) ? p.credits : old()?.player.credits ?? 0), 0, CREDITS_MAX)),
+    warningPoints: as('warningPoints', p.warningPoints, ok(p.warningPoints) ? Math.max(0, p.warningPoints) : 0),
+  };
+  const save: SaveV1 = {
+    ...s, player, missions, progress, seed: as('seed', s.seed, ok(s.seed) ? s.seed : 0),
+    clockMinutes: as('clock', s.clockMinutes, ok(s.clockMinutes) ? (s.clockMinutes >= 0 && s.clockMinutes < 1440 ? s.clockMinutes : ((s.clockMinutes % 1440) + 1440) % 1440) : old()?.clockMinutes ?? 540),
+    collectibles: [...new Set(s.collectibles)],
+  };
+  return { save, mended };
+}
+
+export type Loaded = { status: 'new' } | { status: 'damaged' } | { status: 'loaded'; state: GameState; where: Where };
 export function load(port: SavePort): Loaded {
   const r = port.read();
   if (r.status === 'empty') return { status: 'new' };
   if (r.status === 'corrupt') return { status: 'damaged' };
   const s = r.save, p = s.player;
-  const whole = (n: number, max: number): boolean => Number.isInteger(n) && n >= 0 && n <= max;
-  if (!whole(p.money, 1e9) || !whole(p.credits, 400) || !(p.health > 0 && p.health <= 100) || !(p.warningPoints >= 0) || s.clockMinutes < 0 || s.clockMinutes >= 1440) return { status: 'damaged' };
-  if (Object.values(s.progress).some((n) => n < 0) || new Set(s.collectibles).size !== s.collectibles.length) return { status: 'damaged' };
+  if (!plausible(s)) return { status: 'damaged' };
   const missions = structuredClone(s.missions);
   // An activity that was running when the game was closed starts again from its marker. Story steps continue where they were.
   for (const [id, m] of Object.entries(missions)) if (m.state === 'active' && id !== 'opening') missions[id] = { ...m, state: m.best === null ? 'open' : 'done', step: 0 };

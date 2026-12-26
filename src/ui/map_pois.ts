@@ -65,7 +65,7 @@ type Progress = Readonly<Record<string, unknown>>;
 /** A stored value as an amount. Whatever no game could have written counts as nothing. */
 const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 /** Counters of the saved game, none when it is missing or damaged. */
-const progressIn = (save: Pick<SavePort, 'read'>): Progress => { const r = save.read(); return r.status === 'ok' ? r.save.progress ?? {} : {}; };
+const progressIn = (save: Pick<SavePort, 'read'>): Progress => { try { const r = save.read(); return r.status === 'ok' ? r.save.progress ?? {} : {}; } catch { return {}; /* the store may be blocked, and the map opens without it */ } };
 const stamps = (progress: Progress): Set<string> => new Set(ANAM_12_LANDMARKS.filter((l) => amount(progress[photoStampKey(l.id)]) > 0).map((l) => l.id));
 /** Ids of the landmarks whose stamp is in the saved game. */
 export const stampedIn = (save: Pick<SavePort, 'read'>): Set<string> => stamps(progressIn(save));
@@ -169,7 +169,7 @@ const muralName = (s: MuralSite): string => `${MURAL_PLACES[s.zone]} 벽화 ${MU
 const MURAL_FRONT_M = 1;
 /** The ten street murals, each with the wall it is painted on. The mark lies on the pavement right before the paint. */
 export const muralPois = (): MapPoi[] => MURAL_SITES.map((s) => { const [x, z] = beforeMural(s, 0, MURAL_FRONT_M); return { id: muralId(s.id), group: 'campus', kind: 'mural', name: muralName(s), note: `안암 거리 벽화 · ${s.label}`, x, z, number: null, words: ['안암 거리 벽화', `${MURAL_PLACES[s.zone]} 벽화`, s.label] }; });
-export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...driftPois(), ...arenaPois(), ...coffeePois(), ...payphonePois(), ...taxiPois(), ...photoFramePois(), ...muralPois(), ...runClubPois(), ...truckPois()];
+export const mapPois = (world: Pick<WorldQuery, 'points'>): MapPoi[] => [...photoPois(), ...exitPois(world), ...stopPois(), ...stallPois(), ...speedPois(), ...boardPois(), ...activityPois(), ...shuttlePois(), ...viewPois(), ...quizPois(), ...clubPois(), ...bikePois(), ...patioPois(), ...historyPois(), ...buskingPois(), ...catPois(), ...deliveryPois(), ...driftPois(), ...arenaPois(), ...coffeePois(), ...payphonePois(), ...taxiPois(), ...photoFramePois(), ...muralPois(), ...runClubPois(), ...truckPois()].filter((p) => Number.isFinite(p.x) && Number.isFinite(p.z));
 
 /** What the saved game says about a place. */
 export interface PoiState { /** drawn with a golden edge */ readonly done: boolean; /** the same in words */ readonly text: string; /** of a speed camera, 0 to 3 */ readonly stars?: number }

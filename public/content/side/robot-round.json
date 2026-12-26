@@ -24,7 +24,7 @@
    "objective": "로봇의 발자취를 따라가기",
    "checkpoint": true,
    "enter": [{"clock": "11:30"},{"weather": {"to": "clear", "seconds": 5}}],
-   "rules": [{"type": "collect", "items": [[-621,205],[-607,211],[-603,225]], "label": "떨어진 반창고", "count": "n"}],
+   "rules": [{"type": "collect", "items": [[-621,205],[-607,211.5],[-603,225]], "label": "떨어진 반창고", "count": "n"}],
    "on": [{"when": {"var": {"name": "n", "is": 2}}, "do": [{"say": [["나", "나무마다 반창고가 붙어 있네. 진료를 보고 있었구나."]]}]}],
    "goal": { "var": {"name": "n", "is": 3} }
   },

@@ -38,10 +38,22 @@ export interface SimBridge extends SimPort {
 }
 /** 'vehicle.honked' joined GameEvents after this branch began. This type fits the contract before and after that change. */
 interface HonkBus { emit(k: 'vehicle.honked', e: { vehicle: EntityId; at: Vec3 }): void }
-export const CAPACITY = { agents: 512, obstacles: 256, commands: 256 } as const;
+const AGENTS = 512;
+/** Commands that callers may give in one tick. */
+const CALLER_COMMANDS = 254;
+/** Beside those of the callers there is room for the camera, the rain and one command about every agent. */
+export const CAPACITY = { agents: AGENTS, obstacles: 256, commands: CALLER_COMMANDS + 2 + AGENTS } as const;
+/** Rust reports every removal in a list of 512 events. The rest of it stays free for what Rust removes and creates by itself in the same tick. */
+const REMOVALS_PER_TICK = 300;
 const OBSTACLE_RANGE = 120;
 const PURSUIT_STATES = ['none', 'suspicious', 'chasing', 'searching'] as const;
 const OBSTACLE_KINDS = [EntityKind.Ped, EntityKind.Vehicle, EntityKind.Pursuer, EntityKind.Animal, EntityKind.Boss, EntityKind.Prop] as const;
+/** The map is two kilometres wide. A larger number is a mistake, and a search around it would count grid cells without end. */
+const LARGEST = 1e5;
+/** Every number is one, and none is larger than the world. */
+const sound = (a: number, b = 0, c = 0, d = 0, e = 0): boolean => Math.abs(a) <= LARGEST && Math.abs(b) <= LARGEST && Math.abs(c) <= LARGEST && Math.abs(d) <= LARGEST && Math.abs(e) <= LARGEST;
+interface Place { x: number; y: number; z: number; yaw: number }
+interface Waiting { op: number; target: number; f: readonly number[] }
 
 /** Stops the start of the game when Rust and TypeScript do not agree on the shared memory. */
 export function checkAbi(wasm: SimWasm): void {
@@ -55,7 +67,12 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
   checkAbi(wasm);
   const { entities, events } = deps;
   const core = wasm.create(seed, CAPACITY.agents, CAPACITY.obstacles, CAPACITY.commands);
-  if (!core.load_nav(nav)) throw new Error(`nav.bin was refused: ${core.last_error()}`);
+  if (!core.load_nav(nav)) {
+    const why = core.last_error();
+    core.free?.();
+    throw new Error(`nav.bin was refused: ${why}`);
+  }
+  let gone = false;
 
   let buffer: ArrayBuffer | null = null;
   let prevF32 = new Float32Array(0), currF32 = new Float32Array(0), currU32 = new Uint32Array(0);
@@ -75,13 +92,18 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
   refresh();
 
   // Commands wait here until the next step, because Rust reads its buffer only then.
-  const queue: { op: number; target: number; f: readonly number[] }[] = [];
+  const queue: Waiting[] = [];
+  /** What the bridge itself has to say in this step. Made anew every time, so that a failed step leaves nothing behind. */
+  const upkeep: Waiting[] = [];
   const push = (op: number, target: number, f: readonly number[]): void => {
-    if (queue.length >= CAPACITY.commands - 2) throw new Error(`more than ${CAPACITY.commands - 2} simulation commands in one tick`);
+    if (gone) return;
+    if (queue.length >= CALLER_COMMANDS) throw new Error(`more than ${CALLER_COMMANDS} simulation commands in one tick`);
     queue.push({ op, target, f });
   };
   const taken = new Set<EntityId>();
   const adopted = new Set<EntityId>();
+  /** Last sound place of the player and of every body that physics holds. */
+  const places = new Map<EntityId, Place>();
   const counts = new Map<number, number>();
   const near: EntityId[] = [];
   let state: SimPort['pursuit'] = { state: 'none', pursuers: 0, escape: 0 };
@@ -93,37 +115,63 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
     return [a.size[0] * 0.5, a.size[1] * 0.5];
   };
   let obstacles = 0;
-  const obstacle = (s: Readonly<EntityState>, id: EntityId, body: Readonly<EntityState> = s): void => {
+  /** Where a body is. One with broken numbers is where it was last seen, and nowhere (null) when nobody has seen it. */
+  const placeOf = (id: EntityId, s: Readonly<EntityState>): Readonly<Place> | null => {
+    const { x, y, z } = s.position, p = places.get(id);
+    if (!sound(x, y, z, s.yaw)) return p ?? null;
+    if (!p) return { x, y, z, yaw: s.yaw };
+    p.x = x; p.y = y; p.z = z; p.yaw = s.yaw;
+    return p;
+  };
+  const remember = (id: EntityId, s: Readonly<EntityState>): void => { const p = placeOf(id, s); if (p && !places.has(id)) places.set(id, p); };
+  const obstacle = (id: EntityId, body: Readonly<EntityState>): void => {
     if (obstacles >= CAPACITY.obstacles) throw new Error(`more than ${CAPACITY.obstacles} simulation obstacles: ${taken.size} taken over, ${near.length} near the player`);
-    const o = obstacles++ * RECORD_WORDS, [l, w] = size(body);
+    const [l, w] = size(body), p = placeOf(id, body);
+    if (!p) return;
+    const o = obstacles++ * RECORD_WORDS, { x: vx, z: vz } = body.velocity, moves = sound(vx, vz);
     obsU[o] = id;
-    obsF[o + 1] = body.position.x; obsF[o + 2] = body.position.y; obsF[o + 3] = body.position.z;
-    obsF[o + 4] = body.yaw; obsF[o + 5] = body.velocity.x; obsF[o + 6] = body.velocity.z;
+    obsF[o + 1] = p.x; obsF[o + 2] = p.y; obsF[o + 3] = p.z;
+    obsF[o + 4] = p.yaw; obsF[o + 5] = moves ? vx : 0; obsF[o + 6] = moves ? vz : 0;
     obsU[o + 7] = Math.round(w * 100) | (Math.round(l * 100) << 16);
   };
+  const gap2 = (id: EntityId, x: number, z: number): number => { const p = entities.get(id)!.position; return (p.x - x) ** 2 + (p.z - z) ** 2; };
   const writeObstacles = (): void => {
     obstacles = 0;
     const me = entities.get(entities.playerId);
     // Bodies in physics keep their obstacle at any distance: without it Rust would report a fault.
 
     if (!me) {
-      for (const id of taken) obstacle(entities.get(id)!, id);
+      for (const id of taken) obstacle(id, entities.get(id)!);
       return;
     }
+    remember(me.id, me);
+    const at = placeOf(me.id, me), x = at?.x ?? NaN, z = at?.z ?? NaN;
     const ride = me.vehicle === null ? null : entities.get(me.vehicle);
-    obstacle(me, me.id, ride ?? me);
-    for (const id of taken) obstacle(entities.get(id)!, id);
-    entities.query(me.position.x, me.position.z, OBSTACLE_RANGE, OBSTACLE_KINDS, near);
+    obstacle(me.id, ride ?? me);
+    for (const id of taken) obstacle(id, entities.get(id)!);
+    near.length = 0;
+    if (!at) return;
+    entities.query(x, z, OBSTACLE_RANGE, OBSTACLE_KINDS, near);
+    let others = 0;
     for (const id of near) {
       const s = entities.get(id)!;
       if (s.authority === 'sim' || taken.has(id) || id === me.id || id === me.vehicle || s.vehicle !== null) continue;
-      obstacle(s, id);
+      near[others++] = id;
     }
+    near.length = others;
+    // The crowd of a mission can be larger than the list. Then the farthest bodies are left out: nobody runs into them soon.
+    const room = Math.max(0, CAPACITY.obstacles - obstacles);
+    if (others > room) {
+      near.sort((a, b) => gap2(a, x, z) - gap2(b, x, z) || a - b);
+      near.length = room;
+    }
+    for (const id of near) obstacle(id, entities.get(id)!);
   };
 
   const at = (o: number): Vec3 => ({ x: evF[o + 4]!, y: evF[o + 5]!, z: evF[o + 6]! });
   const alive = (id: number): EntityId | null => (entities.get(id as EntityId) ? (id as EntityId) : null);
   const readEvents = (n: number): void => {
+    let fault: EntityId | null = null;
     evF = new Float32Array(wasm.memory.buffer, core.events_ptr(), n * RECORD_WORDS);
     evU = new Uint32Array(wasm.memory.buffer, core.events_ptr(), n * RECORD_WORDS);
     counts.clear();
@@ -142,6 +190,7 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
           entities.despawn(a);
           adopted.delete(a);
           taken.delete(a);
+          places.delete(a);
           break;
         case SimEvent.Caught: events.emit('player.caught', { by: a }); break;
         case SimEvent.Honk: (events as unknown as HonkBus).emit('vehicle.honked', { vehicle: a, at: at(o) }); break;
@@ -155,17 +204,23 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
           if (target !== null) events.emit('entity.damaged', { target, source: a, amount: kindOf(target) === EntityKind.Player ? 35 : 100, cause: 'boss' });
           break;
         }
-        case PrivateEvent.AbiFault: throw new Error(`simulation fault: agent ${a} belongs to physics but had no obstacle record`);
+        // Reported after the others, or the agents they announce would never get their entities.
+        case PrivateEvent.AbiFault: fault ??= a; break;
         default: break;
       }
     }
+    if (fault !== null) throw new Error(`simulation fault: agent ${fault} belongs to physics but had no obstacle record`);
   };
   const copyPoses = (): void => {
     for (let slot = 0; slot < CAPACITY.agents; slot++) {
       const o = slot * AGENT_WORDS, id = currU32[o + AgentWord.id]! as EntityId;
       if (id === NO_ENTITY) continue;
       const s = entities.get(id);
-      if (!s) throw new Error(`agent ${id} in slot ${slot} has no entity`);
+      if (!s) {
+        // Removed by someone else, and Rust hears of it with the next step.
+        if (adopted.has(id)) continue;
+        throw new Error(`agent ${id} in slot ${slot} has no entity`);
+      }
       if (s.authority !== 'sim') continue;
       const down = (currU32[o + AgentWord.flags]! & AgentFlag.Downed) !== 0;
       entities.mutate(id, 'sim', (e) => {
@@ -180,18 +235,21 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
   const readKnockOuts = (): void => {
     for (const id of adopted) {
       const s = entities.get(id);
-      if (!s || s.authority !== 'sim' || s.downedS <= 0 || s.kind !== EntityKind.Ped) continue;
+      if (!s || s.authority !== 'sim' || s.kind !== EntityKind.Ped) continue;
+      if (Number.isNaN(s.downedS)) entities.mutate(id, 'sim', (e) => { e.downedS = 0; });
+      if (s.downedS <= 0) continue;
       const flags = currU32[indexOf(id) * AGENT_WORDS + AgentWord.flags]!;
-      if ((flags & AgentFlag.Downed) === 0) push(PrivateCommand.Down, id, [s.downedS]);
+      if ((flags & AgentFlag.Downed) === 0) upkeep.push({ op: PrivateCommand.Down, target: id, f: [s.downedS] });
     }
   };
-  /** Someone else removed the entity of a live agent: Rust has to forget it too. */
+  /** Someone else removed the entity of a live agent: Rust has to forget it too. The agent stays on the list until Rust says that it has. */
   const readRemovals = (): void => {
+    let left = REMOVALS_PER_TICK;
     for (const id of adopted) {
       if (entities.get(id)) continue;
-      adopted.delete(id);
-      taken.delete(id);
-      push(SimCommand.Despawn, id, []);
+      places.delete(id);
+      // A body of physics goes at once: without an entity it has no obstacle, and Rust would report a fault.
+      if (taken.delete(id) || left-- > 0) upkeep.push({ op: SimCommand.Despawn, target: id, f: [] });
     }
   };
   // A stolen car has no driver any more: after its release it stays where it is.
@@ -207,39 +265,54 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
     get currU32() { return currU32; },
     get pursuit() { return state; },
     eventCounts: counts,
-    setDensity(vehicles, peds) { push(SimCommand.Density, 0, [vehicles, peds]); },
-    setWarning(level, p) { push(SimCommand.SetWarning, level, [p.x, p.y, p.z]); },
-    startle(p, radius, strength) { push(SimCommand.Startle, 0, [p.x, p.y, p.z, radius, strength]); },
+    setDensity(vehicles, peds) { if (!Number.isNaN(vehicles + peds)) push(SimCommand.Density, 0, [vehicles, peds]); },
+    setWarning(level, p) {
+      if (Number.isNaN(level)) return;
+      // Without a sound place the search begins where the player was last seen.
+      const at = sound(p.x, p.y, p.z) ? p : places.get(entities.playerId) ?? { x: 0, y: 0, z: 0 };
+      push(SimCommand.SetWarning, Math.trunc(Math.max(0, Math.min(5, level))), [at.x, at.y, at.z]);
+    },
+    startle(p, radius, strength) { if (sound(p.x, p.y, p.z, radius, strength)) push(SimCommand.Startle, 0, [p.x, p.y, p.z, radius, strength]); },
     takeover(id) {
       own(id, 'takeover');
-      if (taken.has(id)) return;
+      const s = entities.get(id);
+      if (!s || taken.has(id)) return;
+      push(SimCommand.Takeover, id, []);
       entities.setAuthority(id, 'physics');
       taken.add(id);
-      push(SimCommand.Takeover, id, []);
+      remember(id, s);
     },
     release(id) {
       own(id, 'release');
-      if (!taken.delete(id)) return;
-      const s = entities.get(id)!;
-      push(SimCommand.Release, id, [s.position.x, s.position.y, s.position.z, s.yaw, s.velocity.x, s.velocity.z]);
+      const s = entities.get(id);
+      if (!s || !taken.has(id)) return;
+      const p = placeOf(id, s), { x: vx, z: vz } = s.velocity, moves = sound(vx, vz);
+      if (!p) throw new Error(`release: entity ${id} was never at a sound place`);
+      push(SimCommand.Release, id, [p.x, p.y, p.z, p.yaw, moves ? vx : 0, moves ? vz : 0]);
+      taken.delete(id);
+      places.delete(id);
       entities.setAuthority(id, 'sim');
     },
-    disguise(factor) { push(SimCommand.Disguise, 0, [factor]); },
-    stateHash: () => core.state_hash() >>> 0,
+    disguise(factor) { if (!Number.isNaN(factor)) push(SimCommand.Disguise, 0, [factor]); },
+    stateHash: () => (gone ? 0 : core.state_hash() >>> 0),
 
     step(tick, view, rain) {
+      if (gone) return;
       refresh();
+      upkeep.length = 0;
       readRemovals();
       readKnockOuts();
-      if (view) queue.push({ op: PrivateCommand.View, target: 0, f: [view.x, view.y, view.z, view.yaw, view.half] });
-      queue.push({ op: PrivateCommand.Rain, target: 0, f: [rain] });
-      queue.forEach((c, i) => {
-        const o = i * RECORD_WORDS;
+      // Without a sound one Rust goes on with the last camera.
+      if (view && sound(view.x, view.y, view.z, view.yaw, view.half)) upkeep.push({ op: PrivateCommand.View, target: 0, f: [view.x, view.y, view.z, view.yaw, view.half] });
+      upkeep.push({ op: PrivateCommand.Rain, target: 0, f: [Number.isNaN(rain) ? 0 : rain] });
+      let commands = 0;
+      for (const list of [queue, upkeep]) for (const c of list) {
+        const o = commands++ * RECORD_WORDS;
         cmdU[o] = c.op; cmdU[o + 1] = c.target;
         for (let k = 0; k < 6; k++) cmdF[o + 2 + k] = c.f[k] ?? 0;
-      });
+      }
       writeObstacles();
-      const n = core.step(tick, FIXED_DT, obstacles, queue.length) >>> 0;
+      const n = core.step(tick, FIXED_DT, obstacles, commands) >>> 0;
       if (n === 0xffffffff) throw new Error(`simulation step failed: ${core.last_error()}`);
       queue.length = 0;
       refresh();
@@ -254,8 +327,9 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
       }
     },
     reset(next) {
+      if (gone) return;
       for (const id of adopted) entities.despawn(id);
-      adopted.clear(); taken.clear(); counts.clear(); queue.length = 0;
+      adopted.clear(); taken.clear(); places.clear(); counts.clear(); queue.length = 0;
       state = { state: 'none', pursuers: 0, escape: 0 };
       announced = 'none/0';
       core.reset(next >>> 0);
@@ -263,10 +337,16 @@ export function createSimBridge(wasm: SimWasm, nav: Uint8Array, seed: number, de
       refresh();
     },
     dispose() {
+      if (gone) return;
+      gone = true;
       stopListening();
 
       for (const id of adopted) entities.despawn(id);
-      adopted.clear(); taken.clear(); queue.length = 0;
+      adopted.clear(); taken.clear(); places.clear(); counts.clear(); queue.length = upkeep.length = 0;
+      state = { state: 'none', pursuers: 0, escape: 0 };
+      // Whoever still holds this port must not look into memory that belongs to the next simulation.
+      const words = CAPACITY.agents * AGENT_WORDS;
+      prevF32 = new Float32Array(words); currF32 = new Float32Array(words); currU32 = new Uint32Array(words);
       core.free?.();
     },
   };

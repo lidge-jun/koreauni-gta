@@ -25,14 +25,23 @@ export function parseSettings(raw: string | null): Settings {
   return out;
 }
 const storage = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
-let current = parseSettings(storage()?.getItem(KEY) ?? null);
+/** Reaching the store may work while reading from it is refused, and the game has to start all the same. */
+const stored = (): string | null => { try { return storage()?.getItem(KEY) ?? null; } catch { return null; } };
+let current = parseSettings(stored());
+/** The value as it may be kept, or undefined for one that no control of the game can have meant. */
+function usable<K extends keyof Settings>(key: K, value: Settings[K]): Settings[K] | undefined {
+  if (key in RANGES) { const [min, max] = RANGES[key as keyof typeof RANGES]; return typeof value === 'number' && !Number.isNaN(value) ? Math.min(max, Math.max(min, value)) as Settings[K] : undefined; }
+  if (key === 'quality') return value === null || (QUALITY_TIERS as readonly unknown[]).includes(value) ? value : undefined;
+  return typeof value === 'boolean' ? value : undefined;
+}
 const listeners = new Set<(s: Readonly<Settings>, changed: keyof Settings) => void>();
 
 /** Player preferences, kept apart from the saved game. The input and camera code read sensitivity and shake here. */
 export const settings = {
   get now(): Readonly<Settings> { return current; },
-  set<K extends keyof Settings>(key: K, value: Settings[K]): void {
-    if (current[key] === value) return;
+  /** Numbers are kept within their range. A value that cannot be used changes nothing. */
+  set<K extends keyof Settings>(key: K, wanted: Settings[K]): void {
+    const value = usable(key, wanted); if (value === undefined || current[key] === value) return;
     current = { ...current, [key]: value };
     try { storage()?.setItem(KEY, JSON.stringify(current)); } catch { /* a full or blocked store still leaves the choice active for this visit */ }
     for (const f of listeners) f(current, key);

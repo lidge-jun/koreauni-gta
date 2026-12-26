@@ -13,7 +13,7 @@
  "medal": { "by": "time", "better": "low", "gold": 45, "unit": "초" },
  "vars": {  },
  "places": { "p": [-92,-252], "q": [-122,-196], "home": [-24,-268] },
- "cast": { "su": {"type": "studentB", "name": "모수진", "at": [-42,-247], "brave": true, "solid": false} },
+ "cast": { "su": {"type": "studentB", "name": "모수진", "at": [-41,-247], "brave": true, "solid": false} },
  "steps": [
   {
    "id": "chase",

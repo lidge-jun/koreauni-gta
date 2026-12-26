@@ -2,10 +2,12 @@ import type { Services } from '../contracts/loop.ts';
 import { cue, radioState, type StationId } from '../audio/cues.ts';
 import type { Board, Post } from './board.ts';
 import { h, icon } from './dom.ts';
-import { settingsForm } from './forms.ts';
+import { Press } from './focus.ts';
+import { settingsForm, syncSettings } from './forms.ts';
 import { clock, distance, MARKER_KINDS, won } from './format.ts';
 import type { Inbox, Thread } from './inbox.ts';
 import type { Photo, Shot } from './photo.ts';
+import { settings } from './settings.ts';
 import type { Nav } from './sheets.ts';
 import type { Guide } from './waypoint.ts';
 
@@ -17,23 +19,31 @@ const ICONS = {
 const NAMES = { board: '안암 게시판', messages: '메시지', jobs: '활동', map: '지도', photos: '카메라', radio: '라디오', settings: '설정' } as const;
 
 export class Phone {
-  readonly root: HTMLElement; readonly #view = h('div.view', null); readonly #time = h('span', null); readonly #s: Services; readonly #nav: Nav; readonly #guide: Guide; readonly #inbox: Inbox; readonly #photo: Photo; readonly #board: Board; #app: App = 'home'; #post: Post | null = null; #fresh = 0; #thread: Thread | null = null; #version = -1; #from: string = 'board'; #news = -1;
+  readonly root: HTMLElement; readonly #view = h('div.view', null); readonly #time = h('span', null); readonly #s: Services; readonly #nav: Nav; readonly #guide: Guide; readonly #inbox: Inbox; readonly #photo: Photo; readonly #board: Board; #app: App = 'home'; #post: Post | null = null; #fresh = 0; #thread: Thread | null = null; #version = -1; #from: string = 'board'; #news = -1; #tuned = ''; #prefs = settings.now; readonly #press: Press;
   constructor(s: Services, nav: Nav, guide: Guide, inbox: Inbox, photo: Photo, board: Board) {
     this.#board = board; this.#s = s; this.#nav = nav; this.#guide = guide; this.#inbox = inbox; this.#photo = photo;
-    this.root = h('div.screen.phonescreen', { role: 'dialog', 'aria-label': '휴대폰' }, h('div.phone', null, h('div.glass', null, h('div.status', null, this.#time, h('span', null, '안암 5G')), this.#view)));
+    this.root = h('div.screen.phonescreen', { role: 'dialog', 'aria-label': '휴대폰', 'data-layer': 'phone' }, h('div.phone', null, h('div.glass', null, h('div.status', null, this.#time, h('span', null, '안암 5G')), this.#view))); this.#press = new Press(this.#view);
   }
   open(app: 'home' | 'photos' = 'home'): void { this.#show(app); }
   back(): boolean { if (this.#app === 'home') return false; cue('back'); this.#show(this.#app === 'thread' ? 'messages' : this.#app === 'post' ? 'board' : 'home'); return true; }
-  frame(): void { const t = clock(this.#s.environment.clockMinutes); if (this.#time.textContent !== t) this.#time.textContent = t; if (this.#version !== this.#inbox.version && (this.#app === 'messages' || this.#app === 'thread' || this.#app === 'home')) this.#paint(false); else if (this.#news !== this.#board.version && (this.#app === 'board' || this.#app === 'post' || this.#app === 'home')) this.#paint(false); }
+  frame(): void {
+    const t = clock(this.#s.environment.clockMinutes); if (this.#time.textContent !== t) this.#time.textContent = t;
+    if (this.#app === 'settings' && this.#prefs !== settings.now) { this.#prefs = settings.now; const form = this.#view.querySelector('.form'); if (form) syncSettings(form); }
+    if (this.#press.held) return;
+    if (this.#version !== this.#inbox.version && (this.#app === 'messages' || this.#app === 'thread' || this.#app === 'home')) this.#paint(false); else if (this.#news !== this.#board.version && (this.#app === 'board' || this.#app === 'post' || this.#app === 'home')) this.#paint(false); else if (this.#app === 'radio' && this.#tuned !== this.#tune()) this.#paint(false);
+  }
+  /** What the radio page shows. Stations also change from the drawer beside the phone, and songs by themselves. */
+  #tune(): string { const { station, onPhone, song } = radioState.now; return [station, onPhone, song, radioState.open.length].join(); }
   #show(app: App): void { if (app !== 'home' && app !== 'thread' && app !== 'post') this.#from = app; if (app === 'board' && this.#app !== 'post') this.#fresh = this.#board.unread; const back = app === 'home'; this.#app = app; this.#paint(true, back); }
   #paint(focus: boolean, home = false): void {
     if (this.#app === 'board') this.#board.seen(); this.#news = this.#board.version; const scrolled = focus ? 0 : this.#view.querySelector('.scroll')?.scrollTop ?? 0;
-    this.#version = this.#inbox.version; const kept = focus ? null : (document.activeElement as HTMLElement | null)?.dataset.key ?? null;
+    this.#version = this.#inbox.version; const now = document.activeElement as HTMLElement | null, inside = !focus && now !== null && this.#view.contains(now), kept = inside ? now.dataset.key : undefined; if (this.#app === 'radio') this.#tuned = this.#tune(); if (this.#app === 'settings') this.#prefs = settings.now;
     const page = { home: () => this.#home(), board: () => this.#posts(), post: () => this.#read(), messages: () => this.#messages(), thread: () => this.#talk(), jobs: () => this.#jobs(), photos: () => this.#photos(), radio: () => this.#radio(), settings: () => settingsForm(this.#s) }[this.#app]();
     const name = this.#app === 'thread' ? this.#thread!.from : this.#app === 'home' ? '' : this.#app === 'post' ? NAMES.board : NAMES[this.#app];
     this.#view.className = `view v-${this.#app}`; this.#view.replaceChildren(...(this.#app === 'home' ? [page] : [h('header.bar-top', null, h('button.plain', { type: 'button', 'data-key': 'back', onclick: () => { this.back(); } }, '뒤로'), h('h2', null, name)), h('div.scroll', null, page)]));
     if (focus) (this.#view.querySelector<HTMLElement>(home ? `[data-key="${this.#from}"]` : '.scroll button, .scroll input') ?? this.#view.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
-    if (kept) this.#view.querySelector<HTMLElement>(`[data-key="${kept}"]`)?.focus();
+    // Keys contain names of speakers and markers, so they are compared and never become part of a selector. What had the focus may be gone.
+    if (inside) ([...this.#view.querySelectorAll<HTMLElement>('[data-key]')].find((e) => e.dataset.key === kept) ?? this.#view.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
     if (scrolled) this.#view.querySelector('.scroll')!.scrollTop = scrolled;
     if (this.#app === 'thread') { const sc = this.#view.querySelector('.scroll')!; sc.scrollTop = sc.scrollHeight; }
   }

@@ -147,5 +147,5 @@ export const SOFT_LANDING_RIDE = 5.5;
 export const landingLoss = (speed: number, soft: number): number => (speed > soft ? clamp((speed - soft + 1) * 4, 4, 40) : 0);
 
 export const won = (n: number): string => '₩' + Math.round(n).toLocaleString('ko-KR');
-/** A counter of the save. Damaged values count as nothing. */
-export const countOf = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+/** A counter of the save. Damaged values count as nothing, and so do those that one more delivery would not change. */
+export const countOf = (value: unknown): number => (typeof value === 'number' && value > 0 && value < Number.MAX_SAFE_INTEGER ? Math.floor(value) : 0);

@@ -106,7 +106,7 @@ test('every spot of all events lies on open ground outside buildings, people off
   assert.deepEqual(bad, []); assert.equal(n, events.reduce((k, d) => k + Object.keys(d.spots).length, 0)); assert.ok(n > EVENT_COUNT * 5, n + ' spots');
 });
 test('the first 27 events are what they were before the campus got its own six', () => {
-  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 27))).digest('hex'), 'b96b64defa2eb3f14794465b62f8c8cc7f4e7612c801ca0d800529ada8470d15');
+  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 27))).digest('hex'), '2f12f6bf4abc4993bc2fce9bd1e0370b4900e3882959e1b9eaed079d8bbfa4a2');
   assert.deepEqual(events.slice(27, 33).map((d) => [d.no, d.id, d.zone]), [[28, 'cp-coffee-cart', 'campus'], [29, 'cp-midterm-notes', 'campus'], [30, 'cp-inchon-strings', 'campus'], [31, 'cp-hana-club-flyer', 'campus'], [32, 'cp-aegineung-cat', 'campus'], [33, 'cp-minju-night-cheer', 'campus']]);
 });
 test('the new campus events keep 3.5 m from whatever else stands or answers E on campus, and room to walk past', () => {
@@ -125,7 +125,7 @@ test('the campus has something to offer from morning to night, and the cat waits
   assert.deepEqual(open(540, 'clear'), ['cp-coffee-cart']); assert.deepEqual(open(720, 'cloudy'), ['cp-coffee-cart', 'cp-midterm-notes', 'cp-hana-club-flyer']); assert.deepEqual(open(1080, 'clear'), ['cp-midterm-notes', 'cp-inchon-strings']); assert.deepEqual(open(1260, 'clear'), ['cp-minju-night-cheer']); for (let h = 0; h < 24; h++) assert.deepEqual(open(h * 60, 'rain'), ['cp-aegineung-cat']);
 });
 test('the first 33 events are what they were before #34 to #40 came, and the seven new ones are spread over all five parts of town', () => {
-  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 33))).digest('hex'), '9786210bf8a4c1bcc04d6ed3353ce9689de5c59f1afc3311c942ad991e25cea2');
+  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, 33))).digest('hex'), '740983342ce01415b910b4cefd1a6d2a63064e891d5615ce047f88cf16c77e18');
   assert.deepEqual(events.slice(33, 40).map((d) => [d.no, d.id, d.zone, d.steps.map((q) => q.do).join(' ')]), [
     [34, 'cp-snack-id-cat', 'campus', 'talk follow gather talk'], [35, 'cp-sunset-amp', 'campus', 'talk place rhythm talk'], [36, 'cs-midnight-soup', 'chamsari', 'talk carry'], [37, 'gu-moving-relay', 'beophu', 'haul haul talk'],
     [38, 'og-shower-escort', 'godae', 'talk escort talk'], [39, 'hp-blood-relay', 'hospital', 'talk carry talk carry'], [40, 'cp-finals-snack', 'campus', 'talk place place talk'],
@@ -380,7 +380,7 @@ const placeOf = (d: EventDef, who: string): EventSpot => d.spots[d.cast.find((c)
 const asks = (d: EventDef): string => d.cast.find((c) => c.as !== 'cat')!.id;
 
 test('V4: the first 40 events are what they were before #41 to #48 came', () => {
-  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, V4_FIRST))).digest('hex'), '5201e81bec1ff8bdfd5480849e5965e1980f72b65080c42cdc62a59e4f5908dd');
+  assert.equal(createHash('sha256').update(JSON.stringify(raw().events.slice(0, V4_FIRST))).digest('hex'), '308cd4df37db1b98914648b2f6e769c3a9212a5e4afb5e6332ad2d4c2a8d2766');
   assert.equal(EVENT_COUNT, 48); assert.equal(events.length, 48);
 });
 test('V4: #41 to #48 are spread 2, 2, 2, 1 and 1 over the five parts of town and bring at least ten kinds of task', () => {

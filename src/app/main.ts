@@ -20,7 +20,7 @@ import { createQuality } from './quality.ts';
 import { createRandom } from './random.ts';
 import { NoWebGpuError, createMaterials, createRenderer } from '../render/module.ts';
 import { pace } from '../render/send.ts';
-import { createSave } from './save.ts';
+import { browserStorage, createSave } from './save.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = el<HTMLCanvasElement>('view'), status = el('status'), go = el<HTMLButtonElement>('go'), startScreen = el('start');
@@ -150,7 +150,7 @@ async function boot(): Promise<void> {
   pace.covered = true;
   const s: Services = {
     world: unset('world'), physics: unset('physics'), sim: createEmptySim(), materials: createMaterials(), environment: environment.port,
-    entities, events, input: input.port, assets: assets.port, places: places.registry, quality: createQuality(tier), save: createSave(localStorage), hud: emptyHud(),
+    entities, events, input: input.port, assets: assets.port, places: places.registry, quality: createQuality(tier), save: createSave(browserStorage(), (message, cause) => { errors.add('module', new Error(message, { cause })); }), hud: emptyHud(),
     scene: new Scene(), camera: new PerspectiveCamera(60, 1, 0.12, 5000), random: (n) => random.stream(n),
   };
   const cam = createCamera(s, () => { input.frame(); }), player = createPlayer(s, cam.rig);

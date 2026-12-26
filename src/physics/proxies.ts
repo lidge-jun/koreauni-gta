@@ -57,7 +57,7 @@ export class Proxy {
     this.nearby = this.pedestrian ? null : new RAPIER.Ball(NEAR);
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, at.y, at.z).setRotation(q).setCanSleep(true).setUserData({ id: this.id, size: this.size }).setCcdEnabled(true));
     this.collider = world.createCollider(specDesc(c).setMass(mass).setFriction(0.3).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-      .setRestitution(0.08).setCollisionGroups(this.pedestrian ? groups(Group.PedProxy, Group.Prop) : groups(Group.VehicleProxy, VEHICLE_PROXY_HITS)), this.body);
+      .setCollisionGroups(this.pedestrian ? groups(Group.PedProxy, Group.Prop) : groups(Group.VehicleProxy, VEHICLE_PROXY_HITS)), this.body);
   }
   private centre(s: Readonly<EntityState>, q: { x: number; y: number; z: number; w: number }): Vec3 { return add(s.position, rotate(q, v3(0, this.lift, 0))); }
 

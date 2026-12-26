@@ -6,12 +6,17 @@ import { U } from './uniforms.ts';
 import { probe, probeWeight, skyShare } from './volumes.ts';
 
 type F = Node<'float'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
-let skyMap: Texture | null = null; const skyReads = new Set<{ value: Texture }>();
+type SkyRead = { value: Texture };
+/** Everything that reads the sky picture. Held weakly: streets and landmarks come and go, and a list that kept them would only ever grow. */
+let skyMap: Texture | null = null, skyReads: WeakRef<SkyRead>[] = [], sweepAt = 64;
+const follow = (n: SkyRead): void => { if (skyReads.length >= sweepAt) { skyReads = skyReads.filter((r) => r.deref()); sweepAt = Math.max(64, skyReads.length * 2); } skyReads.push(new WeakRef(n)); };
 /** Points every material at a new picture of the sky. */
-export function setSkyMap(t: Texture): void { skyMap = t; refreshAll(); for (const n of skyReads) n.value = t; }
+export function setSkyMap(t: Texture): void { skyMap = t; refreshAll(); for (const r of skyReads) { const n = r.deref(); if (n) n.value = t; } }
+/** Call before a sky picture is freed. New materials then ask for the next picture and fail loudly without one. */
+export function dropSkyMap(t: Texture): void { if (skyMap === t) skyMap = null; }
 const sky = (dir: V3, blur: F): V3 => {
   if (!skyMap) throw new Error('the sky picture is read before it exists');
-  const n = pmremTexture(skyMap, dir, blur); skyReads.add(n as unknown as { value: Texture }); 
+  const n = pmremTexture(skyMap, dir, blur); follow(n as unknown as SkyRead);
   // A matt surface gathers the whole sky and its haze, which is greyer than the deep blue of the picture; a mirror keeps the colour.
   const c = n as unknown as V3; return mix(c, vec3(luminance(c)), blur.mul(0.55)).mul(U.sky).add(vec3(U.fill).mul(blur)) as unknown as V3;
 };

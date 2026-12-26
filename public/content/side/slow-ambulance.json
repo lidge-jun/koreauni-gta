@@ -12,7 +12,7 @@
  "fail": { "bump": "오르골이 고장 났습니다. 이제 무서운 노래만 나옵니다.", "downed": "차에 실려 자기 자신을 이송했습니다.", "caught": "오르골 소음으로 상담을 받았습니다. 구 조교가 따라 흥얼거렸습니다." },
  "medal": { "by": "gauge:care", "better": "high", "gold": 80, "unit": "%" },
  "rules": [{"type": "gauge", "id": "care", "label": "다정함", "start": 70, "good": "high", "changes": [{"on": "crash", "add": -9}], "empty": [{"fail": "bump"}]}],
- "cast": { "a": {"type": "ambulance", "at": [-651.8,203], "yaw": -1.5} },
+ "cast": { "a": {"type": "ambulance", "at": [-650.5,204.5], "yaw": -1.5} },
  "steps": [
   {
    "id": "in",
@@ -88,8 +88,8 @@
    "id": "four",
    "objective": "병원으로 돌아가기",
    "checkpoint": true,
-   "to": [-651.8,203],
-   "goal": { "all": [{"near": {"to": [-651.8,203], "r": 13}},{"speed": {"atMost": 1.6}}] },
+   "to": [-650.5,204.5],
+   "goal": { "all": [{"near": {"to": [-650.5,204.5], "r": 13}},{"speed": {"atMost": 1.6}}] },
    "enter": [{"seat": "a"}],
    "on": [
     { "when": {"after": 10}, "do": [{"say": [["봉사대장 (무전)", "오늘 네 건 중 약 쓴 건 없었지? 원래 그래. 그래서 하는 거야."]]}] },

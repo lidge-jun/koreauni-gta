@@ -13,7 +13,7 @@
  "medal": { "by": "var:miss", "better": "low", "gold": 70, "unit": "명" },
  "vars": { "miss": 0, "zn": 0 },
  "cast": {
-  "a": { "type": "studentA", "name": "나무만 보는 사람", "at": [-200,-128], "brave": true },
+  "a": { "type": "studentA", "name": "나무만 보는 사람", "at": [-200,-129], "brave": true },
   "b": { "type": "studentB", "name": "벤치에서 우는 사람", "at": [-151,-112], "brave": true },
   "c": { "type": "studentC", "name": "꽃 든 사람", "at": [-120,-104], "brave": true },
   "zr": { "type": "studentC", "name": "고백 못 한 사람", "at": [-219,-117], "brave": true },
