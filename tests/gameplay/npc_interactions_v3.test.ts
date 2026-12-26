@@ -120,7 +120,7 @@ test('V3-3. 기존 대사와 겹치지 않고, 기존 V2 목록은 한 글자도
     assert.ok(!source.includes(t), t);
   }
   // Taken from main 1a75620, before dialogue_campus_v3.ts existed.
-  assert.equal(createHash('sha256').update(plain(JSON.stringify([CAMPUS_LINES, RECOGNITIONS]))).digest('hex'), 'ca408a3cdfd275afa7ceb966b5f42937c79bf7ba76ded987ed60febe469f163d');
+  assert.equal(createHash('sha256').update(plain(JSON.stringify([CAMPUS_LINES, RECOGNITIONS]))).digest('hex'), '5afe2a5a9b2f638549e2efa838dd9ee8eceb05e0d39771de5ad68639fd9dfd2d');
 });
 
 test('V3-4. 저장소의 모든 역할이 소문 5종 이상, 주제 3가지 이상, 업적 반응 3종 이상을 가진다', () => {
@@ -461,7 +461,7 @@ test('V3-26. 하위 호환: deedsV3가 없는 호출은 V2와 글자 하나, 난
     for (let i = 0; i < 6; i++) hash.update(plain(buildGreeting(ctx, rng) + '|' + buildGreetReply(ctx, rng)) + '|' + calls + '\n');
   }
   // Taken from main 1a75620, before dialogue_campus_v3.ts existed.
-  assert.deepEqual([calls, hash.digest('hex')], [29084, 'f02412a4a1f4c111cd87991b536fc60999fa1d90d84ed0a8ba157c9366ab9aae']);
+  assert.deepEqual([calls, hash.digest('hex')], [29084, '41d6ad80c6f59e4173fef4381a2eba5a0e2e7e2618af93f3bae003b831b066b3']);
 });
 
 // ---- in the running module

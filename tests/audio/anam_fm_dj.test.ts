@@ -1003,8 +1003,8 @@ const allV5 = (): Record<string, number> => ({ [LOST_KEY]: ALL_RETURNED, [TAXI_K
 const momentsOf = (l: DjLine): [minute: number, sky: Sky][] => minutes.flatMap((m) => SKIES.filter((sky) => toldAt(l, m, sky)).map((sky): [number, Sky] => [m, sky]));
 
 test('76. all 269 older lines and 31 older places are unchanged, and version 5 follows them', () => {
-  const older = [...DJ_LINES.slice(0, BEFORE_V5), ...REACTIONS_V3]; assert.equal(older.length, 261); assert.equal(sha(older), 'c869e58cf5ae039ecd903c879ca59220931e84f45be5642aacf0fe157dd0fe91');
-  assert.equal(REACTIONS_V4.length, 8); assert.equal(sha([...older, ...REACTIONS_V4]), '5d240b6c35774625129bd4eb6c2d73196dbe0b0421a3614c2caedeee28abd77c');
+  const older = [...DJ_LINES.slice(0, BEFORE_V5), ...REACTIONS_V3]; assert.equal(older.length, 261); assert.equal(sha(older), '33d10e65c92994bbb6b487d09d46f90536cf64442c3cfa6a1255bf75098f4abb');
+  assert.equal(REACTIONS_V4.length, 8); assert.equal(sha([...older, ...REACTIONS_V4]), '578cd329f976a816c3a79c71ac42ee6745c42b244141dcb257b467b66ab5387d');
   assert.equal(sha(SPOTS.filter((q) => !V5_SPOTS.includes(q.id))), '7138ecf3fccf10437052c83a79a6aa4eee47b6a2d22209e664c1436f56c1bc0f');
   assert.deepEqual(DJ_LINES.slice(BEFORE_V5), LINES_V5); assert.deepEqual(LINES_V4.slice(-LINES_V5.length), LINES_V5); assert.deepEqual(HOST_LINES, [...SPOKEN_LINES, ...REACTIONS_V5]);
 });

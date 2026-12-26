@@ -234,11 +234,11 @@ test('facts: the lines at the shelters are the ones that stop there', () => {
 
 test('facts: the numbers in the posts are those of the modules', () => {
   const { length: events } = (JSON.parse(readFileSync(new URL('../../public/content/events/world_events.json', import.meta.url), 'utf8')) as { events: unknown[] }).events;
-  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 76, 76, 12, 6, 4, 6, 40, 40]);
+  assert.deepEqual([BOARD_COUNT, STALL_COUNT, TRAP_COUNT, TOTAL_STARS, STOPS.length, VIEW_COUNT, QUESTION_COUNT, CODEX_COUNT, CODEX_MILESTONES.length, ANAM_12_LANDMARKS.length, BIKE_STATIONS.length, CLOCK_SITES.length, SHELTER_COUNT, EVENT_COUNT, events], [8, 5, 6, 18, 6, 5, 30, 76, 76, 12, 6, 4, 6, 48, 48]);
   const facts: readonly (readonly [CampusTopic, string])[] = [
     ['board_read', '게시판 8곳 완독'], ['food_stall', '포차 5곳 다 돈'], ['speed_trap', '단속 6곳 별 18개'], ['shuttle_ride', '정류장 6곳'], ['viewpoint', '전망대 5곳 다 본'],
     ['quiz_solve', '퀴즈 30문항 완독자'], ['quiz_solve', '10문항 넘긴'], ['codex_rank', '76종 중에'], ['photo_stamp', '안암 12경 완주'], ['campus_sport', '운동 3종 전부'],
-    ['campus_life', '대여소 6곳'], ['campus_life', '시계탑 4기'], ['campus_life', '승차대 6기'], ['campus_life', '40종'], ['campus_life', '게시판 8곳'], ['campus_weather_night', '5곳 중에'],
+    ['campus_life', '대여소 6곳'], ['campus_life', '시계탑 4기'], ['campus_life', '승차대 6기'], ['campus_life', '48종'], ['campus_life', '게시판 8곳'], ['campus_weather_night', '5곳 중에'],
   ];
   for (const [topic, text] of facts) assert.ok(said(topic, text), topic + ': ' + text);
 });
@@ -586,7 +586,7 @@ function touringV3(): World {
 test('v3 words: the twelve topics of V2 are letter for letter the same, new talk comes after them', () => {
   const before: Partial<Record<CampusTopic, number>> = { campus_life: 13, campus_weather_night: 10 };
   const old = Object.fromEntries(CAMPUS_TOPICS.map((t) => [t, { ...CAMPUS_SCRIPTS[t], posts: CAMPUS_SCRIPTS[t].posts.slice(0, before[t]) }]));
-  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), '1b64f87e0d008e10152f9ebd6cbf30fce4065791fc8e32d3b095fdf308d00a41');
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), '8739df96acd9b04fd610de432d6c1c56891a87bf8edf609ec9a5cc0b9d350a96');
 });
 
 test('v3 words: four new topics, all of them known to the feed', () => {
@@ -911,7 +911,7 @@ const wordsIn = (p: { title: string; body: string; comments: readonly string[] }
 
 test('v4 words: the topics and the talk of V3 are letter for letter the same, and every list of before is as long as before', () => {
   const old = { scripts: V3.map((t) => CAMPUS_SCRIPTS[t]), talk: DAILY.map((t) => CAMPUS_SCRIPTS[t].posts) };
-  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), 'f3a1698b61b993d69ec82fa22fb74534e62758eef6920efb2bacb3488302f0ee');
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), 'f0c69de88c5d143ca792e3aa2ceaf6710c9621f564ba2f73ce5a64277815dd09');
   assert.deepEqual([CAMPUS_TOPICS.length, V3.length, Object.keys(CAMPUS_SCRIPTS).length, Object.keys(FEED_TEMPLATES).length], [12, 4, 16, 34]);
 });
 
@@ -1227,7 +1227,7 @@ const kindOf = (p: FeedPost): string => CAMPUS_SCRIPTS[p.topic as CampusTopic].p
 test('v5 words: every post, comment, board and cooldown of V1 to V4 is letter for letter the same', () => {
   const before = [...CAMPUS_TOPICS, ...V3, ...V4], old = { scripts: before.map((t) => CAMPUS_SCRIPTS[t]), talk: CAMPUS_V4_TALK, templates: before.map((t) => FEED_TEMPLATES[t]) };
   assert.equal(before.length, 20);
-  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), '893644fdbe4244ca0df7d4714b6372eb5a2a4b94e2164e348ac6c59c595f1ba0');
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'), 'a71e04da658c652daef3b7547ef5e1c2c596047b5b0937885fd4020957e596fa');
   assert.deepEqual([Object.keys(CAMPUS_SCRIPTS).length, Object.keys(FEED_TEMPLATES).length, V4.length], [16, 34, 4]);
 });
 

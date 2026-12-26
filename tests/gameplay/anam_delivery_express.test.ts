@@ -239,7 +239,7 @@ function outdoorSpots(): Record<string, Named[]> {
   walk('activities', 'activities', readJson('activities'));
   walk('ku_activities', 'ku', readJson('ku_activities'));
   const { events } = readJson('events/world_events') as { events: { id: string }[] };
-  assert.equal(events.length, 40);
+  assert.equal(events.length, 48);
   for (const e of events) { const n = found.dynamic_events?.length ?? 0; walk('dynamic_events', e.id, e); assert.ok(found.dynamic_events!.length > n, e.id + ' has a place'); }
   for (const d of ['side', 'story']) for (const f of readdirSync(root + 'public/content/' + d)) if (f !== 'index.json') walk('missions', d + '/' + f, readJson(d + '/' + f.replace('.json', '')));
   for (const p of allInteractionPoints()) put('world_interactions', p.id, p.at);

@@ -310,7 +310,7 @@ test('V4-13. 황금 호랑이: 종소리가 유일한 힌트이고, 어디에 �
 });
 
 test('V4-14. 돌발 이벤트와 도감: 종 수, 동시 진행 수, 칭호 단계, 분류 이름이 각 모듈과 맞는다', () => {
-  assert.deepEqual([EVENT_COUNT, CODEX_COUNT, MOST_ACTIVE], [40, 76, 2]);
+  assert.deepEqual([EVENT_COUNT, CODEX_COUNT, MOST_ACTIVE], [48, 76, 2]);
   const events = LINES.filter((l) => TOPICS.events.test(l.text)), codex = LINES.filter((l) => TOPICS.codex.test(l.text));
   const kinds = (list: typeof LINES): number[] => list.flatMap((l) => [...l.text.matchAll(/(\d+)종/g)].map((m) => Number(m[1])));
   assert.ok(kinds(events).length >= 6 && kinds(events).every((n) => n === EVENT_COUNT));

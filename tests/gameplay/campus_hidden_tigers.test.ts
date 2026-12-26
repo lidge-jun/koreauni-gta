@@ -461,7 +461,7 @@ function outdoorSpots(): Record<string, Named[]> {
   };
   for (const name of ['map', 'activities', 'ku_activities', 'opening']) walk(name, name, readJson(name));
   const { events } = readJson('events/world_events') as { events: { id: string }[] };
-  assert.equal(events.length, 40);
+  assert.equal(events.length, 48);
   for (const e of events) { const n = found.dynamic_events?.length ?? 0; walk('dynamic_events', e.id, e); assert.ok(found.dynamic_events!.length > n, e.id + ' has a place'); }
   for (const d of ['side', 'story']) for (const f of readdirSync(root + 'public/content/' + d)) if (f !== 'index.json') walk('missions', f, readJson(d + '/' + f.replace('.json', '')));
   const named: Record<string, readonly { id?: string; kind?: string; at: P2 }[]> = { world_interactions: allInteractionPoints(), JOB_SPOTS, PRESS_SITES, QUIZ_SPOTS, STOPS, SPORT_SPOTS, PICKUP_HUBS, DROP_SPOTS, habitats: allHabitatSpots() };
