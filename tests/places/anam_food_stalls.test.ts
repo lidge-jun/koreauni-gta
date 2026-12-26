@@ -870,7 +870,7 @@ test('28. the wiring patch adds one import and one entry right after campusBoard
   assert.deepEqual(removed, [added[1]!.replace('campusBoards, anamFoodStalls,', 'campusBoards,')]);
   const modules = text('src/app/modules.ts');
   if (modules.includes('anamFoodStalls')) {
-    assert.match(modules, /campusBoards, anamFoodStalls,/);
+    assert.match(modules, /campusBoards, (?:campusPosterPillars, )?anamFoodStalls,/);
     assert.equal(modules.split('anamFoodStalls').length - 1, 2);
   } else if (modules.includes(removed[0]!)) execFileSync('git', ['apply', '--check', 'patches/w13_anam_food_stalls_wiring.patch'], { cwd: ROOT, stdio: 'pipe' });
 });
