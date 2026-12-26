@@ -1,4 +1,4 @@
-/** Version 4: drift zones, lanterns at night, sports, buskers, history panels, cats, coffee, the quiz and street news. Names and numbers come from the modules that own them. */
+/** Version 4, and behind it version 5: drift zones, lanterns at night, sports, buskers, history panels, cats, coffee, the quiz and street news. Names and numbers come from the modules that own them. */
 
 import { COMPLETE_TITLE as DRIFT_TITLE, DRIFT_ZONES, TOTAL_STARS, ZONE_COUNT, type ZoneId as DriftId } from '../../gameplay/anam_drift_zones/catalog.ts';
 import { PICKUP_HUBS } from '../../gameplay/anam_delivery_express/catalog.ts';
@@ -14,11 +14,10 @@ import { PROP_SITES, type PropKind } from '../../places/campus_sports_craft/site
 import { hourName } from './context.ts';
 import { RIDER_DELIVERIES } from './feats.ts';
 import type { DjLine } from './lines.ts';
-import { linesOf } from './table.ts';
+import { LINES_V5 } from './lines_v5.ts';
+import { linesOf, numeral } from './table.ts';
 
-const ONES = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'], TENS = ['', '열', '스물', '서른', '마흔', '쉰', '예순', '일흔', '여든', '아흔'];
-/** A number before a counter: 한 곳, 열두 개, 스무 곳, 서른 문항. */
-export const numeral = (n: number): string => (n === 20 ? '스무' : n > 0 && n < 100 ? TENS[Math.floor(n / 10)]! + ONES[n % 10]! : String(n));
+export { numeral };
 
 const drift = (id: DriftId): string => DRIFT_ZONES.find((q) => q.id === id)!.name;
 const strings = (district: LanternDistrict): string => numeral(LANTERN_SPANS.filter((q) => q.district === district).length);
@@ -29,7 +28,8 @@ const year = (id: HistoryId): string => HISTORY_SITES.find((q) => q.id === id)!.
 const STARS = numeral(TOTAL_STARS), QUESTIONS = numeral(QUESTION_COUNT), SCHOLAR = MILESTONES.find((q) => q.at === QUESTION_COUNT)!.title;
 const BUSK: readonly [number, number] = [BUSK_FROM_MIN, BUSK_TO_MIN];
 
-export const LINES_V4: readonly DjLine[] = linesOf([
+/** The seventy-three lines of version 4, unchanged, and then LINES_V5. */
+export const LINES_V4: readonly DjLine[] = [...linesOf([
   // 89.1 KUBS
   ['drift_open', `안암 드리프트 존은 ${numeral(ZONE_COUNT)} 곳입니다. 별은 ${STARS} 개까지 모을 수 있습니다.`, 'flash', 1, 'evening'],
   ['drift_hairpin', `${drift('gaeunsa_hairpin')}입니다. 들어가기 전에 속도부터 줄이세요.`, 1, 'drift_gaeunsa'],
@@ -108,7 +108,7 @@ export const LINES_V4: readonly DjLine[] = linesOf([
   ['cheer_sticks', '민주광장에 응원봉이 켜졌습니다! 밤 응원 연습에 합류하세요!', 3, 'minju_plaza', 'dry', [1110, 1410]],
   ['cheer_flag', '정문 앞에 붉은 깃발이 펼쳐졌습니다! 게릴라 응원 시작합니다!', 3, 'main_gate', 'dry', [720, 1260]],
   ['cheer_late_run', '지각 직전인 학생이 안암역 3번 출구를 나섰습니다! 끝까지 달립시다!', 3, 'anam_station', [450, 600]],
-]);
+]), ...LINES_V5];
 
 /** Answers to the deeds of featsV4Of(). */
 export const REACTIONS_V4: readonly DjLine[] = linesOf([

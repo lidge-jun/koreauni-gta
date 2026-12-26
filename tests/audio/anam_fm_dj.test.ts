@@ -453,7 +453,7 @@ test('31. no sound files, no 3D objects, no lights, no colliders, no timers and 
   r.w.enter(); r.run(5); assert.equal((r.w.s.scene as unknown as { children: unknown[] }).children.length, 0);
   const dir = ROOT + 'src/audio/anam_fm_dj/', files = readdirSync(dir); assert.ok(files.every((f) => f.endsWith('.ts')), files.join()); let bytes = 0;
   for (const f of files) { bytes += statSync(dir + f).size; assert.doesNotMatch(readFileSync(dir + f, 'utf8'), /from 'three|PointLight|addStatic|addDynamic|setTimeout|setInterval|Math\.random|Date\.now|fetch\(|\.(mp3|ogg|wav|m4a|opus)\b/, f); }
-  assert.ok(bytes < 130_000);
+  assert.ok(bytes < 165_000);
 }));
 
 test('32. patches/w10_anam_fm_dj_wiring.patch adds one import and one entry right after campusAmbience', () => {
@@ -963,4 +963,243 @@ test('75. with an old save of version 4 the same game hears the same talks, and 
   };
   const first = await tour(allV4()); assert.ok(first.length >= 20); assert.deepEqual(await tour(allV4()), first); assert.ok(first.some((id) => (V4_FEATS as readonly unknown[]).includes(spoken(id)?.feat)), 'an old deed is mentioned now and then');
   for (const v of [NaN, 'x', {}, null, -5, 5n]) { const said = await tour(Object.fromEntries(Object.keys(allV4()).map((k) => [k, v]))); assert.ok(said.length >= 20); assert.ok(said.every((id) => spoken(id) && !spoken(id)!.feat), String(v)); }
+});
+// ==== version 5: photo arches, murals, rooftop signs, lit crossings, autumn leaves, flags, name stones, things on the squares, and seven new deeds
+
+import { BEST_STREAK, CODEX_LEGEND, featsV5Of, HOST_LINES, LINES_V5, REACTIONS_V5 } from '../../src/audio/anam_fm_dj/index.ts';
+import { BEST_STREAK_KEY, comboBonus, DONE_KEY as TAXI_KEY, TITLE as TAXI_TITLE, TITLE_RIDES } from '../../src/gameplay/anam_taxi_dispatch/catalog.ts';
+import { CODEX_COUNT, CODEX_RANKS, milestoneById, rankIndexFor } from '../../src/gameplay/campus_codex/catalog.ts';
+import { ALL_FOUND as ALL_RETURNED, FOUND_KEY as LOST_KEY, ITEM_TOTAL, LOST_FOUND_TITLE, LOST_ITEMS } from '../../src/gameplay/campus_lost_and_found/catalog.ts';
+import { glowOf as neonGlow, pointOf as beforeSign, ROOF_SIGNS, ZONE_LABELS } from '../../src/places/anam_rooftop_signs/sites.ts';
+import { CROSSWALK_SITES } from '../../src/places/anam_smart_crosswalks/sites.ts';
+import { DESIGNS } from '../../src/places/anam_street_murals/atlas.ts';
+import { MURAL_SITES, pointOf as beforeWall } from '../../src/places/anam_street_murals/sites.ts';
+import { nextAngle } from '../../src/places/campus_autumn_carpet/materials.ts';
+import { CARPET_SITES, DISTRICT_LABELS } from '../../src/places/campus_autumn_carpet/sites.ts';
+import { lightStrength as archLight, PHOTO_FRAME_SITES } from '../../src/places/campus_photo_frames/sites.ts';
+import { DESIGN, FLAG_SITES, lightStrength as flagLight, POLE_COUNT, POLES } from '../../src/places/ku_ceremonial_flags/sites.ts';
+import { lightStrength as stoneLight, MONOLITH_SITES } from '../../src/places/ku_college_monoliths/sites.ts';
+import { BOLLARD_SITES, RACK_SITES, TABLE_SITES, UMBRELLA_SITES } from '../../src/places/ku_plaza_props_b4/sites.ts';
+
+const BEFORE_V5 = 255, V5_FEATS = ['back', 'back_all', 'taxi', 'taxi_combo', 'taxi_master', 'codex_legend', 'codex_all'] as const satisfies readonly FeatId[];
+const hostLine = (id: string | null): DjLine | undefined => HOST_LINES.find((l) => l.id === id), wordsV5 = (id: string): string => hostLine(id)!.text;
+const sha = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+/** The lines about each of the eight sights, by the beginning of their ids or by their place. */
+const SIGHTS_V5: Record<string, { ids: RegExp; spots: SpotId[]; least: number }> = {
+  campus_photo_frames: { ids: /^arch_|^cheer_(arch|group)$/, spots: ['arch_plaza', 'arch_hall', 'arch_minju', 'arch_hana'], least: 6 },
+  anam_street_murals: { ids: /^mural_|^cheer_(wave|roar)$/, spots: ['mural_tiger', 'mural_motto', 'mural_music', 'mural_wave'], least: 6 },
+  anam_rooftop_signs: { ids: /^neon_|^cheer_(gym|song)$/, spots: ['neon_goryeodae', 'neon_chamsari', 'neon_ogeori', 'neon_anam'], least: 6 },
+  anam_smart_crosswalks: { ids: /^led_|^cheer_led$/, spots: ['led_crossing', 'led_gate', 'led_ogeori', 'led_ku', 'led_hospital'], least: 6 },
+  campus_autumn_carpet: { ids: /^leaf_|^cheer_(maple|gold_leaf|wet_leaf)$/, spots: ['leaf_gold', 'leaf_crimson', 'leaf_plaza', 'leaf_trail', 'leaf_woods'], least: 8 },
+  ku_ceremonial_flags: { ids: /^pole_|^cheer_poles?$/, spots: ['flag_row', 'flag_business'], least: 6 },
+  ku_college_monoliths: { ids: /^stone_|^cheer_(dome|stone)$/, spots: ['name_stone', 'stone_library', 'stone_law', 'stone_future', 'stone_science', 'stone_dome'], least: 6 },
+  ku_plaza_props_b4: { ids: /^(bollard|umbrella|table|rack)_|^cheer_(bollard|table|rack)$/, spots: ['tiger_bollard', 'umbrella_stand', 'picnic_table', 'scooter_rack'], least: 8 },
+};
+const V5_SPOTS = Object.values(SIGHTS_V5).flatMap((q) => q.spots), sightOf = (l: DjLine): string | undefined => Object.keys(SIGHTS_V5).find((k) => SIGHTS_V5[k]!.ids.test(l.id));
+const GENERAL_V5 = LINES_V5.filter((l) => !sightOf(l)), NOTHING_V5 = Object.fromEntries(V5_FEATS.map((id) => [id, 0]));
+const pages = (n: number): Record<string, number> => Object.fromEntries(CODEX_MILESTONES.slice(0, n).map((m) => [codexKey(m.id), 1]));
+const allV5 = (): Record<string, number> => ({ [LOST_KEY]: ALL_RETURNED, [TAXI_KEY]: TITLE_RIDES, [BEST_STREAK_KEY]: BEST_STREAK, ...pages(CODEX_COUNT) });
+/** Every minute and sky at which a line is told at its own place. */
+const momentsOf = (l: DjLine): [minute: number, sky: Sky][] => minutes.flatMap((m) => SKIES.filter((sky) => toldAt(l, m, sky)).map((sky): [number, Sky] => [m, sky]));
+
+test('76. all 269 older lines and 31 older places are unchanged, and version 5 follows them', () => {
+  const older = [...DJ_LINES.slice(0, BEFORE_V5), ...REACTIONS_V3]; assert.equal(older.length, 261); assert.equal(sha(older), 'c869e58cf5ae039ecd903c879ca59220931e84f45be5642aacf0fe157dd0fe91');
+  assert.equal(REACTIONS_V4.length, 8); assert.equal(sha([...older, ...REACTIONS_V4]), '5d240b6c35774625129bd4eb6c2d73196dbe0b0421a3614c2caedeee28abd77c');
+  assert.equal(sha(SPOTS.filter((q) => !V5_SPOTS.includes(q.id))), '7138ecf3fccf10437052c83a79a6aa4eee47b6a2d22209e664c1436f56c1bc0f');
+  assert.deepEqual(DJ_LINES.slice(BEFORE_V5), LINES_V5); assert.deepEqual(LINES_V4.slice(-LINES_V5.length), LINES_V5); assert.deepEqual(HOST_LINES, [...SPOKEN_LINES, ...REACTIONS_V5]);
+});
+
+test('77. at least 80 new lines: 52 about the sights, 18 about autumn, the night and Anam, and 10 answers', () => {
+  assert.ok(LINES_V5.length + REACTIONS_V5.length >= 80); assert.ok(LINES_V5.length - GENERAL_V5.length >= 52); assert.ok(GENERAL_V5.length >= 18, String(GENERAL_V5.length)); assert.ok(REACTIONS_V5.length >= 10);
+  for (const [name, { ids, spots, least }] of Object.entries(SIGHTS_V5)) {
+    const about = LINES_V5.filter((l) => ids.test(l.id)); assert.ok(about.length >= least, name + ' ' + about.length); for (const c of [1, 2, 3] as ChannelId[]) assert.ok(about.some((l) => l.channel === c), name + ' on ' + c);
+    for (const l of about) if (l.spot) assert.ok(spots.includes(l.spot), l.id); for (const id of spots) assert.ok(about.some((l) => l.spot === id), id);
+  }
+  for (const l of GENERAL_V5) assert.ok(!l.spot && !l.zone && (l.parts || l.sky), l.id + ' is told anywhere, but not always');
+  for (const part of PARTS) assert.ok(GENERAL_V5.filter((l) => l.parts?.includes(part)).length >= 3, part);
+});
+
+test('78. ids and words of all versions are different, and the new ones are short, clean and true to their station', () => {
+  assert.equal(new Set(HOST_LINES.map((l) => l.id)).size, HOST_LINES.length); assert.equal(new Set(HOST_LINES.map((l) => l.text.replace(/[^가-힣0-9]/g, ''))).size, HOST_LINES.length);
+  for (const l of [...LINES_V5, ...REACTIONS_V5]) {
+    assert.ok(l.text.length >= 20 && l.text.length <= 42, l.text.length + ' ' + l.text); assert.match(l.text, /[가-힣].*[.!?]$/, l.id);
+    assert.doesNotMatch(l.text, /\s\s|undefined|NaN|null|\[object|\$|[A-Za-z]{5,}/, l.id); assert.doesNotMatch(l.text, /최고|최강|완벽|역대급|미쳤|대박|존나|씨발|개꿀/, l.id);
+    if (l.channel === 2) assert.ok(!l.text.includes('!'), l.id); if (l.channel === 3) assert.ok(l.text.includes('!'), l.id);
+  }
+  assert.ok(LINES_V5.every((l) => l.channel)); for (const c of [1, 2, 3] as ChannelId[]) assert.ok(LINES_V5.filter((l) => l.channel === c).length >= 20, String(c));
+});
+
+test('79. the new places lie exactly where their modules put them, for walkers and drivers', () => {
+  const lies = (id: SpotId): readonly (readonly [number, number])[] => SPOTS.find((q) => q.id === id)!.at, xz = (list: readonly { x: number; z: number }[]): number[][] => list.map((q) => [q.x, q.z]);
+  const arches = (['central_plaza', 'main_hall', 'minju_square', 'hana_square'] as const).map((id) => PHOTO_FRAME_SITES.filter((q) => q.id === id)); assert.deepEqual(SIGHTS_V5.campus_photo_frames!.spots.map(lies), arches.map(xz));
+  assert.deepEqual(SIGHTS_V5.anam_street_murals!.spots.map(lies), [0, 1, 2, 3].map((n) => MURAL_SITES.filter((q) => q.design === n).map((q) => beforeWall(q, 0, 4))));
+  assert.deepEqual(SIGHTS_V5.anam_rooftop_signs!.spots.map(lies), ['goryeodae_ro', 'chamsari', 'ogeori', 'anam_ro'].map((zone) => ROOF_SIGNS.filter((q) => q.zone === zone).map((q) => beforeSign(q, 0, 8))));
+  const across = (label: RegExp): number[][] => CROSSWALK_SITES.filter((q) => label.test(q.label)).map((q) => [...q.at]); assert.deepEqual(SIGHTS_V5.anam_smart_crosswalks!.spots.map(lies), [/./, /^고려대 정문 앞$/, /^안암오거리 /, /^고려대역 /, /^안암병원 /].map(across));
+  const leaves = (f: (q: (typeof CARPET_SITES)[number]) => boolean): number[][] => xz(CARPET_SITES.filter(f).map((q) => q.tree));
+  assert.deepEqual(SIGHTS_V5.campus_autumn_carpet!.spots.map(lies), [leaves((q) => q.maple < 0.5), leaves((q) => q.maple > 0.5), ...['central_plaza', 'squirrel_trail', 'aegi_woods'].map((d) => leaves((q) => q.district === d))]);
+  assert.deepEqual(lies('flag_row'), xz(FLAG_SITES)); assert.deepEqual(lies('flag_business'), xz(FLAG_SITES.filter((q) => q.id === 'business'))); assert.deepEqual(lies('name_stone'), xz(MONOLITH_SITES));
+  for (const [id, stone] of [['stone_library', 'central_library'], ['stone_law', 'school_of_law'], ['stone_future', 'sk_future_hall'], ['stone_science', 'science_library'], ['stone_dome', 'tiger_dome']] as const) assert.deepEqual(lies(id), xz(MONOLITH_SITES.filter((q) => q.id === stone)), id);
+  assert.deepEqual(SIGHTS_V5.ku_plaza_props_b4!.spots.map(lies), [BOLLARD_SITES, UMBRELLA_SITES, TABLE_SITES, RACK_SITES].map(xz));
+  for (const id of V5_SPOTS) { const q = SPOTS.find((s) => s.id === id)!; assert.ok(q.at.length > 0 && q.radius >= 10 && q.radius <= 30 && !q.driving, id); for (const [x, z] of q.at) for (const driving of [false, true]) { assert.ok(spotsAt(x, z, driving).includes(id), id); assert.ok(spotsAt(x + q.radius - 0.01, z, driving).includes(id), id); } }
+  assert.equal(new Set(SPOTS.map((q) => q.id)).size, SPOTS.length); assert.equal(SPOTS.length, 31 + V5_SPOTS.length); assert.ok(SPOTS.every((q) => /[가-힣]/.test(q.label)));
+});
+
+test('80. numbers are those of the modules', () => {
+  // With the space before it, because 열다섯 곳 ends with 다섯 곳.
+  const has = (id: string, ...parts: string[]): void => { for (const p of parts) assert.ok((' ' + wordsV5(id)).includes(' ' + p), id + ' ' + p); }, some = <T>(list: readonly T[], f: (q: T) => boolean): string => numeral(list.filter(f).length);
+  has('arch_four', milestoneById('photo_frame_visit')!.title, numeral(PHOTO_FRAME_SITES.length) + ' 곳'); has('mural_ten', numeral(MURAL_SITES.length) + ' 곳'); has('neon_all', numeral(ROOF_SIGNS.length) + ' 개'); has('led_all', numeral(CROSSWALK_SITES.length) + ' 곳'); has('leaf_all', numeral(CARPET_SITES.length) + ' 곳');
+  has('pole_all', numeral(FLAG_SITES.length) + ' 곳', numeral(FLAG_SITES.length * POLES.length) + ' 기'); has('cheer_poles', numeral(POLE_COUNT) + ' 기'); has('stone_all', numeral(MONOLITH_SITES.length) + ' 기');
+  has('bollard_all', numeral(BOLLARD_SITES.length) + ' 개'); has('table_all', numeral(TABLE_SITES.length) + ' 곳'); has('rack_all', numeral(RACK_SITES.length) + ' 곳');
+  has('mural_street', some(MURAL_SITES, (q) => q.zone === 'chamsari') + ' 곳'); has('mural_law', some(MURAL_SITES, (q) => q.zone === 'beophu') + ' 곳'); has('led_three', some(CROSSWALK_SITES, (q) => q.label.startsWith('안암오거리')) + ' 곳');
+  assert.deepEqual([PHOTO_FRAME_SITES, MURAL_SITES, ROOF_SIGNS, CROSSWALK_SITES, CARPET_SITES, FLAG_SITES, MONOLITH_SITES].map((q) => numeral(q.length)), ['네', '열', '열여섯', '열여섯', '열여섯', '다섯', '열두']);
+});
+
+test('81. names are those of the modules, and none of them is written a second time in lines_v5.ts', () => {
+  const sign = (id: string): string => "'" + ROOF_SIGNS.find((q) => q.id === id)!.name + "'", stone = (id: string): string => MONOLITH_SITES.find((q) => q.id === id)!.name, first = (label: string): string => label.split(' ')[0]!;
+  for (const [id, name, zone] of [['neon_study', 'study', 'neon_goryeodae'], ['neon_books', 'books', 'neon_goryeodae'], ['neon_supper', 'tteok', 'neon_chamsari'], ['neon_comics', 'comics', 'neon_chamsari'], ['cheer_song', 'karaoke', 'neon_chamsari'], ['neon_game', 'pc', 'neon_ogeori'], ['cheer_gym', 'gym', 'neon_ogeori'], ['neon_photo', 'photo', 'neon_anam']] as const) {
+    assert.ok(wordsV5(id).includes(sign(name)), id); assert.equal(hostLine(id)!.spot, zone); const q = ROOF_SIGNS.find((s) => s.id === name)!, [x, z] = beforeSign(q, 0, 8); assert.ok(spotsAt(x, z, false).includes(zone), id + ' is told below its own sign');
+  }
+  assert.ok(wordsV5('neon_game').startsWith(ZONE_LABELS.ogeori)); assert.ok(wordsV5('neon_photo').startsWith(ZONE_LABELS.anam_ro));
+  for (const [id, name, spot] of [['stone_study', 'central_library', 'stone_library'], ['stone_verdict', 'school_of_law', 'stone_law'], ['stone_rest', 'sk_future_hall', 'stone_future'], ['stone_notes', 'science_library', 'stone_science'], ['cheer_dome', 'tiger_dome', 'stone_dome']] as const) { assert.ok(wordsV5(id).startsWith(stone(name) + ' 표지석'), id); assert.equal(hostLine(id)!.spot, spot); }
+  assert.ok(wordsV5('leaf_lane').startsWith(DISTRICT_LABELS.central_plaza)); assert.ok(wordsV5('leaf_squirrel').startsWith(DISTRICT_LABELS.squirrel_trail)); assert.ok(wordsV5('leaf_forest').startsWith(DISTRICT_LABELS.aegi_woods));
+  assert.ok(wordsV5('pole_square').startsWith(FLAG_SITES.find((q) => q.id === 'business')!.label.split(',')[0]!)); assert.ok(wordsV5('led_first').startsWith(CROSSWALK_SITES.find((q) => q.id === 'main_gate')!.label));
+  for (const [id, site] of [['led_wait', 'ku_station_north'], ['led_slow', 'anam_hospital_gate'], ['led_three', 'anam_ogeori_north']] as const) assert.ok(wordsV5(id).startsWith(first(CROSSWALK_SITES.find((q) => q.id === site)!.label)), id);
+  const source = readFileSync(ROOT + 'src/audio/anam_fm_dj/lines_v5.ts', 'utf8'), rows = source.slice(source.indexOf('export const LINES_V5')).replace(/^\s*\/[/*].*$/gm, '');
+  for (const name of [...ROOF_SIGNS.map((q) => q.name), ...MONOLITH_SITES.map((q) => q.name), ...Object.values(DISTRICT_LABELS).filter((q) => q.includes(' ')), ...PHOTO_FRAME_SITES.map((q) => q.view.name), ...CROSSWALK_SITES.map((q) => q.label), DESIGNS[3].words[0]!, LOST_FOUND_TITLE, TAXI_TITLE, ...CODEX_RANKS.map((q) => q.title)]) assert.ok(!rows.includes(name), name);
+  assert.doesNotMatch(rows, /(^|[^가-힣])(두|세|네|다섯|여섯|일곱|여덟|아홉|열[가-힣]*) (곳|기|개|종)|\d+(종|기|곳|개)|-?\d+\.\d+/m, 'neither numbers nor coordinates');
+});
+
+test('82. what a line shows is really there: views, designs, flags', () => {
+  for (const q of PHOTO_FRAME_SITES) { const dx = q.view.x - q.x, dz = q.view.z - q.z, d = Math.hypot(dx, dz); assert.ok((-Math.sin(q.yaw) * dx - Math.cos(q.yaw) * dz) / d > 0.9, q.id + ': the landmark is behind the arch'); }
+  for (const [id, site] of [['arch_view', 'central_plaza'], ['arch_tower', 'minju_square'], ['arch_glass', 'hana_square'], ['cheer_group', 'main_hall']] as const) assert.ok(wordsV5(id).includes(PHOTO_FRAME_SITES.find((q) => q.id === site)!.view.name), id);
+  assert.match(DESIGNS[0].title, /호랑이/); assert.equal(DESIGNS[1].title.replaceAll(' · ', ', '), '자유, 정의, 진리'); assert.ok(wordsV5('mural_words').includes('자유, 정의, 진리')); assert.match(wordsV5('mural_read'), /세 낱말/); assert.match(DESIGNS[2].title, /뮤직.*카페/); assert.ok(DESIGNS[3].title.startsWith('입실렌티') && wordsV5('cheer_wave').startsWith('입실렌티'));
+  assert.ok(MURAL_SITES.some((q) => q.zone === 'chamsari' && q.design === 0), 'a tiger to look for'); const law = MURAL_SITES.filter((q) => q.zone === 'beophu'); assert.equal(new Set(law.map((q) => q.design)).size, law.length, 'all different');
+  // u grows to the right of the person who looks at the row.
+  assert.equal(POLES.find((q) => q.u === 0)!.design, DESIGN.taegeukgi); assert.equal(POLES.find((q) => q.u < 0)!.design, DESIGN.crimson); assert.match(wordsV5('pole_three'), /가운데가 태극기, 그 왼쪽이 크림슨 교기/);
+});
+
+test('83. leaves and flags fly under a clear sky, and are wet in the rain', () => {
+  assert.ok(nextAngle(0, 0.05, 0) > nextAngle(0, 0.05, 1) * 10, 'the wind plays with dry leaves only'); const autumn = LINES_V5.filter((l) => sightOf(l) === 'campus_autumn_carpet' || sightOf(l) === 'ku_ceremonial_flags');
+  const flying = autumn.filter((l) => /흩날|날립|날리는|맴돕|구릅|바람을 타고/.test(l.text)), wet = autumn.filter((l) => /젖|빗방울|비에/.test(l.text)); assert.ok(flying.length >= 6, String(flying.length)); assert.ok(wet.length >= 5, String(wet.length));
+  for (const l of flying) { const told = momentsOf(l); assert.equal(told.length, 1440, l.id); assert.ok(told.every(([, sky]) => sky === 'clear'), l.id); }
+  for (const l of wet) { const told = momentsOf(l); assert.equal(told.length, 1440, l.id); assert.ok(told.every(([, sky]) => sky === 'rain'), l.id); }
+  for (const id of ['leaf_gold', 'leaf_crimson'] as const) for (const list of [flying, wet]) assert.ok(list.some((l) => l.spot === id), id);
+  for (const l of LINES_V5.filter((q) => /젖은|가을비|비 내리는|비가 잦아|물기/.test(q.text))) assert.deepEqual(l.sky, ['rain'], l.id); for (const l of LINES_V5.filter((q) => /맑은|하늘이 높은/.test(q.text))) assert.deepEqual(l.sky, ['clear'], l.id);
+  for (const id of ['table_all', 'table_lunch', 'cheer_table']) assert.ok(momentsOf(hostLine(id)!).every(([, sky]) => sky !== 'rain'), id);
+});
+
+test('84. signs and lamps are only talked about while they shine, at every minute of the day', () => {
+  const { port } = createEnvironment(), light: [RegExp, (night: number) => number][] = [[/^neon_|^cheer_(gym|song)$/, neonGlow], [/^arch_lamp$/, archLight], [/^pole_lamp$/, flagLight], [/^stone_lamp$/, stoneLight]]; let lines = 0;
+  for (const [ids, strength] of light) for (const l of LINES_V5.filter((q) => ids.test(q.id))) { lines++; const told = momentsOf(l); assert.ok(told.length > 0, l.id); for (const [m] of told) { port.setClock(m); assert.ok(strength(port.night) > 0.9, l.id + ' at ' + m); } }
+  assert.ok(lines >= 13, String(lines)); assert.equal(LINES_V5.filter((l) => /불이 (켜|들어)|불빛|등이 켜|간판/.test(l.text)).every((l) => l.parts?.every((p) => p === 'evening' || p === 'night')), true);
+  for (const id of ['led_all', 'led_phone', 'led_wait', 'cheer_led']) assert.deepEqual(hostLine(id)!.parts, ['evening', 'night'], id);
+});
+
+test('85. words about a time of the day are only told at that time', () => {
+  for (const [word, parts] of [[/등굣길|아침/, ['morning']], [/점심/, ['lunch']], [/저녁(?!으로)/, ['evening']], [/밤/, ['evening', 'night']], [/늦게|하나둘 꺼집/, ['night']]] as [RegExp, DayPart[]][]) {
+    const lines = LINES_V5.filter((l) => word.test(l.text)); assert.ok(lines.length >= 2, String(word)); for (const l of lines) for (const [m] of momentsOf(l)) assert.ok(parts.includes(dayPartOf(m)), l.id + ' at ' + m);
+  }
+});
+
+test('86. every new line is heard at a moment it fits', () => {
+  const heard = new Set<string>(), feats = new Set<FeatId>(V5_FEATS), places = [{ zone: null, spots: [] as SpotId[] }, ...ZONES.map((q) => ({ zone: q.id as ZoneId | null, spots: [] as SpotId[] })), ...V5_SPOTS.flatMap((id) => SPOTS.find((q) => q.id === id)!.at.map(([x, z]) => ({ zone: zoneAt(x, z)?.id ?? null, spots: spotsAt(x, z, false) })))];
+  for (const channel of [1, 2, 3] as ChannelId[]) for (const part of PARTS) for (const sky of SKIES) for (const place of places) {
+    const clock = CLOCKS[part][0]!, picker = new LinePicker(seq(clock + channel)), m: Moment = { channel, part, sky, clock, feats, ...place }; for (let i = 0; i < 30; i++) { const l = picker.pick(m)!; assert.ok(fits(l, m), l.id); picker.remember(l); heard.add(l.id); }
+  }
+  assert.deepEqual([...LINES_V5, ...REACTIONS_V5].filter((l) => !heard.has(l.id)).map((l) => l.id), []);
+});
+
+test('87. the seven new deeds are counted by the keys of their modules', () => {
+  const only = (progress: unknown, ...ids: string[]): void => assert.deepEqual(featsV5Of(progress), { ...NOTHING_V5, ...Object.fromEntries(ids.map((id) => [id, 1])) });
+  only(null); only({}); only(allV5(), ...V5_FEATS);
+  for (let i = 0; i < ITEM_TOTAL; i++) { only({ [LOST_KEY]: 1 << i }, 'back'); only({ [LOST_KEY]: ALL_RETURNED ^ (1 << i) }, 'back'); } only({ [LOST_KEY]: ALL_RETURNED }, 'back', 'back_all');
+  only({ [TAXI_KEY]: 1 }, 'taxi'); only({ [TAXI_KEY]: TITLE_RIDES - 1 }, 'taxi'); only({ [TAXI_KEY]: TITLE_RIDES }, 'taxi', 'taxi_master'); only({ [TAXI_KEY]: 400, [BEST_STREAK_KEY]: 1 }, 'taxi', 'taxi_master');
+  only({ [TAXI_KEY]: 5, [BEST_STREAK_KEY]: BEST_STREAK - 1 }, 'taxi'); only({ [TAXI_KEY]: BEST_STREAK, [BEST_STREAK_KEY]: BEST_STREAK }, 'taxi', 'taxi_combo'); only({ [TAXI_KEY]: 9, [BEST_STREAK_KEY]: 9 }, 'taxi', 'taxi_combo');
+  only(pages(CODEX_LEGEND.at - 1)); only(pages(CODEX_LEGEND.at), 'codex_legend'); only(pages(CODEX_COUNT - 1), 'codex_legend'); only(pages(CODEX_COUNT), 'codex_legend', 'codex_all'); only({ 'codex.rank': 10, 'codex.earned': 1e6, 'codex.missions': 99 });
+  assert.equal(rankIndexFor(CODEX_LEGEND.at), CODEX_RANKS.length - 1); assert.equal(rankIndexFor(CODEX_LEGEND.at - 1), CODEX_RANKS.length - 2); assert.equal(CODEX_MILESTONES.length, CODEX_COUNT);
+  assert.deepEqual([BEST_STREAK, comboBonus(BEST_STREAK) > comboBonus(BEST_STREAK - 1), comboBonus(BEST_STREAK) === comboBonus(TITLE_RIDES)], [3, true, true]); assert.equal((milestoneById('taxi_streak')!.rule as { target: number }).target, BEST_STREAK);
+});
+
+test('88. older and newer deeds do not notice the keys of each other', () => {
+  const { codex, ...rest } = featsOf(allV5()), { codex: none, ...nothing } = featsOf(null); assert.deepEqual([codex, none], [CODEX_COUNT, 0]); assert.deepEqual(rest, nothing); assert.deepEqual(newFeatsOf(allV5()), newFeatsOf(null)); assert.deepEqual(featsV4Of(allV5()), featsV4Of(null));
+  assert.deepEqual(featsV5Of({ ...allV4(), ...golds(3), [COMPLETE_KEY]: 1, [VISITED_KEY]: ALL_VISITED }), NOTHING_V5); assert.deepEqual(featsV5Of(everything()), { ...NOTHING_V5, codex_legend: 1, codex_all: 1 });
+  // Statues and lost things both keep a set of ten bits, deliveries and taxi rides both a count.
+  assert.notEqual(LOST_KEY, FOUND_KEY); assert.notEqual(TAXI_KEY, DONE_KEY);
+});
+
+test('89. damaged values of the new keys count as nothing done', () => {
+  const keys = Object.keys(allV5()); for (const p of [undefined, null, 7, 'save', [], true, NaN, () => 1, Object.create(null)]) assert.deepEqual(featsV5Of(p), NOTHING_V5);
+  for (const v of [NaN, Infinity, -Infinity, -1, 0, '1', '1023', null, undefined, {}, [], [1], true, 5n, Symbol('x')]) assert.deepEqual(featsV5Of(Object.fromEntries(keys.map((k) => [k, v]))), NOTHING_V5, String(v));
+  for (const v of [ALL_RETURNED + 1, 1.5, 0.5, 2 ** 31, 1e300, -ALL_RETURNED]) assert.deepEqual(featsV5Of({ [LOST_KEY]: v }), NOTHING_V5, String(v)); for (const v of [0.5, 0.999]) assert.deepEqual(featsV5Of({ [TAXI_KEY]: v, [BEST_STREAK_KEY]: v }), NOTHING_V5);
+  assert.equal(featsV5Of({ [BEST_STREAK_KEY]: 7 }).taxi_combo, 0, 'a streak without rides'); assert.equal(featsV5Of({ [TAXI_KEY]: 2, [BEST_STREAK_KEY]: 3 }).taxi_combo, 0, 'more in a row than at all');
+  for (const v of [1e300, 2 ** 31]) assert.ok(Object.values(featsV5Of(Object.fromEntries(keys.map((k) => [k, v])))).every((n) => n === 0 || n === 1));
+});
+
+test('90. every new deed is answered on every station, and only when it was done', () => {
+  assert.deepEqual([...new Set(REACTIONS_V5.map((l) => l.feat))], [...V5_FEATS]); for (const l of REACTIONS_V5) assert.ok(!l.parts && !l.sky && !l.zone && !l.spot && !l.hours, l.id);
+  for (const id of V5_FEATS) { assert.ok(REACTIONS_V5.some((l) => l.feat === id && !l.channel), id); assert.ok(REACTIONS_V5.some((l) => l.feat === id && l.channel === 3), id + ' is cheered'); }
+  for (const channel of [1, 2, 3] as ChannelId[]) for (const id of V5_FEATS) {
+    const feats = new Set<FeatId>([id]); let news = 0; for (let i = 0; i < 100; i++) if (new LinePicker(seq(i + 1)).pick(at({ channel, feats, fresh: feats }))!.feat === id) news++; assert.ok(news > 50, id + ' ' + news);
+    for (const l of REACTIONS_V5.filter((q) => q.feat === id)) { assert.equal(fits(l, at({ channel })), false); assert.equal(fits(l, at({ channel, feats: new Set(V5_FEATS.filter((q) => q !== id)) })), false, l.id); }
+  }
+});
+
+test('91. what was just done stays the first thing to talk about, at any hour and on any station', () => {
+  const feats = new Set<FeatId>(['taxi']);
+  for (const channel of [1, 2, 3] as ChannelId[]) for (const part of PARTS) for (const sky of SKIES) { let news = 0; for (let i = 0; i < 200; i++) if (new LinePicker(seq(i + 1)).pick(at({ channel, part, sky, clock: CLOCKS[part][0]!, feats, fresh: feats }))!.feat) news++; assert.ok(news > 100, [channel, part, sky, news].join(' ')); }
+});
+
+test('92. titles and numbers of the answers are those of the modules', () => {
+  const has = (id: string, ...parts: string[]): void => { for (const p of parts) assert.ok((' ' + wordsV5(id).replaceAll("'", '')).includes(' ' + p), id + ' ' + p); };
+  has('did_return_all', numeral(ITEM_TOTAL) + ' 개', LOST_FOUND_TITLE); has('did_angel_cheer', numeral(ITEM_TOTAL) + ' 개', LOST_FOUND_TITLE); has('did_combo', numeral(BEST_STREAK) + ' 번 연속'); has('did_combo_cheer', numeral(BEST_STREAK) + ' 번 연속'); has('did_driver', numeral(TITLE_RIDES) + ' 번', TAXI_TITLE); has('did_driver_cheer', TAXI_TITLE);
+  has('did_legend', numeral(CODEX_RANKS.length) + ' 개', CODEX_RANKS.at(-1)!.title); has('did_legend_cheer', CODEX_RANKS.at(-1)!.title); has('did_codex_all', CODEX_COUNT + '종'); has('did_codex_cheer', CODEX_COUNT + '종');
+  assert.deepEqual([LOST_FOUND_TITLE, TAXI_TITLE, CODEX_LEGEND.title, CODEX_COUNT, CODEX_RANKS.length, ITEM_TOTAL, TITLE_RIDES], ['안암의 수호천사', '안암 베스트 드라이버', '크림슨 안암의 영원한 전설', 76, 11, 10, 10]);
+});
+
+test('93. nobody on the radio says what was lost or where it lies', () => {
+  const lost = [...LINES_V5, ...REACTIONS_V5].filter((l) => /분실|잃어버린|주인|수호천사|돌려준/.test(l.text)); assert.deepEqual(lost.map((l) => l.id), REACTIONS_V5.filter((l) => l.feat?.startsWith('back')).map((l) => l.id)); assert.ok(lost.length >= 4);
+  const secrets = new Set(LOST_ITEMS.flatMap((q) => [q.name, ...q.name.split(' '), q.zone, ...q.zone.split(' '), ...q.hint.split(' ')]).filter((w) => w.length > 1 && !['있어요', '주인'].includes(w))); assert.ok(secrets.has('텀블러') && secrets.has('민주광장') && secrets.has('산책로'));
+  for (const l of lost) { for (const w of secrets) assert.ok(!l.text.includes(w), l.id + ' says ' + w); for (const q of [...ZONES, ...SPOTS]) assert.ok(!l.text.includes(q.label), l.id + ' names ' + q.label); assert.ok(!l.zone && !l.spot, l.id); }
+});
+
+test('94. the first and the last are news once, more of the same is not, and an old save is not', () => {
+  const log = new FeatLog(), fresh = (progress: Record<string, number>): FeatId[] => { log.look(progress); const ids = [...log.fresh]; for (const id of ids) log.spoken(id); return ids; };
+  assert.deepEqual(fresh({}), []); assert.deepEqual([1, 3, 0b111111, ALL_RETURNED, ALL_RETURNED].map((n) => fresh({ [LOST_KEY]: n })), [['back'], [], [], ['back_all'], []]);
+  const back = { [LOST_KEY]: ALL_RETURNED }, ride = (done: number, streak: number): FeatId[] => fresh({ ...back, [TAXI_KEY]: done, [BEST_STREAK_KEY]: streak }); assert.deepEqual([ride(1, 1), ride(2, 2), ride(3, 3), ride(4, 4), ride(9, 4), ride(10, 4), ride(11, 5)], [['taxi'], [], ['taxi_combo'], [], [], ['taxi_master'], []]);
+  const drove = { ...back, [TAXI_KEY]: 11, [BEST_STREAK_KEY]: 5 }; assert.deepEqual([1, 71, 72, 73, 76].map((n) => fresh({ ...drove, ...pages(n) }).filter((id) => id !== 'codex')), [[], [], ['codex_legend'], [], ['codex_all']]);
+  log.reset(); assert.deepEqual(fresh(allV5()), [], 'another save'); assert.ok(V5_FEATS.every((id) => log.done.has(id)));
+});
+
+test('95. in a running game the host answers to all seven deeds, and writes nothing', () => rig((r) => {
+  const game = play(r.w.s, {}); let talks = 0; const said: string[] = [];
+  const answered = (id: FeatId, change: Record<string, number>): void => { said.length = 0; Object.assign(game.g.progress, change); const saved = structuredClone(game.g.progress); r.run(COOLDOWN_MAX_S * 5, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; said.push(r.stats.lastLine!); assert.equal(hostLine(r.stats.lastLine)?.text, r.stats.lastText); } }); assert.ok(said.some((l) => hostLine(l)?.feat === id), id + ': ' + said.join()); assert.deepEqual(game.g.progress, saved); };
+  r.w.env.clockMinutes = 15 * 60 + 20; r.w.enter(); r.run(10); talks = r.stats.talks;
+  answered('back', { [LOST_KEY]: 1 }); answered('back_all', { [LOST_KEY]: ALL_RETURNED }); answered('taxi', { [TAXI_KEY]: 1, [BEST_STREAK_KEY]: 1 }); answered('taxi_combo', { [TAXI_KEY]: 3, [BEST_STREAK_KEY]: 3 }); answered('taxi_master', { [TAXI_KEY]: TITLE_RIDES }); answered('codex_legend', pages(CODEX_LEGEND.at)); answered('codex_all', pages(CODEX_COUNT));
+}, silent));
+
+test('96. the host names every new place when the player is there', () => rig((r) => {
+  const told = (id: SpotId): boolean => { let talks = r.stats.talks, found = false; r.run(300, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; found ||= hostLine(r.stats.lastLine)?.spot === id; } }); return found; };
+  r.w.env.clockMinutes = 20 * 60 + 20; r.p.key('BracketRight');
+  for (const id of V5_SPOTS) { const [x, z] = SPOTS.find((q) => q.id === id)!.at[0]!; r.w.goto(x, z); let found = false; for (let i = 0; i < 9 && !found; i++) { found = told(id); r.p.key('BracketLeft'); } assert.ok(found, id); }
+}, silent));
+
+test('97. in the rain the running host speaks of wet leaves and never of leaves in the wind', () => rig((r) => {
+  const { at: trees } = SPOTS.find((q) => q.id === 'leaf_crimson')!, listen = (seconds: number): string[] => { const said: string[] = []; let talks = r.stats.talks; r.run(seconds, () => { if (r.stats.talks !== talks) { talks = r.stats.talks; said.push(r.stats.lastText!); } }); return said; };
+  const [x, z] = trees.find((p) => zoneAt(...p) === null)!; r.w.goto(x, z); r.w.env.clockMinutes = 15 * 60 + 20; r.p.key('BracketRight');
+  const dry = listen(1500); assert.ok(dry.some((t) => t.includes('맴돕니다')), dry.join()); assert.ok(dry.every((t) => !/젖/.test(t)));
+  r.w.env.weather = 'rain'; r.w.env.rain = 1; listen(CARD_S + 1); r.p.key('BracketLeft'); r.p.key('BracketLeft'); const wet = listen(1500); assert.equal(r.stats.channel, 2); assert.ok(wet.some((t) => t.includes('젖은 단풍잎')), wet.join()); assert.ok(wet.every((t) => !/흩날|맴돕|날립|구릅/.test(t)));
+}, silent));
+
+test('98. with a save of version 5 the same game hears the same talks and reads the save once, and damaged keys never stop the radio', async () => {
+  const before = { ...radioState.now }, random = Math.random, now = Date.now, stops = V5_SPOTS.map((id) => SPOTS.find((q) => q.id === id)!.at[0]!);
+  const tour = async (progress: Record<string, unknown>): Promise<string[]> => {
+    const w = world(progress as Record<string, number>), read = w.s.save.read, said: string[] = []; let talks = 0, reads = 0; (w.s.save as { read: () => unknown }).read = () => { reads++; return read(); }; const m = createModule(w.s);
+    try {
+      Math.random = Date.now = () => { throw new Error('not in here'); }; await m.init(); w.enter(); w.env.clockMinutes = 19 * 60 + 5; const stats = w.s.scene.userData.anamFmDjStats as AnamFmDjStats;
+      for (let i = 0; i < 34_000; i++) { if (i % 1000 === 0) w.goto(...stops[(i / 1000) % stops.length]!); m.frame!.ui!({ frameDt: 0.05, alpha: 0, tick: i }); if (stats.talks !== talks) { talks = stats.talks; said.push(stats.lastLine!); } }
+    } finally { m.dispose(); Math.random = random; Date.now = now; radioState.set(before); }
+    assert.equal(reads, 1); return said;
+  };
+  const first = await tour(allV5()); assert.ok(first.length >= 28, String(first.length)); assert.deepEqual(await tour(allV5()), first); assert.ok(first.some((id) => V5_SPOTS.includes(hostLine(id)?.spot as SpotId))); assert.ok(first.some((id) => (V5_FEATS as readonly unknown[]).includes(hostLine(id)?.feat)), 'an old deed is mentioned now and then');
+  for (const v of [NaN, 'x', {}, null, -5, 5n]) { const said = await tour(Object.fromEntries(Object.keys(allV5()).map((k) => [k, v]))); assert.ok(said.length >= 28); assert.ok(said.every((id) => hostLine(id) && !hostLine(id)!.feat), String(v)); }
 });

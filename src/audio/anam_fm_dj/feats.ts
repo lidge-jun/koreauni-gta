@@ -3,8 +3,10 @@
 import { countOf as countDelivered, DONE_KEY } from '../../gameplay/anam_delivery_express/catalog.ts';
 import { COMPLETE_KEY as DRIFT_COMPLETE_KEY, DRIFT_ZONES, recordKey as driftKey, recordOf as driftOf, starsOf as driftStarsOf, TOTAL_STARS } from '../../gameplay/anam_drift_zones/catalog.ts';
 import { MAX_KMH, MAX_STARS, recordKey, SPEED_TRAPS, starsFor, TRAP_COUNT } from '../../gameplay/anam_speed_traps/catalog.ts';
-import { CODEX_MILESTONES, codexKey } from '../../gameplay/campus_codex/catalog.ts';
+import { BEST_STREAK_KEY, comboBonus, countOf as countRides, DONE_KEY as TAXI_KEY, TITLE_RIDES } from '../../gameplay/anam_taxi_dispatch/catalog.ts';
+import { CODEX_COUNT, CODEX_MILESTONES, CODEX_RANKS, codexKey } from '../../gameplay/campus_codex/catalog.ts';
 import { countOf as countFound, FOUND_KEY, maskOf as foundMask, TIGER_TOTAL } from '../../gameplay/campus_hidden_tigers/catalog.ts';
+import { countOf as countReturned, FOUND_KEY as LOST_KEY, ITEM_TOTAL, maskOf as returnedMask } from '../../gameplay/campus_lost_and_found/catalog.ts';
 import { countSolved, QUESTION_COUNT, readMask as solvedMask, SOLVED_KEY } from '../../gameplay/campus_quiz/catalog.ts';
 import { COMPLETE_KEY, COURSES, recordKey as runKey, recordOf, starsOf } from '../../gameplay/campus_running_club/catalog.ts';
 import { RIDES_KEY, ridesOf } from '../../gameplay/campus_shuttle_travel/catalog.ts';
@@ -21,9 +23,14 @@ type FirstFeatId =
   | 'speed3' | 'speed_all' | 'badge' | 'badge_all' | 'board' | 'view' | 'codex';
 type NewFeatId = 'club' | 'club_all' | 'run3' | 'run_all';
 type FeatV4Id = 'feed' | 'feed_all' | 'ride' | 'rider' | 'statue' | 'statue_all' | 'drift' | 'drift_all';
-export type FeatId = FirstFeatId | NewFeatId | FeatV4Id;
+type FeatV5Id = 'back' | 'back_all' | 'taxi' | 'taxi_combo' | 'taxi_master' | 'codex_legend' | 'codex_all';
+export type FeatId = FirstFeatId | NewFeatId | FeatV4Id | FeatV5Id;
 /** Deliveries that make a rider. */
 export const RIDER_DELIVERIES = 5;
+/** Taxi rides in a row that bring the whole bonus. */
+export const BEST_STREAK = Array.from({ length: TITLE_RIDES }, (_, i) => i + 1).find((n) => comboBonus(n) === comboBonus(TITLE_RIDES))!;
+/** The last title of the codex. */
+export const CODEX_LEGEND = CODEX_RANKS[CODEX_RANKS.length - 1]!;
 /** How often each was done. 0: not yet. */
 export type Feats = Readonly<Record<FirstFeatId, number>>;
 
@@ -35,12 +42,13 @@ type Saved = Readonly<Record<string, unknown>>;
 const savedOf = (progress: unknown): Saved => (typeof progress === 'object' && progress !== null ? progress : {}) as Saved;
 const numOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 const full = (n: number, all: number): number => Number(n >= all);
+const marksIn = (saved: Saved, keys: readonly string[]): number => keys.reduce((n, key) => n + (numOf(saved[key]) > 0 ? 1 : 0), 0);
 
 /** Reads anything. A value that no game could have written counts as nothing done. */
 export function featsOf(progress: unknown): Feats {
   const saved = savedOf(progress);
   const num = (key: string): number => numOf(saved[key]);
-  const marks = (keys: readonly string[]): number => keys.reduce((n, key) => n + (num(key) > 0 ? 1 : 0), 0);
+  const marks = (keys: readonly string[]): number => marksIn(saved, keys);
 
   const snack = countTasted(tastedMask(saved[TASTED_KEY]));
   const quiz = countSolved(solvedMask(saved[SOLVED_KEY]));
@@ -89,7 +97,19 @@ export function featsV4Of(progress: unknown): Readonly<Record<FeatV4Id, number>>
   };
 }
 
-/** Notices what is new since the last look. Looking costs about a hundred reads, so it is done when the host is about to speak. */
+/** Lost things that are back with their owners, the call taxi, and the end of the codex. Each is 0 or 1, as in featsV4Of(). */
+export function featsV5Of(progress: unknown): Readonly<Record<FeatV5Id, number>> {
+  const saved = savedOf(progress);
+  const back = countReturned(returnedMask(saved[LOST_KEY])), rides = countRides(saved[TAXI_KEY]), pages = marksIn(saved, CODEX_KEYS);
+  return {
+    back: full(back, 1), back_all: full(back, ITEM_TOTAL),
+    // Nobody has more rides in a row than rides, so a longer streak is a damaged save.
+    taxi: full(rides, 1), taxi_combo: full(Math.min(rides, countRides(saved[BEST_STREAK_KEY])), BEST_STREAK), taxi_master: full(rides, TITLE_RIDES),
+    codex_legend: full(pages, CODEX_LEGEND.at), codex_all: full(pages, CODEX_COUNT),
+  };
+}
+
+/** Notices what is new since the last look. Looking costs about two hundred reads, so it is done when the host is about to speak. */
 export class FeatLog {
   #last: Readonly<Record<FeatId, number>> | null = null;
   #done: ReadonlySet<FeatId> = new Set();
@@ -102,7 +122,7 @@ export class FeatLog {
 
   /** The first look at a save is only a starting point: old deeds are no news. */
   look(progress: unknown): void {
-    const now = { ...featsOf(progress), ...newFeatsOf(progress), ...featsV4Of(progress) };
+    const now = { ...featsOf(progress), ...newFeatsOf(progress), ...featsV4Of(progress), ...featsV5Of(progress) };
     const ids = Object.keys(now) as FeatId[];
     if (this.#last) for (const id of ids) if (now[id] > this.#last[id]) this.#fresh.add(id);
     this.#last = now;
