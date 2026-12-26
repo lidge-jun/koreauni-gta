@@ -100,9 +100,13 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
   ['ku_plaza_props_b4', always],
   ['ku_campus_props_b5', always],
   ['ku_campus_props_b8', always],
+  ['ku_campus_props_b9', always],
   ['ku_hero_props', always],
   ['ku_campus_props_b7', always],
   ['ku_campus_props_b6', always],
+  ['ku_campus_props_b11', always],
+  ['ku_campus_props_b10', always],
+  ['ku_campus_props_b14', always],
   ['campus_history_walk', always],
   ['campus_busking', always],
   ['campus_sports_craft', always],
@@ -124,7 +128,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
  * Clocks come with dials and hands, viewpoints with sign and compass, and shelters, patios, fair booths, bike racks and subway furniture as a whole.
  */
 const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
-  'campus_transit', 'road_craft', 'campus_photo_frames', 'ku_night_facade_uplights', 'ku_college_monoliths', 'ku_campus_wayfinding', 'ku_ceremonial_flags', 'campus_festival', 'campus_boards', 'campus_poster_pillars', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
+  'campus_transit', 'ku_campus_props_b11', 'ku_campus_props_b10', 'ku_campus_props_b14', 'road_craft', 'campus_photo_frames', 'ku_night_facade_uplights', 'ku_college_monoliths', 'ku_campus_wayfinding', 'ku_ceremonial_flags', 'campus_festival', 'campus_boards', 'campus_poster_pillars', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
   'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_art_sculptures', 'ku_campus_pavilions', 'campus_sports_craft', 'anam_smart_crosswalks', 'anam_drift_zones', 'anam_stunt_jumps', 'anam_street_circuits', 'anam_night_lanterns', 'anam_alley_string_lights', 'anam_street_banners', 'anam_rooftop_signs',
 ]);
 
