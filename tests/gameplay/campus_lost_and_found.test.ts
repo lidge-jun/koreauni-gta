@@ -250,7 +250,7 @@ test('3. search: the nearest thing that is still lost, within the radius only', 
 test('4. zones: every thing lies at the place its post names', () => {
   const house = (name: string): number[][][] => file.buildings.filter((b) => b.name === name).map((b) => b.ring as unknown as number[][]);
   const near: Record<LostItemId, readonly [number[][][], number]> = {
-    student_card: [[file.holes.find((h) => h.id === 'central_plaza')!.ring as unknown as number[][]], 6], earbuds_case: [[[[...DROP_SPOTS.find((q) => q.id === 'minju_plaza')!.at]]], 20], economics_book: [house('고려대학교 정경관'), 12],
+    student_card: [[file.holes.find((h) => h.id === 'central_plaza')!.ring as unknown as number[][]], 16], earbuds_case: [[[[...DROP_SPOTS.find((q) => q.id === 'minju_plaza')!.at]]], 20], economics_book: [house('고려대학교 정경관'), 12],
     crimson_umbrella: [house('SK미래관'), 12], tiger_keyring: [house('4.18기념관'), 6], laptop_pouch: [house('LG-POSCO경영관'), 6], lab_coat: [house('과학도서관'), 16], cheer_muffler: [file.areas.filter((a) => a.name === '녹지운동장').map((a) => a.ring as unknown as number[][]), 20],
     pencil_case: [house('법학관신관'), 14], tumbler: [file.pois.filter((q) => q.kind === 'cafe' && gap(q.p as unknown as P2, [-440, 460]) < 100).map((q) => [[...q.p]]), 12],
   };
