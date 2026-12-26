@@ -1,0 +1,39 @@
+diff --git a/src/app/modules.ts b/src/app/modules.ts
+index d8c8409..43e6089 100644
+--- a/src/app/modules.ts
++++ b/src/app/modules.ts
+@@ -23,6 +23,7 @@ import { createModule as scienceBeophuCraft } from '../places/science_beophu_cra
+ import { createModule as landmarkCraft } from '../places/landmark_craft/module.ts';
+ import { createModule as anamSubwayCraft } from '../places/anam_subway_craft/module.ts';
+ import { createModule as campusMonuments } from '../places/campus_monuments/module.ts';
++import { createModule as campusArtSculptures } from '../places/campus_art_sculptures/module.ts';
+ import { createModule as campusBoards } from '../places/campus_boards/module.ts';
+ import { createModule as campusPosterPillars } from '../places/campus_poster_pillars/module.ts';
+ import { createModule as anamFoodStalls } from '../places/anam_food_stalls/module.ts';
+@@ -105,4 +106,4 @@ import { createModule as phoneApps } from '../ui/phone_apps/module.ts';
+ const sim = createSimModule();
+ 
+ /** Start-up order. A module may use the ports that earlier modules provide. Only the parent edits this list. */
+-export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, anamDriftZones, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusRunningClub, campusQuiz, anamDeliveryExpress, anamTaxiDispatch, campusHiddenTigers, campusLostAndFound, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, campusAutumnCarpet, scienceBeophuCraft, landmarkCraft, anamSubwayCraft, campusMonuments, campusBoards, campusPosterPillars, anamFoodStalls, nightCampus, campusFestival, campusClubFair, campusCatShelters, weatherLife, campusBikeStations, campusClocks, campusBusking, beophuDistrict, anamCafePatios, campusHistoryWalk, campusPhotoFrames, kuCollegeMonoliths, kuCeremonialFlags, skylineCraft, anamRooftopSigns, anamAlleyCraft, anamNightLanterns, anamBusShelters, campusTransit, roadCraft, anamSmartCrosswalks, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, campusSportsCraft, anamStreetBanners, anamStreetMurals, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, kuSignatureProps, anamV4PropsB2, kuPlazaPropsB4, kuHeroProps, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx, campusLifeSfx];
++export const MODULES: readonly ModuleFactory[] = [world, physics, sim, medice, gameplay, dynamicEvents, kuActivities, campusSports, worldInteractions, npcInteractions, anamSpeedTraps, anamDriftZones, photoChallenge, tigerBadges, campusCodex, campusJobs, campusShuttleTravel, campusRunningClub, campusQuiz, anamDeliveryExpress, anamTaxiDispatch, campusHiddenTigers, campusLostAndFound, city, campus, bizInchon, poscoLib, skSamsung, mediaJeonggyeong, piville, hanaSci, sciencePlaza, anamInteriors, tripoHeroes, chamsariLife, anamFrontDistrict, campusGates, campusArchDetail, campusFlora, campusAutumnCarpet, scienceBeophuCraft, landmarkCraft, anamSubwayCraft, campusMonuments, campusArtSculptures, campusBoards, campusPosterPillars, anamFoodStalls, nightCampus, campusFestival, campusClubFair, campusCatShelters, weatherLife, campusBikeStations, campusClocks, campusBusking, beophuDistrict, anamCafePatios, campusHistoryWalk, campusPhotoFrames, kuCollegeMonoliths, kuCeremonialFlags, skylineCraft, anamRooftopSigns, anamAlleyCraft, anamNightLanterns, anamBusShelters, campusTransit, roadCraft, anamSmartCrosswalks, anamSignageCraft, humanitiesHall, waterCraft, hospitalDistrict, campusTerraces, campusSportsCraft, anamStreetBanners, anamStreetMurals, interiorLife, actors, streetLife, campusAnimals, campusBanter, worldImpacts, campusSkies, anamAtmosphere, campusLivingFx, driftFx, missionBeacons, campusViewpoints, anamParkedFleet, kuSignatureProps, anamV4PropsB2, kuPlazaPropsB4, kuHeroProps, ui, phoneApps, audio, audioPolish, campusAmbience, anamFmDj, campusWaterSfx, campusLifeSfx];
+diff --git a/src/render/detail_warmup.ts b/src/render/detail_warmup.ts
+index 4ed749b..5eedea1 100644
+--- a/src/render/detail_warmup.ts
++++ b/src/render/detail_warmup.ts
+@@ -82,6 +82,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
+   ['anam_taxi_dispatch', always],
+   ['campus_hidden_tigers', always],
+   ['campus_lost_and_found', always],
++  ['campus_art_sculptures', always],
+   ['anam_subway_craft', always],
+   ['campus_club_fair', always],
+   ['campus_cat_shelters', always],
+@@ -114,7 +115,7 @@ const DEFERRED: ReadonlyMap<string, (mesh: Object3D, root: Object3D) => boolean>
+  */
+ const REVEALED_TOGETHER: ReadonlySet<string> = new Set([
+   'campus_transit', 'road_craft', 'campus_photo_frames', 'ku_college_monoliths', 'ku_ceremonial_flags', 'campus_festival', 'campus_boards', 'campus_poster_pillars', 'water_craft', 'campus_terraces', 'anam_food_stalls', 'anam_speed_traps',
+-  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_sports_craft', 'anam_smart_crosswalks', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_rooftop_signs',
++  'campus_viewpoints', 'campus_clocks', 'anam_subway_craft', 'campus_club_fair', 'campus_cat_shelters', 'anam_bus_shelters', 'anam_cafe_patios', 'campus_bike_stations', 'campus_history_walk', 'campus_busking', 'campus_hidden_tigers', 'campus_lost_and_found', 'campus_art_sculptures', 'campus_sports_craft', 'anam_smart_crosswalks', 'anam_drift_zones', 'anam_night_lanterns', 'anam_street_banners', 'anam_rooftop_signs',
+ ]);
+ 
+ /** Whether a top-level origin-rooted scene group contains deferrable detail meshes. */

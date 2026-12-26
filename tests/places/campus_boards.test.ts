@@ -896,7 +896,7 @@ test('27. the wiring patch adds one import and one entry right after campusMonum
   assert.deepEqual(removed, [added[1]!.replace('campusMonuments, campusBoards,', 'campusMonuments,')]);
   const modules = text('src/app/modules.ts');
   if (modules.includes('campusBoards')) {
-    assert.match(modules, /campusMonuments, campusBoards,/);
+    assert.match(modules, /campusMonuments, (?:campusArtSculptures, )?campusBoards,/);
     assert.equal(modules.split('campusBoards').length - 1, 2);
   } else if (modules.includes(removed[0]!)) execFileSync('git', ['apply', '--check', 'patches/w9_campus_boards_wiring.patch'], { cwd: ROOT, stdio: 'pipe' });
 });
