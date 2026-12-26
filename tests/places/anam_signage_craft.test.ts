@@ -278,5 +278,5 @@ test('27. the wiring patch adds one import and one entry right behind roadCraft,
   assert.deepEqual(lines.filter((l) => l.startsWith('diff ')), ['diff --git a/src/app/modules.ts b/src/app/modules.ts']); const own = "import { createModule as anamSignageCraft } from '../places/anam_signage_craft/module.ts';";
   assert.equal(added.length, 2); assert.equal(gone.length, 1); assert.equal(added[0], own); assert.ok(gone[0]!.startsWith('export const MODULES')); assert.equal(added[1], gone[0]!.replace(' roadCraft,', ' roadCraft, anamSignageCraft,'));
   // Holds before and after the patch is applied, and when another lane has added its module in between.
-  const modules = readFileSync(new URL('src/app/modules.ts', ROOT), 'utf8'); if (modules.includes('anam_signage_craft')) { assert.ok(modules.includes(own)); assert.match(modules, /\broadCraft, anamSignageCraft,/); } else assert.match(modules, /\broadCraft, /);
+  const modules = readFileSync(new URL('src/app/modules.ts', ROOT), 'utf8'); if (modules.includes('anam_signage_craft')) { assert.ok(modules.includes(own)); assert.match(modules, /\broadCraft,(?: \w+,)* anamSignageCraft,/); } else assert.match(modules, /\broadCraft, /);
 });

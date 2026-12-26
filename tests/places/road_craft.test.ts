@@ -316,5 +316,5 @@ test('24. the module starts once, follows the frame and shuts down', async () =>
 test('25. roadCraft is registered in src/app/modules.ts right behind campusTransit', () => {
   const modules = readFileSync(new URL('src/app/modules.ts', ROOT), 'utf8');
   assert.ok(modules.includes("import { createModule as roadCraft } from '../places/road_craft/module.ts';"));
-  assert.ok(modules.includes('campusTransit, roadCraft, anamSignageCraft, humanitiesHall'));
+  assert.ok(modules.includes('campusTransit, roadCraft, anamSmartCrosswalks, anamSignageCraft, humanitiesHall'));
 });
